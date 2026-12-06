@@ -149,6 +149,7 @@ CJPEGImage::CJPEGImage(int nWidth,
     m_nNumberOfFrames = nNumberOfFrames;
     m_nFrameTimeMs = nFrameTimeMs;
     m_eJPEGChromoSampling = TJSAMP_420;
+    m_nInputJPEGQuality = -1;
     m_nJFIFDensityUnits = 0;
     m_nJFIFXDensity = 1;
     m_nJFIFYDensity = 1;

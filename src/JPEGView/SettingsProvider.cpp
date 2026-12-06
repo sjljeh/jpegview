@@ -473,6 +473,7 @@ void CSettingsProvider::LoadNavigationAndFileSettings()
         GetString(L"DeleteConfirmation", L"OnlyWhenNoRecycleBin"));
 
     m_nJPEGSaveQuality = GetInt(L"JPEGSaveQuality", 85, 0, 100);
+    m_bPreserveJPEGQuality = GetBool(L"PreserveJPEGQuality", true);
     m_nWEBPSaveQuality = GetInt(L"WEBPSaveQuality", 85, 0, 100);
     m_sDefaultSaveFormat = GetString(L"DefaultSaveFormat", L"jpg");
     m_sFilesProcessedByWIC =

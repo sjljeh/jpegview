@@ -283,13 +283,25 @@ public:
 
     // Gets or sets the JPEG chromo sampling. See turbojpeg.h for the TJSAMP
     // enumeration.
-    TJSAMP GetJPEGChromoSampling()
+    TJSAMP GetJPEGChromoSampling() const
     {
         return m_eJPEGChromoSampling;
     }
     void SetJPEGChromoSampling(TJSAMP eSampling)
     {
         m_eJPEGChromoSampling = eSampling;
+    }
+
+    // Gets or sets the estimated input JPEG quality (1..100, or -1 if unknown /
+    // non-JPEG).
+    int InputJPEGQuality() const
+    {
+        return m_nInputJPEGQuality;
+    }
+    void SetInputJPEGQuality(int nQuality)
+    {
+        m_nInputJPEGQuality =
+            (nQuality >= 1 && nQuality <= 100) ? nQuality : -1;
     }
 
     // Gets or sets JFIF pixel density metadata (0=aspect ratio, 1=dpi, 2=dpcm).
@@ -712,6 +724,7 @@ private:
     __int64 m_nPixelHash;
     EImageFormat m_eImageFormat;
     TJSAMP m_eJPEGChromoSampling;
+    int m_nInputJPEGQuality;
     int m_nJFIFDensityUnits;
     int m_nJFIFXDensity;
     int m_nJFIFYDensity;

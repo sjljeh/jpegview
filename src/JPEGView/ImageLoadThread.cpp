@@ -962,10 +962,11 @@ void CImageLoadThread::DecodeJPEGWithTurboJpeg(CRequest* request,
     TJSAMP eChromoSubSampling = (TJSAMP)0;
     bool bOutOfMemory = false;
     int nDensityUnits = 0, nXDensity = 1, nYDensity = 1;
+    int nInputQuality = -1;
 
     void* pPixelData = TurboJpeg::ReadImage(
         nWidth, nHeight, nBPP, eChromoSubSampling, bOutOfMemory, pBuffer,
-        nFileSize, &nDensityUnits, &nXDensity, &nYDensity);
+        nFileSize, &nDensityUnits, &nXDensity, &nYDensity, &nInputQuality);
 
     // Color and b/w JPEG is supported
     if (pPixelData != NULL && (nBPP == 3 || nBPP == 1))
@@ -983,6 +984,7 @@ void CImageLoadThread::DecodeJPEGWithTurboJpeg(CRequest* request,
         request->Image->SetJPEGComment(
             Helpers::GetJPEGComment(pBuffer, nFileSize));
         request->Image->SetJPEGChromoSampling(eChromoSubSampling);
+        request->Image->SetInputJPEGQuality(nInputQuality);
         request->Image->SetJFIFDensity(nDensityUnits, nXDensity, nYDensity);
         return;
     }
@@ -996,6 +998,11 @@ void CImageLoadThread::DecodeJPEGWithTurboJpeg(CRequest* request,
     // failed, try GDI+
     ProcessReadGDIPlusRequest(request);
     ApplyJFIFDensity(request->Image, pBuffer, nFileSize);
+    if (request->Image != NULL)
+    {
+        request->Image->SetInputJPEGQuality(
+            TurboJpeg::EstimateQuality(pBuffer, nFileSize));
+    }
 }
 
 void CImageLoadThread::ProcessReadJPEGRequest(CRequest* request)
@@ -1023,6 +1030,8 @@ void CImageLoadThread::ProcessReadJPEGRequest(CRequest* request)
                 request->Image->SetJPEGComment(
                     Helpers::GetJPEGComment(pBuffer, nFileSize));
                 ApplyJFIFDensity(request->Image, pBuffer, nFileSize);
+                request->Image->SetInputJPEGQuality(
+                    TurboJpeg::EstimateQuality(pBuffer, nFileSize));
             }
         }
         if (!bUseGDIPlus || request->OutOfMemory)

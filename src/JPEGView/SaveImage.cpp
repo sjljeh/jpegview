@@ -270,6 +270,7 @@ static void* CompressAndSave(LPCWSTR sFileName,
                              int nWidth,
                              int nHeight,
                              int nQuality,
+                             TJSAMP eChromoSubsampling,
                              int& nJPEGStreamLen,
                              bool& tjFreeNeeded,
                              bool bCopyEXIF,
@@ -281,7 +282,7 @@ static void* CompressAndSave(LPCWSTR sFileName,
     unsigned char* pTargetStream = (unsigned char*)TurboJpeg::Compress(
         pData, nWidth, nHeight, nJPEGStreamLen, bOutOfMemory, nQuality,
         pImage->GetJFIFDensityUnits(), pImage->GetJFIFXDensity(),
-        pImage->GetJFIFYDensity());
+        pImage->GetJFIFYDensity(), eChromoSubsampling);
     if (pTargetStream == NULL || nJPEGStreamLen < 2)
     {
         if (pTargetStream != NULL)
@@ -654,10 +655,18 @@ bool CSaveImage::SaveImage(LPCWSTR sFileName,
         // meta-data
         int nJPEGStreamLen;
         bool tjFreeNeeded;
-        void* pCompressedJPEG = CompressAndSave(
-            sFileName, pImage, pDIB24bpp, imageSize.cx, imageSize.cy,
-            CSettingsProvider::This().JPEGSaveQuality(), nJPEGStreamLen,
-            tjFreeNeeded, true, !bFullSize);
+        int nSaveQuality = CSettingsProvider::This().JPEGSaveQuality();
+        TJSAMP eSaveSubsampling = TJSAMP_420;
+        if (CSettingsProvider::This().PreserveJPEGQuality() &&
+            pImage->InputJPEGQuality() > 0)
+        {
+            nSaveQuality = pImage->InputJPEGQuality();
+            eSaveSubsampling = pImage->GetJPEGChromoSampling();
+        }
+        void* pCompressedJPEG =
+            CompressAndSave(sFileName, pImage, pDIB24bpp, imageSize.cx,
+                            imageSize.cy, nSaveQuality, eSaveSubsampling,
+                            nJPEGStreamLen, tjFreeNeeded, true, !bFullSize);
         bSuccess = pCompressedJPEG != NULL;
         if (bSuccess)
         {
