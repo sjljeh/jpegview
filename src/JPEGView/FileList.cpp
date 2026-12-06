@@ -175,11 +175,11 @@ void CFileDesc::SetModificationDate(const FILETIME& lastModDate)
 // image file types supported internally (there are additional endings for RAW
 // and WIC - these come from INI file) NOTE: when adding more supported
 // filetypes, update installer to add another extension for "SupportedTypes"
-static const int cnNumEndingsInternal = 21;
+static const int cnNumEndingsInternal = 23;
 static const WCHAR* csFileEndingsInternal[cnNumEndingsInternal] = {
-    L"jpg", L"jpeg", L"jfif", L"bmp",  L"png",  L"tif",  L"tiff",
-    L"gif", L"webp", L"jxl",  L"avif", L"heif", L"heic", L"hif",
-    L"tga", L"qoi",  L"psd",  L"psb",  L"dds",  L"ico",  L"cur"};
+    L"jpg",  L"jpeg", L"jfif", L"bmp",  L"png",  L"tif", L"tiff", L"gif",
+    L"webp", L"jxl",  L"avif", L"heif", L"heic", L"hif", L"tga",  L"qoi",
+    L"psd",  L"psb",  L"dds",  L"ico",  L"cur",  L"svg", L"svgz"};
 // supported camera RAW formats
 static const WCHAR* csFileEndingsRAW =
     L"*.pef;*.dng;*.crw;*.nef;*.cr2;*.mrw;*.rw2;*.orf;*.x3f;*.arw;*.kdc;*.nrw;*"

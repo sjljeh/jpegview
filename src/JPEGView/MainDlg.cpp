@@ -651,7 +651,8 @@ void* CMainDlg::GetCurrentImageDIB(const CSize& newSize,
     return m_pCurrentImage->GetDIB(
         newSize, clippedSize, offsetsInImage, *m_pImageProcParams,
         CreateProcessingFlags(
-            m_bHQResampling && !m_bTemporaryLowQ && !m_bZoomMode,
+            (m_bHQResampling || m_pCurrentImage->IsVectorImage()) &&
+                !m_bTemporaryLowQ && !m_bZoomMode,
             m_bAutoContrast, m_bAutoContrastSection, m_bLDC, false,
             m_bLandscapeMode));
 }
@@ -673,12 +674,14 @@ void CMainDlg::PaintCurrentImage(CPaintDC& dc,
     }
 
     // find out the new virtual image size and the size of the bitmap to request
-    Helpers::EAutoZoomMode eAutoZoom =
+    Helpers::EAutoZoomMode eAutoZoom = Helpers::EffectiveAutoZoomMode(
         IsAdjustWindowToImage()
             ? Helpers::ZM_FitToScreenNoZoom
-            : (m_isUserFitToScreen ? m_autoZoomFitToScreen : GetAutoZoomMode());
+            : (m_isUserFitToScreen ? m_autoZoomFitToScreen : GetAutoZoomMode()),
+        m_pCurrentImage->IsVectorImage());
     CSize newSize = Helpers::GetVirtualImageSize(
-        m_pCurrentImage->OrigSize(), m_clientRect.Size(), eAutoZoom, m_dZoom);
+        m_pCurrentImage->OrigSize(), m_clientRect.Size(), eAutoZoom, m_dZoom,
+        m_pCurrentImage->MaxVirtualDimension());
     m_virtualImageSize = newSize;
     m_dRealizedZoom = (double)newSize.cx / m_pCurrentImage->OrigSize().cx;
     CPoint unlimitedOffsets = m_offsets;
@@ -866,9 +869,11 @@ void CMainDlg::PaintToDC(CDC& dc)
         // find out the new virtual image size and the size of the bitmap to
         // request
         double dZoom = m_dZoom;
-        CSize newSize = Helpers::GetVirtualImageSize(pCurrentImage->OrigSize(),
-                                                     m_clientRect.Size(),
-                                                     GetAutoZoomMode(), dZoom);
+        Helpers::EAutoZoomMode eAutoZoom = Helpers::EffectiveAutoZoomMode(
+            GetAutoZoomMode(), pCurrentImage->IsVectorImage());
+        CSize newSize = Helpers::GetVirtualImageSize(
+            pCurrentImage->OrigSize(), m_clientRect.Size(), eAutoZoom, dZoom,
+            pCurrentImage->MaxVirtualDimension());
         CPoint offsets =
             Helpers::LimitOffsets(GetOffsets(), m_clientRect.Size(), newSize);
         m_dRealizedZoom = (double)newSize.cx / m_pCurrentImage->OrigSize().cx;
@@ -1319,11 +1324,13 @@ LRESULT CMainDlg::OnLButtonDblClk(UINT /*uMsg*/,
             return 0;
         }
         double dZoom = -1.0;
-        CSize sizeAutoZoom = Helpers::GetVirtualImageSize(
-            m_pCurrentImage->OrigSize(), m_clientRect.Size(),
+        Helpers::EAutoZoomMode eAutoZoom = Helpers::EffectiveAutoZoomMode(
             IsAdjustWindowToImage() ? Helpers::ZM_FitToScreenNoZoom
                                     : GetAutoZoomMode(),
-            dZoom);
+            m_pCurrentImage->IsVectorImage());
+        CSize sizeAutoZoom = Helpers::GetVirtualImageSize(
+            m_pCurrentImage->OrigSize(), m_clientRect.Size(), eAutoZoom, dZoom,
+            m_pCurrentImage->MaxVirtualDimension());
         if (sizeAutoZoom != m_virtualImageSize)
         {
             ExecuteCommand(GetAutoZoomMode() * 10 + IDM_AUTO_ZOOM_FIT_NO_ZOOM);
@@ -1715,7 +1722,8 @@ LRESULT CMainDlg::OnTimer(UINT /*uMsg*/,
             }
             m_bTemporaryLowQ = false;
             m_bInZooming = false;
-            if (m_bHQResampling && m_pCurrentImage != NULL)
+            if (m_pCurrentImage != NULL &&
+                (m_bHQResampling || m_pCurrentImage->IsVectorImage()))
             {
                 this->Invalidate(FALSE);
             }
@@ -4503,19 +4511,24 @@ bool CMainDlg::PerformZoom(double dValue,
         }
     }
 
-    // Never create images more than 65535 pixels wide or high - the basic
-    // processing cannot handle it
-    int nOldXSize = (int)(m_pCurrentImage->OrigWidth() * dOldZoom + 0.5);
-    int nOldYSize = (int)(m_pCurrentImage->OrigHeight() * dOldZoom + 0.5);
-    int nNewXSize = (int)(m_pCurrentImage->OrigWidth() * m_dZoom + 0.5);
-    int nNewYSize = (int)(m_pCurrentImage->OrigHeight() * m_dZoom + 0.5);
-    if (nNewXSize > 65535 || nNewYSize > 65535)
+    // Limit virtual image size to the maximum supported by the rendering
+    // pipeline (65535 for raster images, up to 1048576 for vector SVG).
+    int nMaxDim = m_pCurrentImage->MaxVirtualDimension();
+    int nOldXSize = max(
+        1, min(nMaxDim, (int)(m_pCurrentImage->OrigWidth() * dOldZoom + 0.5)));
+    int nOldYSize = max(
+        1, min(nMaxDim, (int)(m_pCurrentImage->OrigHeight() * dOldZoom + 0.5)));
+    double dNewXSize = m_pCurrentImage->OrigWidth() * m_dZoom + 0.5;
+    double dNewYSize = m_pCurrentImage->OrigHeight() * m_dZoom + 0.5;
+    if (dNewXSize > (double)nMaxDim || dNewYSize > (double)nMaxDim)
     {
-        double dFac = 65535.0 / max(nNewXSize, nNewYSize);
+        double dFac = (double)nMaxDim / max(dNewXSize, dNewYSize);
         m_dZoom = m_dZoom * dFac;
-        nNewXSize = (int)(m_pCurrentImage->OrigWidth() * m_dZoom + 0.5);
-        nNewYSize = (int)(m_pCurrentImage->OrigHeight() * m_dZoom + 0.5);
+        dNewXSize = m_pCurrentImage->OrigWidth() * m_dZoom + 0.5;
+        dNewYSize = m_pCurrentImage->OrigHeight() * m_dZoom + 0.5;
     }
+    int nNewXSize = max(1, min(nMaxDim, (int)dNewXSize));
+    int nNewYSize = max(1, min(nMaxDim, (int)dNewYSize));
 
 #ifdef DEBUG
     CString a;
@@ -4683,8 +4696,11 @@ void CMainDlg::ResetZoomToFitScreen(bool bFillWithCrop,
         else
         {
             double dOldZoom = m_dZoom;
-            m_dZoom = GetZoomFactorForFitToScreen(bFillWithCrop, bAllowEnlarge);
-            if (bAllowEnlarge && !IsAdjustWindowToImage())
+            bool bAllowEnlargeEff =
+                bAllowEnlarge || m_pCurrentImage->IsVectorImage();
+            m_dZoom =
+                GetZoomFactorForFitToScreen(bFillWithCrop, bAllowEnlargeEff);
+            if (bAllowEnlargeEff && !IsAdjustWindowToImage())
             {
                 m_isUserFitToScreen = true;
                 m_dZoom = -1;
@@ -5410,9 +5426,11 @@ void CMainDlg::PrefetchDIB(const CRect& clientRect)
         return;
     }
 
-    CSize newSize = Helpers::GetVirtualImageSize(m_pCurrentImage->OrigSize(),
-                                                 clientRect.Size(),
-                                                 GetAutoZoomMode(), m_dZoom);
+    Helpers::EAutoZoomMode eAutoZoom = Helpers::EffectiveAutoZoomMode(
+        GetAutoZoomMode(), m_pCurrentImage->IsVectorImage());
+    CSize newSize = Helpers::GetVirtualImageSize(
+        m_pCurrentImage->OrigSize(), clientRect.Size(), eAutoZoom, m_dZoom,
+        m_pCurrentImage->MaxVirtualDimension());
     CSize clippedSize(min(clientRect.Width(), newSize.cx),
                       min(clientRect.Height(), newSize.cy));
     CPoint offsetsInImage = m_pCurrentImage->ConvertOffset(

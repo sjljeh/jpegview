@@ -485,6 +485,8 @@ void CFileExtensionsDlg::FillFileExtensionsList()
                     FormatHint(CNLS::GetString(L"%s images"), L"Windows Icon"));
     InsertExtension(
         L"*.cur", FormatHint(CNLS::GetString(L"%s images"), L"Windows Cursor"));
+    InsertExtension(L"*.svg;*.svgz", FormatHint(CNLS::GetString(L"%s images"),
+                                                L"Scalable Vector Graphics"));
     InsertExtensions(
         CSettingsProvider::This().FilesProcessedByWIC(),
         CNLS::GetString(

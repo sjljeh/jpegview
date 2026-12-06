@@ -156,8 +156,10 @@ CSize GetImageRect(int nWidth,
 CSize GetVirtualImageSize(CSize originalImageSize,
                           CSize screenSize,
                           EAutoZoomMode eAutoZoomMode,
-                          double& dZoom)
+                          double& dZoom,
+                          int nMaxDimension)
 {
+    int nLimit = max(1, nMaxDimension);
     CSize newSize;
     if (dZoom < 0.0)
     {
@@ -171,14 +173,14 @@ CSize GetVirtualImageSize(CSize originalImageSize,
     {
         // zoom set, use this value for the new size
         // ---------------------------------------------
-        double dW =
-            min(65535.0, max(1.0, (double)originalImageSize.cx * dZoom + 0.5));
-        double dH =
-            min(65535.0, max(1.0, (double)originalImageSize.cy * dZoom + 0.5));
+        double dW = min((double)nLimit,
+                        max(1.0, (double)originalImageSize.cx * dZoom + 0.5));
+        double dH = min((double)nLimit,
+                        max(1.0, (double)originalImageSize.cy * dZoom + 0.5));
         newSize = CSize((int)dW, (int)dH);
     }
-    newSize.cx = max(1, min(65535, newSize.cx));
-    newSize.cy = max(1, min(65535, newSize.cy));
+    newSize.cx = max(1, min(nLimit, newSize.cx));
+    newSize.cy = max(1, min(nLimit, newSize.cy));
     return newSize;
 }
 
@@ -1277,6 +1279,11 @@ EImageFormat GetImageFormat(LPCWSTR sFileName)
                  _wcsicmp(sEnding, L"CUR") == 0)
         {
             return IF_ICO;
+        }
+        else if (_wcsicmp(sEnding, L"SVG") == 0 ||
+                 _wcsicmp(sEnding, L"SVGZ") == 0)
+        {
+            return IF_SVG;
         }
         else if (IsInFileEndingList(
                      CSettingsProvider::This().FilesProcessedByWIC(), sEnding))

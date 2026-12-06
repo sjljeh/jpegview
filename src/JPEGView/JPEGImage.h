@@ -6,6 +6,7 @@ class CHistogram;
 class CLocalDensityCorr;
 class CEXIFReader;
 class CRawMetadata;
+class CSvgDocument;
 #include <turbojpeg.h>
 
 // Represents a rectangle to dim out in the image
@@ -248,6 +249,15 @@ public:
     {
         return CSize(m_nOrigWidth, m_nOrigHeight);
     }
+
+    // Attaches a retained vector SVG document for crisp resolution-independent
+    // rendering on zoom/pan/resize. Ownership transfers to CJPEGImage.
+    void SetSvgDocument(CSvgDocument* pSvgDoc);
+    bool IsVectorImage() const
+    {
+        return m_pSvgDoc != NULL;
+    }
+    int MaxVirtualDimension() const;
 
     // Original image size at the time the CJPEGImage was constructed.
     // Operations on the original pixels will not change this size!
@@ -736,6 +746,8 @@ private:
     void* m_pOrigPixels;
     void* m_pEXIFData;
     CRawMetadata* m_pRawMetadata;
+    CSvgDocument* m_pSvgDoc;
+    bool m_bLastDIBWasVector;
     int m_nEXIFSize;
     CEXIFReader* m_pEXIFReader;
     CString m_sJPEGComment;

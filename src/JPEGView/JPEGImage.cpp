@@ -9,6 +9,7 @@
 #include "ParameterDB.h"
 #include "EXIFReader.h"
 #include "RawMetadata.h"
+#include "SVGWrapper.h"
 #include "MaxImageDef.h"
 #include <turbojpeg.h>
 #include <math.h>
@@ -142,6 +143,8 @@ CJPEGImage::CJPEGImage(int nWidth,
     InitEXIFData(pEXIFData, eImageFormat);
 
     m_pRawMetadata = pRawMetadata;
+    m_pSvgDoc = NULL;
+    m_bLastDIBWasVector = false;
 
     m_nPixelHash = nJPEGHash;
     m_eImageFormat = eImageFormat;
@@ -350,6 +353,24 @@ CJPEGImage::~CJPEGImage(void)
     m_pCachedProcessedHistogram = NULL;
     delete m_pRawMetadata;
     m_pRawMetadata = NULL;
+    delete m_pSvgDoc;
+    m_pSvgDoc = NULL;
+}
+
+void CJPEGImage::SetSvgDocument(CSvgDocument* pSvgDoc)
+{
+    if (m_pSvgDoc != pSvgDoc)
+    {
+        delete m_pSvgDoc;
+        m_pSvgDoc = pSvgDoc;
+        m_bLastDIBWasVector = false;
+    }
+}
+
+int CJPEGImage::MaxVirtualDimension() const
+{
+    return (m_pSvgDoc != NULL) ? Helpers::MAX_VECTOR_VIRTUAL_DIMENSION
+                               : Helpers::MAX_IMAGE_DIMENSION;
 }
 
 bool CJPEGImage::CanUseLosslessJPEGTransformations()
@@ -578,6 +599,8 @@ bool CJPEGImage::ApplyUnsharpMaskToOriginalPixels(
 
     if (bSuccess)
     {
+        delete m_pSvgDoc;
+        m_pSvgDoc = NULL;
         MarkAsDestructivelyProcessed();
         m_bIsProcessedNoParamDB = true;
     }
@@ -609,6 +632,8 @@ bool CJPEGImage::RotateOriginalPixels(double dRotation,
     m_nOrigHeight = newSize.cy;
     m_nOriginalChannels = 4;
     m_pOrigPixels = pRotatedPixels;
+    delete m_pSvgDoc;
+    m_pSvgDoc = NULL;
     MarkAsDestructivelyProcessed();
 
     m_rotationParams.FreeRotation =
@@ -674,6 +699,8 @@ bool CJPEGImage::TrapezoidOriginalPixels(const CTrapezoid& trapezoid,
     m_nOrigHeight = newSize.cy;
     m_nOriginalChannels = 4;
     m_pOrigPixels = pTransformedPixels;
+    delete m_pSvgDoc;
+    m_pSvgDoc = NULL;
     MarkAsDestructivelyProcessed();
     m_bIsProcessedNoParamDB = true;
 
@@ -706,6 +733,23 @@ bool CJPEGImage::ResizeOriginalPixels(EResizeFilter filter, CSize newSize)
     }
 
     InvalidateAllCachedPixelData();
+
+    if (m_pSvgDoc != NULL)
+    {
+        void* pVectorPixels = m_pSvgDoc->RenderScaled(newSize);
+        if (pVectorPixels != NULL)
+        {
+            m_pSvgDoc->ApplyResize(newSize);
+            delete[] (uint8*)m_pOrigPixels;
+            m_nOrigWidth = newSize.cx;
+            m_nOrigHeight = newSize.cy;
+            m_nOriginalChannels = 4;
+            m_pOrigPixels = pVectorPixels;
+            MarkAsDestructivelyProcessed();
+            m_bIsProcessedNoParamDB = true;
+            return true;
+        }
+    }
 
     void* pResizedPixels = m_pOrigPixels;
     int currentWidth = m_nOrigWidth;
@@ -766,6 +810,10 @@ bool CJPEGImage::ResizeOriginalPixels(EResizeFilter filter, CSize newSize)
     m_nOrigHeight = newHeight;
     m_nOriginalChannels = 4;
     m_pOrigPixels = pResizedPixels;
+    if (m_pSvgDoc != NULL)
+    {
+        m_pSvgDoc->ApplyResize(newSize);
+    }
     MarkAsDestructivelyProcessed();
     m_bIsProcessedNoParamDB = true;
 
@@ -937,6 +985,26 @@ void* CJPEGImage::Resample(CSize fullTargetSize,
                            double dRotation,
                            EResizeType eResizeType)
 {
+    if (m_pSvgDoc != NULL)
+    {
+        bool bHQ = GetProcessingFlag(eProcFlags, PFLAG_HighQualityResampling);
+        bool bExceedsRasterLimit =
+            fullTargetSize.cx > 65535 || fullTargetSize.cy > 65535;
+        bool bFastVector =
+            fabs(dRotation) <= 1e-6 && m_pSvgDoc->LastRenderTimeMs() < 40.0;
+        if (bHQ || bExceedsRasterLimit || bFastVector)
+        {
+            void* pVectorDIB = m_pSvgDoc->RenderRegion(
+                fullTargetSize, clippingSize, targetOffset, dRotation);
+            if (pVectorDIB != NULL)
+            {
+                m_bLastDIBWasVector = true;
+                return pVectorDIB;
+            }
+        }
+        m_bLastDIBWasVector = false;
+    }
+
     Helpers::CPUType cpu = CSettingsProvider::This().AlgorithmImplementation();
     // NOTE: Hacky workaround... there is probably a very obscure bug in the
     // AVX2 implementation
@@ -1125,6 +1193,10 @@ bool CJPEGImage::Rotate(int nRotation)
         m_nOrigWidth = m_nOrigHeight;
         m_nOrigHeight = nTemp;
     }
+    if (m_pSvgDoc != NULL)
+    {
+        m_pSvgDoc->ApplyRotate90(nRotation);
+    }
     m_rotationParams.Rotation = (m_rotationParams.Rotation + nRotation) % 360;
 
     m_dLastOpTickCount = Helpers::GetExactTickCount() - dStartTickCount;
@@ -1150,6 +1222,10 @@ bool CJPEGImage::Mirror(bool bHorizontally)
     }
     delete[] (uint8*)m_pOrigPixels;
     m_pOrigPixels = pNewOriginalPixels;
+    if (m_pSvgDoc != NULL)
+    {
+        m_pSvgDoc->ApplyMirror(bHorizontally);
+    }
     MarkAsDestructivelyProcessed();
     m_bIsProcessedNoParamDB = true;
 
@@ -1176,6 +1252,10 @@ bool CJPEGImage::Crop(CRect cropRect)
     m_pOrigPixels = pNewOriginalPixels;
     m_nOrigWidth = cropRect.Width();
     m_nOrigHeight = cropRect.Height();
+    if (m_pSvgDoc != NULL)
+    {
+        m_pSvgDoc->ApplyCrop(cropRect);
+    }
     m_bCropped = true;
     MarkAsDestructivelyProcessed();
     m_bIsProcessedNoParamDB = true;
@@ -1458,6 +1538,11 @@ CJPEGImage::DIBChangeFlags CJPEGImage::DetectDIBChanges(
     changes.MustResampleQuality =
         GetProcessingFlag(eProcFlags, PFLAG_HighQualityResampling) !=
         GetProcessingFlag(m_eProcFlags, PFLAG_HighQualityResampling);
+    if (m_pSvgDoc != NULL && m_bLastDIBWasVector &&
+        GetProcessingFlag(eProcFlags, PFLAG_HighQualityResampling))
+    {
+        changes.MustResampleQuality = false;
+    }
     changes.TargetSizeChanged = fullTargetSize != m_FullTargetSize;
     changes.MustResampleRotation = fabs(dRotation - m_dRotationLQ) > 1e-6;
     bool bHasTrapezoid = (pTrapezoid != NULL);
@@ -2356,6 +2441,7 @@ void CJPEGImage::InvalidateAllCachedPixelData()
     delete m_pHistogramThumbnail;
     m_pHistogramThumbnail = NULL;
     m_ClippingSize = CSize(0, 0);
+    m_bLastDIBWasVector = false;
 }
 
 CJPEGImage* CJPEGImage::CreateThumbnailImage()
@@ -2365,9 +2451,27 @@ CJPEGImage* CJPEGImage::CreateThumbnailImage()
         m_pLDC = new CLocalDensityCorr(*this, true);
     }
     void* pPixels = NULL;
-    int nWidth, nHeight;
-    if ((long long)m_nOrigWidth * m_nOrigHeight < 120000 && m_nOrigWidth > 0 &&
-        m_nOrigHeight > 0 && m_pOrigPixels != NULL)
+    int nWidth = 0;
+    int nHeight = 0;
+    if (m_pSvgDoc != NULL && m_nOrigWidth > 0 && m_nOrigHeight > 0)
+    {
+        double dThumbScale =
+            min(400.0 / (double)m_nOrigWidth, 300.0 / (double)m_nOrigHeight);
+        int nThumbW = max(1, Helpers::RoundToInt(m_nOrigWidth * dThumbScale));
+        int nThumbH = max(1, Helpers::RoundToInt(m_nOrigHeight * dThumbScale));
+        pPixels = m_pSvgDoc->RenderScaled(CSize(nThumbW, nThumbH));
+        if (pPixels != NULL)
+        {
+            nWidth = nThumbW;
+            nHeight = nThumbH;
+        }
+    }
+    if (pPixels != NULL)
+    {
+        // Rendered directly from vector document at crisp thumbnail resolution
+    }
+    else if ((long long)m_nOrigWidth * m_nOrigHeight < 120000 &&
+             m_nOrigWidth > 0 && m_nOrigHeight > 0 && m_pOrigPixels != NULL)
     {
         // take a copy of the original pixels
         nWidth = m_nOrigWidth;

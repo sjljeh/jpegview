@@ -21,6 +21,7 @@
 #include "WEBPWrapper.h"
 #include "QOIWrapper.h"
 #include "PSDWrapper.h"
+#include "SVGWrapper.h"
 #include "MaxImageDef.h"
 #include "ICCProfileTransform.h"
 #include <vector>
@@ -505,6 +506,10 @@ void CImageLoadThread::ProcessRequest(CRequestBase& request)
         case IF_QOI:
             DeleteUnusedCachedDecoders(CACHE_NONE);
             ProcessReadQOIRequest(&rq);
+            break;
+        case IF_SVG:
+            DeleteUnusedCachedDecoders(CACHE_NONE);
+            ProcessReadSVGRequest(&rq);
             break;
         case IF_WIC:
             DeleteUnusedCachedDecoders(CACHE_NONE);
@@ -1681,6 +1686,78 @@ void CImageLoadThread::ProcessReadQOIRequest(CRequest* request)
     delete[] pBuffer;
 }
 
+void CImageLoadThread::ProcessReadSVGRequest(CRequest* request)
+{
+    HANDLE hFile = ::CreateFile(request->FileName, GENERIC_READ,
+                                FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
+    if (hFile == INVALID_HANDLE_VALUE)
+    {
+        return;
+    }
+    char* pBuffer = NULL;
+    CSvgDocument* pSvgDoc = NULL;
+    void* pPixelData = NULL;
+    try
+    {
+#ifdef _WIN64
+        const long long nMaxSvgFileSize = 64LL * 1024LL * 1024LL;
+#else
+        const long long nMaxSvgFileSize = 50LL * 1024LL * 1024LL;
+#endif
+        long long nFileSize64 = Helpers::GetFileSize(hFile);
+        if (nFileSize64 <= 0 || nFileSize64 > nMaxSvgFileSize)
+        {
+            request->OutOfMemory = nFileSize64 > nMaxSvgFileSize;
+            ::CloseHandle(hFile);
+            return;
+        }
+        int nFileSize = (int)nFileSize64;
+
+        pBuffer = new (std::nothrow) char[nFileSize];
+        if (pBuffer == NULL)
+        {
+            request->OutOfMemory = true;
+            ::CloseHandle(hFile);
+            return;
+        }
+        DWORD nNumBytesRead = 0;
+        if (::ReadFile(hFile, pBuffer, (DWORD)nFileSize, &nNumBytesRead,
+                       NULL) &&
+            nNumBytesRead == (DWORD)nFileSize)
+        {
+            COLORREF bgColor = CSettingsProvider::This().ColorTransparency();
+            pSvgDoc = CSvgDocument::CreateFromBuffer(
+                pBuffer, nFileSize, bgColor, request->OutOfMemory);
+            if (pSvgDoc != NULL)
+            {
+                pPixelData = pSvgDoc->RenderFull(request->OutOfMemory);
+                if (pPixelData != NULL)
+                {
+                    CJPEGImage* pImage = new CJPEGImage(
+                        pSvgDoc->OrigWidth(), pSvgDoc->OrigHeight(), pPixelData,
+                        NULL, 4, 0, IF_SVG, false, 0, 1, 0);
+                    pPixelData = NULL;
+                    pImage->SetSvgDocument(pSvgDoc);
+                    pSvgDoc = NULL;
+                    request->Image = pImage;
+                }
+            }
+        }
+    }
+    catch (...)
+    {
+        delete[] (uint8*)pPixelData;
+        delete pSvgDoc;
+        delete request->Image;
+        request->Image = NULL;
+        request->ExceptionError = true;
+    }
+    delete[] (uint8*)pPixelData;
+    delete pSvgDoc;
+    ::CloseHandle(hFile);
+    delete[] pBuffer;
+}
+
 void CImageLoadThread::ProcessReadRAWRequest(CRequest* request)
 {
     bool bOutOfMemory = false;
@@ -1826,6 +1903,9 @@ bool CImageLoadThread::ProcessImageAfterLoad(CRequest* request)
 
     int nWidth = request->Image->OrigWidth();
     int nHeight = request->Image->OrigHeight();
+    int nMaxDim = request->Image->MaxVirtualDimension();
+    Helpers::EAutoZoomMode eAutoZoom = Helpers::EffectiveAutoZoomMode(
+        request->ProcessParams.AutoZoomMode, request->Image->IsVectorImage());
 
     double dZoom = request->ProcessParams.Zoom;
     CSize newSize;
@@ -1833,20 +1913,21 @@ bool CImageLoadThread::ProcessImageAfterLoad(CRequest* request)
     {
         newSize = Helpers::GetImageRect(
             nWidth, nHeight, request->ProcessParams.TargetWidth,
-            request->ProcessParams.TargetHeight,
-            request->ProcessParams.AutoZoomMode, dZoom);
+            request->ProcessParams.TargetHeight, eAutoZoom, dZoom);
     }
     else
     {
-        double dW = min(65535.0, max(1.0, (double)nWidth * dZoom + 0.5));
-        double dH = min(65535.0, max(1.0, (double)nHeight * dZoom + 0.5));
+        double dW =
+            min((double)nMaxDim, max(1.0, (double)nWidth * dZoom + 0.5));
+        double dH =
+            min((double)nMaxDim, max(1.0, (double)nHeight * dZoom + 0.5));
         newSize = CSize((int)dW, (int)dH);
     }
 
-    newSize.cx = max(1, min(65535, newSize.cx));
+    newSize.cx = max(1, min(nMaxDim, newSize.cx));
     newSize.cy = max(
         1,
-        min(65535,
+        min(nMaxDim,
             newSize.cy));  // max size must not be bigger than this after zoom
 
     // clip to target rectangle

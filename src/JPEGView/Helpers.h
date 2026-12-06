@@ -108,6 +108,7 @@ const double ZoomMin =
 // side can be this particular variable will have limited usage, but is used to
 // reflect that limitation.  DO NOT CHANGE
 const int MAX_IMAGE_DIMENSION = 65535;
+const int MAX_VECTOR_VIRTUAL_DIMENSION = 1048576;
 
 // Round to integer
 inline int RoundToInt(double d)
@@ -177,16 +178,36 @@ CSize GetImageRect(int nWidth,
                    EAutoZoomMode eAutoZoomMode,
                    double& dZoom);
 
+// For vector images (such as SVG), promotes FitNoZoom/FillNoZoom auto-zoom
+// modes to Fit/Fill so small vector graphics scale crisply to the viewport.
+inline EAutoZoomMode EffectiveAutoZoomMode(EAutoZoomMode eAutoZoomMode,
+                                           bool bIsVectorImage)
+{
+    if (bIsVectorImage)
+    {
+        if (eAutoZoomMode == ZM_FitToScreenNoZoom)
+        {
+            return ZM_FitToScreen;
+        }
+        if (eAutoZoomMode == ZM_FillScreenNoZoom)
+        {
+            return ZM_FillScreen;
+        }
+    }
+    return eAutoZoomMode;
+}
+
 // If dZoom > 0: Gets the virtual image size when applying the given zoom factor
 // If dZoom < 0: Gets the image size to fit the image to the given screen size,
 // using the given auto zoom mode.
 //               dZoom is filled with the used zoom factor to resize to this new
 //               size in this case.
-// The returned size is limited to 65535 in cx and cy
+// The returned size is limited to nMaxDimension in cx and cy
 CSize GetVirtualImageSize(CSize originalImageSize,
                           CSize screenSize,
                           EAutoZoomMode eAutoZoomMode,
-                          double& dZoom);
+                          double& dZoom,
+                          int nMaxDimension = MAX_IMAGE_DIMENSION);
 
 // Limits the given center based offsets so that the rectangle created by the
 // offset and the given rectSize is totally inside of outerRect outerRect has

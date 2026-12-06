@@ -190,6 +190,7 @@ set(JPEGVIEW_SOURCES
     "${JPEGVIEW_SRC_DIR}/RotationPanelCtl.cpp"
     "${JPEGVIEW_SRC_DIR}/SaveImage.cpp"
     "${JPEGVIEW_SRC_DIR}/SettingsProvider.cpp"
+    "${JPEGVIEW_SRC_DIR}/SVGWrapper.cpp"
     "${JPEGVIEW_SRC_DIR}/TiltCorrectionPanel.cpp"
     "${JPEGVIEW_SRC_DIR}/TiltCorrectionPanelCtl.cpp"
     "${JPEGVIEW_SRC_DIR}/TJPEGWrapper.cpp"
@@ -257,6 +258,7 @@ target_link_libraries(JPEGView PRIVATE
     JPEGView::heif
     JPEGView::avif
     JPEGView::jxl
+    JPEGView::lunasvg
     gdiplus
     comctl32
     winmm

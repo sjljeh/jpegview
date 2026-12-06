@@ -290,5 +290,10 @@ else()
     message(STATUS "JPEGView: Building vendored static libjxl from ${_jxl_src}")
 endif()
 
+# ------------------------------------------------------------------------------
+# 14. lunasvg (+ bundled plutovg)
+# ------------------------------------------------------------------------------
+include("${CMAKE_CURRENT_LIST_DIR}/deps/lunasvg.cmake")
+
 # Restore BUILD_SHARED_LIBS
 set(BUILD_SHARED_LIBS "${_SAVED_BUILD_SHARED_LIBS}" CACHE BOOL "" FORCE)
