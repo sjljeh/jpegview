@@ -9,7 +9,7 @@
 	url = https://chromium.googlesource.com/webm/libwebp
 [submodule "extras/libpng"]
 	path = extras/third_party/libpng-apng.src-patch/libpng
-	url = https://github.com/glennrp/libpng
+	url = https://github.com/pnggroup/libpng
 	ignore = dirty
 [submodule "extras/zlib"]
 	path = extras/third_party/libpng-apng.src-patch/zlib

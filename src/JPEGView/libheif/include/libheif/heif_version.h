@@ -1,6 +1,6 @@
 /*
  * HEIF codec.
- * Copyright (c) 2017 struktur AG, Dirk Farin <farin@struktur.de>
+ * Copyright (c) 2017 Dirk Farin <dirk.farin@gmail.com>
  *
  * This file is part of libheif.
  *
@@ -28,11 +28,11 @@
 #define LIBHEIF_HEIF_VERSION_H
 
 /* Numeric representation of the version */
-#define LIBHEIF_NUMERIC_VERSION ((1<<24) | (16<<16) | (2<<8) | 0)
+#define LIBHEIF_NUMERIC_VERSION ((1<<24) | (23<<16) | (7<<8) | 0)
 
 /* Version string */
-#define LIBHEIF_VERSION "1.16.2"
+#define LIBHEIF_VERSION "1.23.7"
 
-#define LIBHEIF_PLUGIN_DIRECTORY "C:/Program Files/libheif/lib/libheif"
+#define LIBHEIF_PLUGIN_DIRECTORY "C:/Users/Administrator/.gemini/antigravity/brain/9aefa008-382b-457d-b85d-ca27776bb8c3/scratch/deps-build/libheif-inst-x64/lib/libheif"
 
 #endif  // LIBHEIF_HEIF_VERSION_H
