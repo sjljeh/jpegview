@@ -95,20 +95,26 @@ static inline unsigned char ReadUCharFromFile(HANDLE file) {
 }
 
 // Move file pointer by offset from current position
-static inline void SeekFile(HANDLE file, LONG offset) {
-	ThrowIf(::SetFilePointer(file, offset, NULL, FILE_CURRENT) == INVALID_SET_FILE_POINTER);
+static inline void SeekFile(HANDLE file, long long offset) {
+	LARGE_INTEGER li;
+	li.QuadPart = offset;
+	ThrowIf(!::SetFilePointerEx(file, li, NULL, FILE_CURRENT));
 }
 
 // Move file pointer to offset from beginning of file
-static inline void SeekFileFromStart(HANDLE file, LONG offset) {
-	ThrowIf(::SetFilePointer(file, offset, NULL, FILE_BEGIN) == INVALID_SET_FILE_POINTER);
+static inline void SeekFileFromStart(HANDLE file, long long offset) {
+	ThrowIf(offset < 0);
+	LARGE_INTEGER li;
+	li.QuadPart = offset;
+	ThrowIf(!::SetFilePointerEx(file, li, NULL, FILE_BEGIN));
 }
 
 // Get current position in the file
-static inline unsigned int TellFile(HANDLE file) {
-	unsigned int ret = ::SetFilePointer(file, 0, NULL, FILE_CURRENT);
-	ThrowIf(ret == INVALID_SET_FILE_POINTER);
-	return ret;
+static inline long long TellFile(HANDLE file) {
+	LARGE_INTEGER zero = {};
+	LARGE_INTEGER pos = {};
+	ThrowIf(!::SetFilePointerEx(file, zero, &pos, FILE_CURRENT));
+	return pos.QuadPart;
 }
 
 CJPEGImage* PsdReader::ReadImage(LPCTSTR strFileName, bool& bOutOfMemory)
@@ -127,7 +133,7 @@ CJPEGImage* PsdReader::ReadImage(LPCTSTR strFileName, bool& bOutOfMemory)
 	CJPEGImage* Image = NULL;
 	try {
 		long long nFileSize = Helpers::GetFileSize(hFile);
-		ThrowIf(nFileSize > MAX_PSD_FILE_SIZE);
+		ThrowIf(nFileSize < PSD_HEADER_SIZE || nFileSize > MAX_PSD_FILE_SIZE);
 
 		// Skip file signature
 		SeekFile(hFile, 4);
@@ -184,44 +190,50 @@ CJPEGImage* PsdReader::ReadImage(LPCTSTR strFileName, bool& bOutOfMemory)
 
 		// Skip color mode data
 		unsigned int nColorDataSize = ReadUIntFromFile(hFile);
-		SeekFile(hFile, nColorDataSize);
+		ThrowIf((long long)nColorDataSize > nFileSize - TellFile(hFile));
+		SeekFile(hFile, (long long)nColorDataSize);
 
 		// Read resource section size
 		unsigned int nResourceSectionSize = ReadUIntFromFile(hFile);
+		long long nResourceSectionStart = TellFile(hFile);
+		ThrowIf((long long)nResourceSectionSize > nFileSize - nResourceSectionStart);
+		long long nResourceSectionEnd = nResourceSectionStart + (long long)nResourceSectionSize;
 
 		// This default value should detect alpha channels for PSDs created by programs which don't save alpha identifiers (e.g. Krita, GIMP)
 		bool bUseAlpha = nChannels == 4;
 
-		for (;;) {
+		while (TellFile(hFile) + 4 <= nResourceSectionEnd) {
 			// Resource block signature
-			try {
-				if (ReadUIntFromFile(hFile) != 0x3842494D) { // "8BIM"
-					break;
-				}
-			} catch (...) {
+			if (ReadUIntFromFile(hFile) != 0x3842494D) { // "8BIM"
 				break;
 			}
+
+			ThrowIf(TellFile(hFile) + 3 > nResourceSectionEnd);
 
 			// Resource ID
 			unsigned short nResourceID = ReadUShortFromFile(hFile);
 
 			// Skip Pascal string (padded to be even length)
 			unsigned char nStringSize = ReadUCharFromFile(hFile);
-			SeekFile(hFile, nStringSize | 1);
+			long long nPaddedStrLen = (long long)(nStringSize | 1);
+			ThrowIf(nPaddedStrLen + 4 > nResourceSectionEnd - TellFile(hFile));
+			SeekFile(hFile, nPaddedStrLen);
 
 			// Resource size
 			unsigned int nResourceSize = ReadUIntFromFile(hFile);
+			long long nResourceDataStart = TellFile(hFile);
+			ThrowIf((long long)nResourceSize > nResourceSectionEnd - nResourceDataStart);
+			long long nNextResourcePos = nResourceDataStart + (((long long)nResourceSize + 1LL) & ~1LL);
 
 			// Parse image resources
 			switch (nResourceID) {
 				case 0x040F: // ICC Profile
-					if (nColorMode == MODE_RGB) {
+					if (pICCProfile == NULL && nColorMode == MODE_RGB && nResourceSize > 0) {
 						pICCProfile = new(std::nothrow) char[nResourceSize];
-					}
-					if (pICCProfile != NULL) {
-						ReadFromFile(pICCProfile, hFile, nResourceSize);
-						SeekFile(hFile, -(LONG)nResourceSize);
-						nICCProfileSize = nResourceSize;
+						if (pICCProfile != NULL) {
+							ReadFromFile(pICCProfile, hFile, nResourceSize);
+							nICCProfileSize = nResourceSize;
+						}
 					}
 					break;
 				case 0x041D: // 0x041D 1053 (Photoshop 6.0) Alpha Identifiers. 4 bytes of length, followed by 4 bytes each for every alpha identifier.
@@ -235,7 +247,6 @@ CJPEGImage* PsdReader::ReadImage(LPCTSTR strFileName, bool& bOutOfMemory)
 								break;
 							}
 						}
-						SeekFile(hFile, -(LONG)(i * 4));
 					}
 					break;
 				case 0x0421: // 0x0421 1057 (Photoshop 6.0) Version Info. 4 bytes version, 1 byte hasRealMergedData, Unicode string : writer name, Unicode string : reader name, 4 bytes file version.
@@ -243,29 +254,30 @@ CJPEGImage* PsdReader::ReadImage(LPCTSTR strFileName, bool& bOutOfMemory)
 						ReadUIntFromFile(hFile);
 						// See https://exiftool.org/forum/index.php?topic=12897.0
 						ThrowIf(!ReadUCharFromFile(hFile));
-						SeekFile(hFile, -5);
 					}
 					break;
 				case 0x0422: // 0x0422 1058 (Photoshop 7.0) EXIF data 1. See http://www.kodak.com/global/plugins/acrobat/en/service/digCam/exifStandard2.pdf
 				case 0x0423: // 0x0423 1059 (Photoshop 7.0) EXIF data 3. See http://www.kodak.com/global/plugins/acrobat/en/service/digCam/exifStandard2.pdf
-					if (pEXIFData == NULL && nResourceSize < 65526) {
-						pEXIFData = new(std::nothrow) char[nResourceSize + 10];
+					if (pEXIFData == NULL && nResourceSize >= 8 && nResourceSize < 65526) {
+						pEXIFData = new(std::nothrow) char[(size_t)nResourceSize + 10];
 						if (pEXIFData != NULL) {
 							memcpy(pEXIFData, "\xFF\xE1\0\0Exif\0\0", 10);
 							*((unsigned short*)pEXIFData + 1) = _byteswap_ushort((unsigned short)(nResourceSize + 8));
 							ReadFromFile((char*)pEXIFData + 10, hFile, nResourceSize);
-							SeekFile(hFile, -(LONG)nResourceSize);
 						}
 					}
 					break;
 			}
 
-			// Skip resource data (padded to be even length)
-			SeekFile(hFile, (nResourceSize + 1) & -2);
+			// Skip to next resource block (padded to be even length)
+			if (nNextResourcePos >= nResourceSectionEnd) {
+				break;
+			}
+			SeekFileFromStart(hFile, nNextResourcePos);
 		}
 		
-		// Go back to start of file
-		SeekFileFromStart(hFile, PSD_HEADER_SIZE + 4 + nColorDataSize + 4 + nResourceSectionSize);
+		// Jump to end of resource section
+		SeekFileFromStart(hFile, nResourceSectionEnd);
 
 		// Skip Layer and Mask Info section
 		unsigned long long nLayerSize;
@@ -274,11 +286,15 @@ CJPEGImage* PsdReader::ReadImage(LPCTSTR strFileName, bool& bOutOfMemory)
 		} else {
 			nLayerSize = ReadUIntFromFile(hFile);
 		}
-		unsigned char nLayerSizeBytes = (unsigned char)(4 * nVersion);
-		SeekFile(hFile, nLayerSizeBytes);
-		short nLayerCount = ReadUShortFromFile(hFile);
-		bUseAlpha = bUseAlpha && (nLayerCount <= 0);
-		SeekFile(hFile, (LONG)(nLayerSize - 2 - nLayerSizeBytes));
+		long long nLayerStart = TellFile(hFile);
+		ThrowIf(nLayerSize > (unsigned long long)(nFileSize - nLayerStart));
+		unsigned long long nLayerSizeBytes = (unsigned long long)(4 * nVersion);
+		if (nLayerSize >= nLayerSizeBytes + 2) {
+			SeekFile(hFile, (long long)nLayerSizeBytes);
+			short nLayerCount = (short)ReadUShortFromFile(hFile);
+			bUseAlpha = bUseAlpha && (nLayerCount <= 0);
+		}
+		SeekFileFromStart(hFile, nLayerStart + (long long)nLayerSize);
 
 		// Compression. 0 = Raw Data, 1 = RLE compressed, 2 = ZIP without prediction, 3 = ZIP with prediction.
 		unsigned short nCompressionMethod = ReadUShortFromFile(hFile);
@@ -311,8 +327,9 @@ CJPEGImage* PsdReader::ReadImage(LPCTSTR strFileName, bool& bOutOfMemory)
 			}
 		}
 
-		int nRowSize = Helpers::DoPadding(nWidth * nChannels, 4);
-		pPixelData = new(std::nothrow) char[nRowSize * nHeight];
+		size_t nRowSize = (size_t)Helpers::DoPadding(nWidth * nChannels, 4);
+		size_t nPixelDataSize = nRowSize * (size_t)nHeight;
+		pPixelData = new(std::nothrow) char[nPixelDataSize];
 		if (pPixelData == NULL) {
 			bOutOfMemory = true;
 			ThrowIf(true);
@@ -321,10 +338,16 @@ CJPEGImage* PsdReader::ReadImage(LPCTSTR strFileName, bool& bOutOfMemory)
 		// non-8bit must first be decompressed as arbitrary data
 		// TODO: continue next row at end of row bytes (to support corrupt images)
 		unsigned char* p = (unsigned char*)pBuffer;
+		unsigned char* pBufferEnd = (unsigned char*)pBuffer + nImageDataSize;
+		unsigned char* pPixelDataEnd = (unsigned char*)pPixelData + nPixelDataSize;
 		if (nCompressionMethod == COMPRESSION_RLE) {
 			// Skip byte counts for scanlines
-			p += nHeight * nRealChannels * 2 * nVersion;
+			unsigned long long nTableBytes64 = (unsigned long long)nHeight * (unsigned long long)nRealChannels * 2ULL * (unsigned long long)nVersion;
+			ThrowIf(nTableBytes64 > nImageDataSize);
+			size_t nTableBytes = (size_t)nTableBytes64;
+			p += nTableBytes;
 			unsigned char* pOffset = p;
+			size_t nEntrySize = (nVersion == 2) ? 4 : 2;
 			for (unsigned channel = 0; channel < nChannels; channel++) {
 				unsigned rchannel;
 				if (nColorMode == MODE_Lab) {
@@ -337,46 +360,52 @@ CJPEGImage* PsdReader::ReadImage(LPCTSTR strFileName, bool& bOutOfMemory)
 
 					for (unsigned count = 0; count < nWidth; ) {
 						unsigned char c;
-						ThrowIf(p >= (unsigned char*)pBuffer + nImageDataSize);
+						ThrowIf(p >= pBufferEnd);
 						c = *p;
 						p += 1;
 
-						if (c > 128) {
-							c = ~c + 2;
+						if (c == 128) {
+							continue;
+						} else if (c > 128) {
+							unsigned runLen = 257u - c;
+							ThrowIf(runLen > nWidth - count);
 
-							ThrowIf(p >= (unsigned char*)pBuffer + nImageDataSize);
+							ThrowIf(p >= pBufferEnd);
 							unsigned char value = *p;
 							p += 1;
 
-							for (unsigned i = count; i < count + c; i++) {
-								unsigned char* scan = (unsigned char*)pPixelData + row * nRowSize + i * nChannels;
+							for (unsigned i = count; i < count + runLen; i++) {
+								unsigned char* scan = (unsigned char*)pPixelData + (size_t)row * nRowSize + (size_t)i * nChannels;
 								unsigned char* pixel = scan + rchannel;
-								ThrowIf(pixel >= (unsigned char*)pPixelData + nRowSize * nHeight);
+								ThrowIf(pixel >= pPixelDataEnd);
 								*pixel = value;
 							}
-						} else if (c < 128) {
-							c++;
+							count += runLen;
+						} else {
+							unsigned runLen = (unsigned)c + 1u;
+							ThrowIf(runLen > nWidth - count);
 
-							for (unsigned i = count; i < count + c; i++) {
-								ThrowIf(p >= (unsigned char*)pBuffer + nImageDataSize);
+							for (unsigned i = count; i < count + runLen; i++) {
+								ThrowIf(p >= pBufferEnd);
 								unsigned char value = *p;
 								p += 1;
 
-								unsigned char* scan = (unsigned char*)pPixelData + row * nRowSize + i * nChannels;
+								unsigned char* scan = (unsigned char*)pPixelData + (size_t)row * nRowSize + (size_t)i * nChannels;
 								unsigned char* pixel = scan + rchannel;
-								ThrowIf(pixel >= (unsigned char*)pPixelData + nRowSize * nHeight);
+								ThrowIf(pixel >= pPixelDataEnd);
 								*pixel = value;
 							}
+							count += runLen;
 						}
-
-						count += c;
 					}
 
-					if (nVersion == 2) {
-						pOffset += _byteswap_ulong(*(unsigned int*)(pBuffer + (channel * nHeight + row) * 4));
-					} else {
-						pOffset += _byteswap_ushort(*(unsigned short*)(pBuffer + (channel * nHeight + row) * 2));
-					}
+					size_t nTableEntryOffset = ((size_t)channel * (size_t)nHeight + (size_t)row) * nEntrySize;
+					ThrowIf(nTableEntryOffset + nEntrySize > nTableBytes);
+					size_t nLineBytes = (nVersion == 2)
+						? (size_t)_byteswap_ulong(*(unsigned int*)(pBuffer + nTableEntryOffset))
+						: (size_t)_byteswap_ushort(*(unsigned short*)(pBuffer + nTableEntryOffset));
+					ThrowIf(nLineBytes > (size_t)(pBufferEnd - pOffset));
+					pOffset += nLineBytes;
 #ifdef DEBUG
 					if (p != pOffset) {
 						WCHAR buf[100];
@@ -396,27 +425,28 @@ CJPEGImage* PsdReader::ReadImage(LPCTSTR strFileName, bool& bOutOfMemory)
 				}
 				for (unsigned row = 0; row < nHeight; row++) {
 					for (unsigned count = 0; count < nWidth; count++) {
-						ThrowIf(p >= (unsigned char*)pBuffer + nImageDataSize);
+						ThrowIf(p >= pBufferEnd);
 						unsigned char value = *p;
 						p += 1;
 
-						unsigned char* scan = (unsigned char*)pPixelData + row * nRowSize + count * nChannels;
+						unsigned char* scan = (unsigned char*)pPixelData + (size_t)row * nRowSize + (size_t)count * nChannels;
 						unsigned char* pixel = scan + rchannel;
-						ThrowIf(pixel >= (unsigned char*)pPixelData + nRowSize * nHeight);
+						ThrowIf(pixel >= pPixelDataEnd);
 						*pixel = value;
 					}
 				}
 			}
 		}
 
-		ICCProfileTransform::DoTransform(transform, pPixelData, pPixelData, nWidth, nHeight, nRowSize);
+		ICCProfileTransform::DoTransform(transform, pPixelData, pPixelData, nWidth, nHeight, (unsigned int)nRowSize);
 
 		if (nChannels == 4) {
 			// Multiply alpha value into each AABBGGRR pixel
 			uint32* pImage32 = (uint32*)pPixelData;
 			// Blend K channel for CMYK images, alpha channel for RGBA images
 			COLORREF backgroundColor = nColorMode == MODE_CMYK ? 0 : CSettingsProvider::This().ColorTransparency();
-			for (unsigned int i = 0; i < nWidth * nHeight; i++)
+			size_t nTotalPixels = (size_t)nWidth * (size_t)nHeight;
+			for (size_t i = 0; i < nTotalPixels; i++)
 				*pImage32++ = Helpers::AlphaBlendBackground(*pImage32, backgroundColor);
 		}
 
@@ -453,49 +483,65 @@ CJPEGImage* PsdReader::ReadThumb(LPCTSTR strFileName, bool& bOutOfMemory)
 	TJSAMP eChromoSubSampling = (TJSAMP)0;
 
 	try {
+		long long nFileSize = Helpers::GetFileSize(hFile);
+		ThrowIf(nFileSize < PSD_HEADER_SIZE || nFileSize > MAX_PSD_FILE_SIZE);
+
 		// Skip file header
 		SeekFile(hFile, PSD_HEADER_SIZE);
 
 		// Skip color mode data
 		unsigned int nColorDataSize = ReadUIntFromFile(hFile);
-		SeekFile(hFile, nColorDataSize);
+		ThrowIf((long long)nColorDataSize > nFileSize - TellFile(hFile));
+		SeekFile(hFile, (long long)nColorDataSize);
 
-		// Skip resource section size
-		ReadUIntFromFile(hFile);
+		// Read resource section size
+		unsigned int nResourceSectionSize = ReadUIntFromFile(hFile);
+		long long nResourceSectionStart = TellFile(hFile);
+		ThrowIf((long long)nResourceSectionSize > nFileSize - nResourceSectionStart);
+		long long nResourceSectionEnd = nResourceSectionStart + (long long)nResourceSectionSize;
 
-		for (;;) {
+		while (TellFile(hFile) + 4 <= nResourceSectionEnd) {
 			// Resource block signature
-			try {
-				if (ReadUIntFromFile(hFile) != 0x3842494D) { // "8BIM"
-					break;
-				}
-			} catch (...) {
+			if (ReadUIntFromFile(hFile) != 0x3842494D) { // "8BIM"
 				break;
 			}
 
+			ThrowIf(TellFile(hFile) + 3 > nResourceSectionEnd);
 
 			unsigned short nResourceID = ReadUShortFromFile(hFile);
 
 			// Skip Pascal string (padded to be even length)
 			unsigned char nStringSize = ReadUCharFromFile(hFile);
-			SeekFile(hFile, nStringSize | 1);
+			long long nPaddedStrLen = (long long)(nStringSize | 1);
+			ThrowIf(nPaddedStrLen + 4 > nResourceSectionEnd - TellFile(hFile));
+			SeekFile(hFile, nPaddedStrLen);
 
 			// Resource size
 			unsigned int nResourceSize = ReadUIntFromFile(hFile);
+			long long nResourceDataStart = TellFile(hFile);
+			ThrowIf((long long)nResourceSize > nResourceSectionEnd - nResourceDataStart);
+			long long nNextResourcePos = nResourceDataStart + (((long long)nResourceSize + 1LL) & ~1LL);
 
 			// Parse image resources
 			switch (nResourceID) {
 				case 0x0409: // 0x0409 1033 (Photoshop 4.0) Thumbnail resource for Photoshop 4.0 only. See See Thumbnail resource format.
 				case 0x040C: // 0x040C 1036 (Photoshop 5.0) Thumbnail resource (supersedes resource 1033). See See Thumbnail resource format.
+					if (nResourceSize <= 28 || (nResourceSize - 28) > MAX_JPEG_FILE_SIZE) {
+						bOutOfMemory = (nResourceSize > 28 && (nResourceSize - 28) > MAX_JPEG_FILE_SIZE);
+						ThrowIf(true);
+					}
+
+					// Free any previously decoded thumbnail resource (e.g. 0x040C superseding 0x0409 or duplicate block)
+					delete[] (unsigned char*)pPixelData;
+					pPixelData = NULL;
+					delete[] pBuffer;
+					pBuffer = NULL;
+
 					// Skip thumbnail resource header
 					SeekFile(hFile, 28);
 
 					// Read embedded JPEG thumbnail
-					nJpegSize = nResourceSize - 28;
-					if (nJpegSize < 0 || (unsigned int)nJpegSize > MAX_JPEG_FILE_SIZE) {
-						bOutOfMemory = true;
-						ThrowIf(true);
-					}
+					nJpegSize = (int)(nResourceSize - 28);
 
 					pBuffer = new(std::nothrow) char[nJpegSize];
 					if (pBuffer == NULL) {
@@ -503,29 +549,29 @@ CJPEGImage* PsdReader::ReadThumb(LPCTSTR strFileName, bool& bOutOfMemory)
 						ThrowIf(true);
 					}
 
-					ReadFromFile(pBuffer, hFile, nJpegSize);
-					SeekFile(hFile, -(LONG)nResourceSize);
-
+					ReadFromFile(pBuffer, hFile, (DWORD)nJpegSize);
 
 					pPixelData = TurboJpeg::ReadImage(nWidth, nHeight, nChannels, eChromoSubSampling, bOutOfMemory, pBuffer, nJpegSize);
 					break;
 
 				case 0x0422: // 0x0422 1058 (Photoshop 7.0) EXIF data 1. See http://www.kodak.com/global/plugins/acrobat/en/service/digCam/exifStandard2.pdf
 				case 0x0423: // 0x0423 1059 (Photoshop 7.0) EXIF data 3. See http://www.kodak.com/global/plugins/acrobat/en/service/digCam/exifStandard2.pdf
-					if (pEXIFData == NULL && nResourceSize < 65526) {
-						pEXIFData = new(std::nothrow) char[nResourceSize + 10];
+					if (pEXIFData == NULL && nResourceSize >= 8 && nResourceSize < 65526) {
+						pEXIFData = new(std::nothrow) char[(size_t)nResourceSize + 10];
 						if (pEXIFData != NULL) {
 							memcpy(pEXIFData, "\xFF\xE1\0\0Exif\0\0", 10);
 							*((unsigned short*)pEXIFData + 1) = _byteswap_ushort((unsigned short)(nResourceSize + 8));
 							ReadFromFile((char*)pEXIFData + 10, hFile, nResourceSize);
-							SeekFile(hFile, -(LONG)nResourceSize);
 						}
 					}
 					break;
 			}
 
-			// Skip resource data (padded to be even length)
-			SeekFile(hFile, (nResourceSize + 1) & -2);
+			// Skip to next resource block (padded to be even length)
+			if (nNextResourcePos >= nResourceSectionEnd) {
+				break;
+			}
+			SeekFileFromStart(hFile, nNextResourcePos);
 		}
 
 		if (pPixelData != NULL) {

@@ -21,29 +21,43 @@ void * HeifReader::ReadImage(int &width,
 	unsigned char* pPixelData = NULL;
 	exif_chunk = NULL;
 
-	heif::Context context;
-	context.read_from_memory_without_copy(buffer, sizebytes);
-	frame_count = context.get_number_of_top_level_images();
-	heif_item_id item_id = context.get_list_of_top_level_image_IDs().at(frame_index);
-	heif::ImageHandle handle = context.get_image_handle(item_id);
-	// height = handle.get_height();
-	// width = handle.get_width();
-	heif::Image image = handle.decode_image(heif_colorspace_RGB, heif_chroma_interleaved_RGBA);
-	int stride;
-	uint8_t* data = image.get_plane(heif_channel_interleaved, &stride);
-	width = image.get_width(heif_channel_interleaved);
-	height = image.get_height(heif_channel_interleaved);
-
-	if (width < 0 || height < 0 || (unsigned int)width > MAX_IMAGE_DIMENSION || (unsigned int)height > MAX_IMAGE_DIMENSION)
+	if (buffer == NULL || sizebytes <= 0)
 		return NULL;
-	if (abs((double)width * height) > MAX_IMAGE_PIXELS) {
+
+	heif::Context context;
+	context.read_from_memory_without_copy(buffer, (size_t)sizebytes);
+	std::vector<heif_item_id> ids = context.get_list_of_top_level_image_IDs();
+	frame_count = (int)ids.size();
+	if (frame_index < 0 || (size_t)frame_index >= ids.size())
+		return NULL;
+	heif_item_id item_id = ids[(size_t)frame_index];
+	heif::ImageHandle handle = context.get_image_handle(item_id);
+	int handleWidth = handle.get_width();
+	int handleHeight = handle.get_height();
+	if (handleWidth < 1 || handleHeight < 1 || (unsigned int)handleWidth > MAX_IMAGE_DIMENSION || (unsigned int)handleHeight > MAX_IMAGE_DIMENSION)
+		return NULL;
+	if ((double)handleWidth * handleHeight > MAX_IMAGE_PIXELS) {
 		outOfMemory = true;
 		return NULL;
 	}
-	if (width < 1 || height < 1 || width * nchannels > stride)
+	heif::Image image = handle.decode_image(heif_colorspace_RGB, heif_chroma_interleaved_RGBA);
+	int stride = 0;
+	uint8_t* data = image.get_plane(heif_channel_interleaved, &stride);
+	if (data == NULL)
+		return NULL;
+	width = image.get_width(heif_channel_interleaved);
+	height = image.get_height(heif_channel_interleaved);
+
+	if (width < 1 || height < 1 || (unsigned int)width > MAX_IMAGE_DIMENSION || (unsigned int)height > MAX_IMAGE_DIMENSION)
+		return NULL;
+	if ((double)width * height > MAX_IMAGE_PIXELS) {
+		outOfMemory = true;
+		return NULL;
+	}
+	if (stride < 0 || width * nchannels > stride)
 		return NULL;
 
-	int size = width * nchannels * height;
+	size_t size = (size_t)width * (size_t)nchannels * (size_t)height;
 	pPixelData = new(std::nothrow) unsigned char[size];
 	if (pPixelData == NULL) {
 		outOfMemory = true;
@@ -85,7 +99,7 @@ void * HeifReader::ReadImage(int &width,
 
 		  If you want I can change it to 65536 + an offset and add notes explaining why.
 		*/
-		if (exif.size() > 8 && exif.size() < 65538) {
+		if (exif.size() >= 18 && exif.size() < 65538) {
 			exif_chunk = malloc(exif.size());
 			if (exif_chunk != NULL) {
 				memcpy(exif_chunk, exif.data(), exif.size());

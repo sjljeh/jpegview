@@ -42,20 +42,24 @@ void* AvifReader::ReadImage(int& width,
 
 	// Cache animations
 	if (cache.decoder == NULL) {
-		cache.data = (uint8_t*)malloc(sizebytes);
+		if (buffer == NULL || sizebytes <= 0) {
+			return NULL;
+		}
+		cache.data = (uint8_t*)malloc((size_t)sizebytes);
 		if (cache.data == NULL) {
 			outOfMemory = true;
 			return NULL;
 		}
-		memcpy(cache.data, buffer, sizebytes);
+		memcpy(cache.data, buffer, (size_t)sizebytes);
 		cache.decoder = avifDecoderCreate();
 		if (cache.decoder == NULL) {
 			DeleteCache();
+			outOfMemory = true;
 			return NULL;
 		}
 		cache.decoder->maxThreads = nthreads;
 		cache.decoder->strictFlags = AVIF_STRICT_DISABLED;
-		result = avifDecoderSetIOMemory(cache.decoder, cache.data, sizebytes);
+		result = avifDecoderSetIOMemory(cache.decoder, cache.data, (size_t)sizebytes);
 		if (result != AVIF_RESULT_OK) {
 			DeleteCache();
 			return NULL;
@@ -67,7 +71,7 @@ void* AvifReader::ReadImage(int& width,
 		}
 		cache.rgb = {};
 		
-		cache.data_size = sizebytes;
+		cache.data_size = (size_t)sizebytes;
 	}
 	
 	// Decode a frame
@@ -81,19 +85,31 @@ void* AvifReader::ReadImage(int& width,
 	cache.rgb.format = AVIF_RGB_FORMAT_BGRA;
 	cache.rgb.maxThreads = nthreads;
 
-	width = cache.rgb.width;
-	height = cache.rgb.height;
+	if (cache.rgb.width == 0 || cache.rgb.height == 0 ||
+		cache.rgb.width > MAX_IMAGE_DIMENSION || cache.rgb.height > MAX_IMAGE_DIMENSION) {
+		DeleteCache();
+		return NULL;
+	}
+	if ((double)cache.rgb.width * cache.rgb.height > MAX_IMAGE_PIXELS) {
+		DeleteCache();
+		outOfMemory = true;
+		return NULL;
+	}
+
+	width = (int)cache.rgb.width;
+	height = (int)cache.rgb.height;
 	has_animation = cache.decoder->imageCount > 1;
 	frame_count = cache.decoder->imageCount;
 	frame_time = (int)(cache.decoder->imageTiming.duration * 1000.0);
 
-	size_t size = width * nchannels * height;
+	size_t size = (size_t)width * (size_t)nchannels * (size_t)height;
 	cache.rgb.pixels = new(std::nothrow) unsigned char[size];
 	if (cache.rgb.pixels == NULL) {
+		DeleteCache();
 		outOfMemory = true;
 		return NULL;
 	}
-	cache.rgb.rowBytes = width * nchannels;
+	cache.rgb.rowBytes = (uint32_t)width * (uint32_t)nchannels;
 	result = avifImageYUVToRGB(cache.decoder->image, &cache.rgb);
 	if (result != AVIF_RESULT_OK) {
 		delete[] cache.rgb.pixels;

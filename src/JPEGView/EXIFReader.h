@@ -43,10 +43,11 @@ private:
 // Reads and parses the EXIF data of JPEG images
 class CEXIFReader {
 public:
-	// The pApp1Block must point to the APP1 block of the EXIF data, including the APP1 block marker
+	// The pApp1Block must point to the APP1 block of the EXIF data, including the APP1 block marker.
+	// nBufferSize is the actual size in bytes of the buffer pointed to by pApp1Block.
 	// The class does not take ownership of the memory (no copy made), thus the APP1 block must not be deleted
 	// while the EXIF reader class is deleted.
-	CEXIFReader(void* pApp1Block, EImageFormat eImageFormat);
+	CEXIFReader(void* pApp1Block, int nBufferSize, EImageFormat eImageFormat);
 	~CEXIFReader(void);
 
 	// Parse date string in the EXIF date/time format
@@ -140,11 +141,12 @@ private:
 
 	bool m_bLittleEndian;
 	uint8* m_pApp1;
+	int m_nApp1Size;
 	uint8* m_pTagOrientation;
 	uint8* m_pLastIFD0;
 	uint8* m_pIFD1;
 	uint8* m_pLastIFD1;
 
-	void ReadGPSData(uint8* pTIFFHeader, uint8* pTagGPSIFD, int nApp1Size, bool bLittleEndian);
-	GPSCoordinate* ReadGPSCoordinate(uint8* pTIFFHeader, uint8* pTagLatOrLong, LPCTSTR reference, bool bLittleEndian);
+	void ReadGPSData(uint8* pTIFFHeader, uint8* pTagGPSIFD, size_t nTIFFSize, bool bLittleEndian);
+	GPSCoordinate* ReadGPSCoordinate(uint8* pTIFFHeader, uint8* pTagLatOrLong, size_t nTIFFSize, LPCTSTR reference, bool bLittleEndian);
 };

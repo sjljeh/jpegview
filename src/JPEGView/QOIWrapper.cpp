@@ -17,28 +17,33 @@ void* QoiReaderWriter::ReadImage(int& width,
 	int sizebytes)
 {
 	outOfMemory = false;
+	width = height = 0;
+	nchannels = 0;
+	if (buffer == NULL || sizebytes <= 0)
+		return NULL;
 
 	qoi_desc desc = {};
 	unsigned char* pDecodedPixels = (unsigned char*)qoi_decode(buffer, sizebytes, &desc, 0);
 	if (pDecodedPixels == NULL)
 		return NULL;
-	width = desc.width;
-	height = desc.height;
+	width = (int)desc.width;
+	height = (int)desc.height;
 	nchannels = desc.channels;
-	if (abs((double)width * height) > MAX_IMAGE_PIXELS)
+	if ((double)desc.width * desc.height > MAX_IMAGE_PIXELS)
 		outOfMemory = true;
-	if (outOfMemory || width < 0 || height < 0 || (unsigned int)width > MAX_IMAGE_DIMENSION || (unsigned int)height > MAX_IMAGE_DIMENSION) {
+	if (outOfMemory || desc.width == 0 || desc.height == 0 || desc.width > MAX_IMAGE_DIMENSION || desc.height > MAX_IMAGE_DIMENSION ||
+		(nchannels != 3 && nchannels != 4)) {
 		QOI_FREE(pDecodedPixels);
 		return NULL;
 	}
-	int decoded_stride = width * nchannels;
-	int padded_stride = Helpers::DoPadding(decoded_stride, 4);
-	int size = decoded_stride * height;
-	unsigned char* pPixelData = new(std::nothrow) unsigned char[padded_stride * height];
+	size_t decoded_stride = (size_t)width * (size_t)nchannels;
+	size_t padded_stride = (size_t)Helpers::DoPadding(width * nchannels, 4);
+	size_t size = decoded_stride * (size_t)height;
+	unsigned char* pPixelData = new(std::nothrow) unsigned char[padded_stride * (size_t)height];
 	if (pPixelData != NULL) {
 		// Copy from RGB(A) to BGR(A)
-		for (int i = 0; i < size; i += nchannels) {
-			int j = i / decoded_stride * padded_stride + i % decoded_stride;
+		for (size_t i = 0; i < size; i += (size_t)nchannels) {
+			size_t j = (i / decoded_stride) * padded_stride + (i % decoded_stride);
 			if (desc.colorspace == QOI_LINEAR) {
 				pPixelData[j  ] = (unsigned char)LINEAR_TO_SRGB(pDecodedPixels[i+2]);
 				pPixelData[j+1] = (unsigned char)LINEAR_TO_SRGB(pDecodedPixels[i+1]);
@@ -63,23 +68,30 @@ void* QoiReaderWriter::Compress(const void* source,
 	int height,
 	int& len) {
 
+	len = 0;
+	if (source == NULL || width <= 0 || height <= 0 ||
+		(unsigned int)width > MAX_IMAGE_DIMENSION || (unsigned int)height > MAX_IMAGE_DIMENSION ||
+		(size_t)width * (size_t)height >= QOI_PIXELS_MAX) {
+		return NULL;
+	}
+
 	int nchannels = 3;
 	void* pOutput = NULL;
 
 	qoi_desc desc;
-	desc.width = width;
-	desc.height = height;
+	desc.width = (unsigned int)width;
+	desc.height = (unsigned int)height;
 	desc.channels = (unsigned char)nchannels;
 	desc.colorspace = QOI_SRGB;
-	int input_stride = width * nchannels;
-	int padded_stride = Helpers::DoPadding(input_stride, 4);
-	int size = input_stride * height;
-	unsigned char* pPixelData = new(std::nothrow) unsigned char[input_stride * height];
-	unsigned char* pSourcePixels = (unsigned char*)source;
+	size_t input_stride = (size_t)width * (size_t)nchannels;
+	size_t padded_stride = (size_t)Helpers::DoPadding(width * nchannels, 4);
+	size_t size = input_stride * (size_t)height;
+	unsigned char* pPixelData = new(std::nothrow) unsigned char[size];
+	const unsigned char* pSourcePixels = (const unsigned char*)source;
 	if (pPixelData != NULL) {
 		// Copy from BGR to RGB
-		for (int i = 0; i < size; i += nchannels) {
-			int j = i / input_stride * padded_stride + i % input_stride;
+		for (size_t i = 0; i < size; i += (size_t)nchannels) {
+			size_t j = (i / input_stride) * padded_stride + (i % input_stride);
 			pPixelData[i  ] = pSourcePixels[j+2];
 			pPixelData[i+1] = pSourcePixels[j+1];
 			pPixelData[i+2] = pSourcePixels[j  ];

@@ -24,7 +24,8 @@
 static bool IsAlphaChannelValid(int width, int height, uint32* pImageData)
 {
 	uint32 pixel = 0;
-	for (int i = 0; i < width*height; i++)
+	size_t numPixels = (size_t)width * (size_t)height;
+	for (size_t i = 0; i < numPixels; i++)
 	{
 		pixel = pixel | (*pImageData & ALPHA_OPAQUE);
 		pImageData++;
@@ -56,30 +57,23 @@ CJPEGImage* CReaderTGA::ReadTgaImage(LPCTSTR strFileName, COLORREF backgroundCol
 	}
 
 	// Read in the length in bytes from the header to the pixel data
-	fread(&length, sizeof(byte), 1, pFile);
-	
-	// Jump over one byte
-	fseek(pFile,1,SEEK_CUR); 
-
-	// Read in the imageType (RLE, RGB, etc...)
-	fread(&imageType, sizeof(byte), 1, pFile);
+	if (fread(&length, sizeof(byte), 1, pFile) != 1 ||
+		fseek(pFile, 1, SEEK_CUR) != 0 ||
+		fread(&imageType, sizeof(byte), 1, pFile) != 1 ||
+		fread(&colormapStart, sizeof(WORD), 1, pFile) != 1 ||
+		fread(&colormapLen, sizeof(WORD), 1, pFile) != 1 ||
+		fread(&colormapBits, sizeof(byte), 1, pFile) != 1 ||
+		fseek(pFile, 4, SEEK_CUR) != 0 ||
+		fread(&width, sizeof(WORD), 1, pFile) != 1 ||
+		fread(&height, sizeof(WORD), 1, pFile) != 1 ||
+		fread(&bits, sizeof(byte), 1, pFile) != 1 ||
+		fread(&attributes, sizeof(byte), 1, pFile) != 1)
+	{
+		fclose(pFile);
+		return NULL;
+	}
 
 	bool isIndexed = imageType == TGA_INDEXED || imageType == TGA_RLE_INDEXED;
-
-	// Read in palette info
-	fread(&colormapStart, sizeof(WORD), 1, pFile);
-	fread(&colormapLen, sizeof(WORD), 1, pFile);
-	fread(&colormapBits, sizeof(byte), 1, pFile);
-	
-	// Skip past general information we don't care about
-	fseek(pFile, 4, SEEK_CUR); 
-
-	// Read the width, height and bits per pixel (16, 24 or 32)
-	fread(&width,  sizeof(WORD), 1, pFile);
-	fread(&height, sizeof(WORD), 1, pFile);
-	fread(&bits,   sizeof(byte), 1, pFile);
-	fread(&attributes, sizeof(byte), 1, pFile);
-
 	bool flipVertically = ((attributes >> 5) & 1) == 0;
 
 	// check preconditions: 
@@ -92,7 +86,8 @@ CJPEGImage* CReaderTGA::ReadTgaImage(LPCTSTR strFileName, COLORREF backgroundCol
 		(bits != 8 && bits != 16 && bits != 15 && bits != 24 && bits != 32) ||
 		(imageType != TGA_INDEXED && imageType != TGA_RGB && imageType != TGA_MONO && imageType != TGA_RLE_INDEXED && imageType != TGA_RLE_RGB && imageType != TGA_RLE_MONO) ||
 		((imageType == TGA_MONO || imageType == TGA_RLE_MONO) && bits != 8) ||
-		(isIndexed && (colormapStart != 0 || colormapLen != 256 || colormapBits != 24)))
+		((imageType == TGA_RGB || imageType == TGA_RLE_RGB) && bits == 8) ||
+		(isIndexed && (bits != 8 || colormapStart != 0 || colormapLen != 256 || colormapBits != 24)))
 	{
 		fclose(pFile);
 		return NULL;
@@ -101,7 +96,7 @@ CJPEGImage* CReaderTGA::ReadTgaImage(LPCTSTR strFileName, COLORREF backgroundCol
 	// check memory footprint
 	int targetChannels = (bits == 32) ? 4 : 3;
 	int targetStride = Helpers::DoPadding(width * targetChannels, 4);
-	uint32 numberOfBytesRequired = targetStride * height;
+	size_t numberOfBytesRequired = (size_t)targetStride * (size_t)height;
 
 	if ((double)width * height > MAX_IMAGE_PIXELS)
 	{
@@ -122,15 +117,21 @@ CJPEGImage* CReaderTGA::ReadTgaImage(LPCTSTR strFileName, COLORREF backgroundCol
 	// Now we move the file pointer to the pixel data
 	if (fseek(pFile, length, SEEK_CUR) != 0)
 	{
+		delete[] pImageData;
 		fclose(pFile);
 		return NULL;
 	}
 
 	// read the color map
-	byte palette[768];
+	byte palette[768] = {};
 	if (isIndexed)
 	{  
-		fread(&palette, 768, 1, pFile);
+		if (fread(&palette, 768, 1, pFile) != 1)
+		{
+			delete[] pImageData;
+			fclose(pFile);
+			return NULL;
+		}
 	}
 
 	byte* pImage = pImageData;
@@ -143,8 +144,13 @@ CJPEGImage* CReaderTGA::ReadTgaImage(LPCTSTR strFileName, COLORREF backgroundCol
 			uint8* pLine = pImage;
 			for(int x = 0; x < width; x++)
 			{
-				byte grey;
-				fread(&grey, sizeof(byte), 1, pFile);
+				byte grey = 0;
+				if (fread(&grey, sizeof(byte), 1, pFile) != 1)
+				{
+					delete[] pImageData;
+					fclose(pFile);
+					return NULL;
+				}
 				*pLine++ = grey;
 				*pLine++ = grey;
 				*pLine++ = grey;
@@ -159,8 +165,13 @@ CJPEGImage* CReaderTGA::ReadTgaImage(LPCTSTR strFileName, COLORREF backgroundCol
 			uint8* pLine = pImage;
 			for(int x = 0; x < width; x++)
 			{
-				byte index;
-				fread(&index, sizeof(byte), 1, pFile);
+				byte index = 0;
+				if (fread(&index, sizeof(byte), 1, pFile) != 1)
+				{
+					delete[] pImageData;
+					fclose(pFile);
+					return NULL;
+				}
 				*pLine++ = palette[index*3];
 				*pLine++ = palette[index*3 + 1];
 				*pLine++ = palette[index*3 + 2];
@@ -181,7 +192,12 @@ CJPEGImage* CReaderTGA::ReadTgaImage(LPCTSTR strFileName, COLORREF backgroundCol
 			// Load in all the pixel data line by line
 			for(int y = 0; y < height; y++)
 			{
-				fread(pImage, stride, 1, pFile);
+				if (fread(pImage, (size_t)stride, 1, pFile) != 1)
+				{
+					delete[] pImageData;
+					fclose(pFile);
+					return NULL;
+				}
 				pImage += targetStride;
 			}
 		}
@@ -203,7 +219,12 @@ CJPEGImage* CReaderTGA::ReadTgaImage(LPCTSTR strFileName, COLORREF backgroundCol
 				for(int i = 0; i < width; i++)
 				{
 					// Read in the current pixel
-					fread(&pixel, sizeof(unsigned short), 1, pFile);
+					if (fread(&pixel, sizeof(unsigned short), 1, pFile) != 1)
+					{
+						delete[] pImageData;
+						fclose(pFile);
+						return NULL;
+					}
 				
 					// To convert a 16-bit pixel into an R, G, B, we need to
 					// do some masking and such to isolate each color value.
@@ -225,40 +246,28 @@ CJPEGImage* CReaderTGA::ReadTgaImage(LPCTSTR strFileName, COLORREF backgroundCol
 	// Else, it must be Run-Length Encoded (RLE)
 	else
 	{
-		// First, let me explain real quickly what RLE is.  
-		// For further information, check out Paul Bourke's intro article at: 
-		// http://astronomy.swin.edu.au/~pbourke/dataformats/rle/
-		// 
-		// Anyway, we know that RLE is a basic type compression.  It takes
-		// colors that are next to each other and then shrinks that info down
-		// into the color and a integer that tells how much of that color is used.
-		// For instance:
-		// aaaaabbcccccccc would turn into a5b2c8
-		// Well, that's fine and dandy and all, but how is it down with RGB colors?
-		// Simple, you read in an color count (rleID), and if that number is less than 128,
-		// it does NOT have any optimization for those colors, so we just read the next
-		// pixels normally.  Say, the color count was 28, we read in 28 colors like normal.
-		// If the color count is over 128, that means that the next color is optimized and
-		// we want to read in the same pixel color for a count of (colorCount - 127).
-		// It's 127 because we add 1 to the color count, as you'll notice in the code.
-
 		// Create some variables to hold the rleID, current colors read, channels, & stride.
 		byte rleID = 0;
-		int colorsRead = 0;
-		channels = bits / 8;
+		size_t colorsRead = 0;
+		channels = (bits == 15) ? 2 : (bits / 8);
 		int x = 0;
 		int padding = targetStride - targetChannels * width;
 
-		uint8 colors[4];
+		uint8 colors[4] = {};
 		byte* pColors = (byte*)colors;
 
 		// Load in all the pixel data
-		int numPixels = width*height;
-		int i = 0;
+		size_t numPixels = (size_t)width * (size_t)height;
+		size_t i = 0;
 		while(i < numPixels)
 		{
 			// Read in the current color count + 1
-			fread(&rleID, sizeof(byte), 1, pFile);
+			if (fread(&rleID, sizeof(byte), 1, pFile) != 1)
+			{
+				delete[] pImageData;
+				fclose(pFile);
+				return NULL;
+			}
 			
 			// Check if we don't have an encoded string of colors
 			bool useSameColor;
@@ -276,7 +285,12 @@ CJPEGImage* CReaderTGA::ReadTgaImage(LPCTSTR strFileName, COLORREF backgroundCol
 				useSameColor = true;
 
 				// Read in the current color, which is the same for a while
-				fread(pColors, sizeof(byte) * channels, 1, pFile);
+				if (fread(pColors, sizeof(byte) * (size_t)channels, 1, pFile) != 1)
+				{
+					delete[] pImageData;
+					fclose(pFile);
+					return NULL;
+				}
 			}
 
 			// Go through and read all the unique colors found
@@ -285,7 +299,12 @@ CJPEGImage* CReaderTGA::ReadTgaImage(LPCTSTR strFileName, COLORREF backgroundCol
 				if (!useSameColor)
 				{
 					// Read in the current color
-					fread(pColors, sizeof(byte) * channels, 1, pFile);
+					if (fread(pColors, sizeof(byte) * (size_t)channels, 1, pFile) != 1)
+					{
+						delete[] pImageData;
+						fclose(pFile);
+						return NULL;
+					}
 				}
 
 				if(bits == 32)
@@ -307,6 +326,11 @@ CJPEGImage* CReaderTGA::ReadTgaImage(LPCTSTR strFileName, COLORREF backgroundCol
 							pImage[colorsRead + 1] = pColors[0];
 							pImage[colorsRead + 2] = pColors[0];
 						}
+					} else if (bits == 15 || bits == 16) {
+						unsigned short pixel = (unsigned short)(pColors[0] | ((unsigned short)pColors[1] << 8));
+						pImage[colorsRead + 0] = (uint8)((pixel & 0x1f) << 3);
+						pImage[colorsRead + 1] = (uint8)(((pixel >> 5) & 0x1f) << 3);
+						pImage[colorsRead + 2] = (uint8)(((pixel >> 10) & 0x1f) << 3);
 					} else {
 						pImage[colorsRead + 0] = pColors[0];
 						pImage[colorsRead + 1] = pColors[1];
@@ -318,7 +342,7 @@ CJPEGImage* CReaderTGA::ReadTgaImage(LPCTSTR strFileName, COLORREF backgroundCol
 					if (x == width)
 					{
 						x = 0;
-						colorsRead += padding;
+						colorsRead += (size_t)padding;
 					}
 				}
 
@@ -326,7 +350,7 @@ CJPEGImage* CReaderTGA::ReadTgaImage(LPCTSTR strFileName, COLORREF backgroundCol
 				// of pixels left, and increase the starting index for the next pixel.
 				i++;
 				rleID--;
-				colorsRead += targetChannels;
+				colorsRead += (size_t)targetChannels;
 			}
 				
 		} // end of RLE pixel loop
@@ -345,9 +369,10 @@ CJPEGImage* CReaderTGA::ReadTgaImage(LPCTSTR strFileName, COLORREF backgroundCol
 	if (targetChannels == 4)
 	{
 		uint32* pImage32 = (uint32*)pImageData;
+		size_t numPixels = (size_t)width * (size_t)height;
 		if (IsAlphaChannelValid(width, height, (uint32*)pImageData))
 		{
-			for (int i = 0; i < width*height; i++)
+			for (size_t i = 0; i < numPixels; i++)
 			{
 				*pImage32++ = Helpers::AlphaBlendBackground(*pImage32, backgroundColor | ALPHA_OPAQUE);
 			}
@@ -355,7 +380,7 @@ CJPEGImage* CReaderTGA::ReadTgaImage(LPCTSTR strFileName, COLORREF backgroundCol
 		else
 		{
 			// no valid alpha channel - set all A to 255
-			for (int i = 0; i < width*height; i++)
+			for (size_t i = 0; i < numPixels; i++)
 			{
 				*pImage32++ = *pImage32 | ALPHA_OPAQUE;
 			}

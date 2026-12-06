@@ -31,31 +31,38 @@ bool JxlReader::DecodeJpegXlOneShot(const uint8_t* jxl, size_t size, std::vector
 	int& ysize, bool& have_animation, int& frame_count, int& frame_time, std::vector<uint8_t>* icc_profile, bool& outOfMemory) {
 
 	if (cache.decoder.get() == NULL) {
+		if (jxl == NULL || size == 0) {
+			return false;
+		}
 		cache.runner = JxlResizableParallelRunnerMake(nullptr);
-
 		cache.decoder = JxlDecoderMake(nullptr);
+		if (cache.runner.get() == NULL || cache.decoder.get() == NULL) {
+			outOfMemory = true;
+			DeleteCache();
+			return false;
+		}
 		if (JXL_DEC_SUCCESS !=
 			JxlDecoderSubscribeEvents(cache.decoder.get(), JXL_DEC_BASIC_INFO |
 				JXL_DEC_COLOR_ENCODING |
 				JXL_DEC_BOX |
 				JXL_DEC_FRAME |
 				JXL_DEC_FULL_IMAGE)) {
+			DeleteCache();
 			return false;
 		}
 
 		if (JXL_DEC_SUCCESS != JxlDecoderSetDecompressBoxes(cache.decoder.get(), JXL_TRUE)) {
+			DeleteCache();
 			return false;
 		}
 
 		if (JXL_DEC_SUCCESS != JxlDecoderSetParallelRunner(cache.decoder.get(),
 			JxlResizableParallelRunner,
 			cache.runner.get())) {
+			DeleteCache();
 			return false;
 		}
 
-		if (jxl == NULL || size == 0) {
-			return false;
-		}
 		cache.data = new(std::nothrow) uint8_t[size];
 		if (cache.data == NULL) {
 			outOfMemory = true;
@@ -71,7 +78,10 @@ bool JxlReader::DecodeJpegXlOneShot(const uint8_t* jxl, size_t size, std::vector
 	JxlBasicInfo info;
 	JxlPixelFormat format = { 4, JXL_TYPE_UINT8, JXL_NATIVE_ENDIAN, 0 };
 	const constexpr size_t kChunkSize = 65536;
+	const constexpr size_t kMaxExifBuffer = 65536 * 2;
 	size_t output_pos = 0;
+	bool reading_exif = false;
+	bool exif_too_large = false;
 
 	bool loop_check = false;
 	for (;;) {
@@ -86,9 +96,10 @@ bool JxlReader::DecodeJpegXlOneShot(const uint8_t* jxl, size_t size, std::vector
 				return false;
 			}
 			cache.info = info;
-			if (cache.info.xsize > MAX_IMAGE_DIMENSION || cache.info.ysize > MAX_IMAGE_DIMENSION)
+			if (cache.info.xsize == 0 || cache.info.ysize == 0 ||
+				cache.info.xsize > MAX_IMAGE_DIMENSION || cache.info.ysize > MAX_IMAGE_DIMENSION)
 				return false;
-			if (abs((double)cache.info.xsize * cache.info.ysize) > MAX_IMAGE_PIXELS) {
+			if ((double)cache.info.xsize * cache.info.ysize > MAX_IMAGE_PIXELS) {
 				outOfMemory = true;
 				return false;
 			}
@@ -124,10 +135,11 @@ bool JxlReader::DecodeJpegXlOneShot(const uint8_t* jxl, size_t size, std::vector
 				JxlDecoderImageOutBufferSize(cache.decoder.get(), &format, &buffer_size)) {
 				return false;
 			}
-			if (buffer_size != cache.info.xsize * cache.info.ysize * 4) {
+			size_t expected_size = (size_t)cache.info.xsize * (size_t)cache.info.ysize * 4;
+			if (buffer_size != expected_size) {
 				return false;
 			}
-			pixels->resize(cache.info.xsize * cache.info.ysize * 4);
+			pixels->resize(expected_size);
 			void* pixels_buffer = (void*)pixels->data();
 			size_t pixels_buffer_size = pixels->size() * sizeof(uint8_t);
 			if (JXL_DEC_SUCCESS != JxlDecoderSetImageOutBuffer(cache.decoder.get(), &format,
@@ -137,9 +149,17 @@ bool JxlReader::DecodeJpegXlOneShot(const uint8_t* jxl, size_t size, std::vector
 			}
 		} else if (status == JXL_DEC_FULL_IMAGE) {
 			// Full frame has been decoded
+			if (reading_exif) {
+				size_t remaining = JxlDecoderReleaseBoxBuffer(cache.decoder.get());
+				if (remaining <= cache.exif.size())
+					cache.exif.resize(cache.exif.size() - remaining);
+				else
+					cache.exif.clear();
+				reading_exif = false;
+			}
 
-			xsize = cache.info.xsize;
-			ysize = cache.info.ysize;
+			xsize = (int)cache.info.xsize;
+			ysize = (int)cache.info.ysize;
 			have_animation = cache.info.have_animation;
 			if (have_animation) {
 				// TODO: Find a better way to indicate unknown frame count. JPEG XL images do not store number of frames.
@@ -151,6 +171,14 @@ bool JxlReader::DecodeJpegXlOneShot(const uint8_t* jxl, size_t size, std::vector
 		} else if (status == JXL_DEC_SUCCESS) {
 			// All decoding successfully finished, we are at the end of the file.
 			// We must rewind the decoder to get a new frame.
+			if (reading_exif) {
+				size_t remaining = JxlDecoderReleaseBoxBuffer(cache.decoder.get());
+				if (remaining <= cache.exif.size())
+					cache.exif.resize(cache.exif.size() - remaining);
+				else
+					cache.exif.clear();
+				reading_exif = false;
+			}
 			if (loop_check)
 				return false; // escape infinite loop
 			loop_check = true;
@@ -159,25 +187,42 @@ bool JxlReader::DecodeJpegXlOneShot(const uint8_t* jxl, size_t size, std::vector
 			JxlDecoderSetInput(cache.decoder.get(), cache.data, cache.data_size);
 			JxlDecoderCloseInput(cache.decoder.get());
 		} else if (status == JXL_DEC_BOX) {
-			if (!cache.exif.empty()) {
+			if (reading_exif) {
 				size_t remaining = JxlDecoderReleaseBoxBuffer(cache.decoder.get());
-				cache.exif.resize(cache.exif.size() - remaining);
-			} else {
+				if (remaining <= cache.exif.size())
+					cache.exif.resize(cache.exif.size() - remaining);
+				else
+					cache.exif.clear();
+				reading_exif = false;
+			}
+			if (cache.exif.empty() && !exif_too_large) {
 				JxlBoxType type;
 				if (JXL_DEC_SUCCESS !=
 					JxlDecoderGetBoxType(cache.decoder.get(), type, true)) {
 					return false;
 				}
 				if (!memcmp(type, "Exif", 4)) {
+					output_pos = 0;
 					cache.exif.resize(kChunkSize);
 					JxlDecoderSetBoxBuffer(cache.decoder.get(), cache.exif.data(), cache.exif.size());
+					reading_exif = true;
 				}
 			}
 		} else if (status == JXL_DEC_BOX_NEED_MORE_OUTPUT) {
+			if (!reading_exif) {
+				return false;
+			}
 			size_t remaining = JxlDecoderReleaseBoxBuffer(cache.decoder.get());
-			output_pos += kChunkSize - remaining;
-			cache.exif.resize(cache.exif.size() + kChunkSize);
-			JxlDecoderSetBoxBuffer(cache.decoder.get(), cache.exif.data() + output_pos, cache.exif.size() - output_pos);
+			output_pos = (remaining <= cache.exif.size()) ? (cache.exif.size() - remaining) : cache.exif.size();
+			if (output_pos >= 65532 || cache.exif.size() >= kMaxExifBuffer) {
+				// Exif box exceeds the 16-bit APP1 limit; stop buffering to prevent brotli decompression bombs
+				cache.exif.clear();
+				reading_exif = false;
+				exif_too_large = true;
+			} else {
+				cache.exif.resize(cache.exif.size() + kChunkSize);
+				JxlDecoderSetBoxBuffer(cache.decoder.get(), cache.exif.data() + output_pos, cache.exif.size() - output_pos);
+			}
 		} else {
 			return false;
 		}
@@ -204,15 +249,21 @@ void* JxlReader::ReadImage(int& width,
 	exif_chunk = NULL;
 
 
-	std::vector<uint8_t> pixels;
-	std::vector<uint8_t> icc_profile;
-	if (!DecodeJpegXlOneShot((const uint8_t*)buffer, sizebytes, &pixels, width, height,
-		has_animation, frame_count, frame_time, &icc_profile, outOfMemory)) {
+	if (cache.decoder.get() == NULL && (buffer == NULL || sizebytes <= 0)) {
 		return NULL;
 	}
-	int size = width * height * nchannels;
+
+	std::vector<uint8_t> pixels;
+	std::vector<uint8_t> icc_profile;
+	if (!DecodeJpegXlOneShot((const uint8_t*)buffer, sizebytes > 0 ? (size_t)sizebytes : 0, &pixels, width, height,
+		has_animation, frame_count, frame_time, &icc_profile, outOfMemory)) {
+		DeleteCache();
+		return NULL;
+	}
+	size_t size = (size_t)width * (size_t)height * (size_t)nchannels;
 	pPixelData = new(std::nothrow) unsigned char[size];
 	if (pPixelData == NULL) {
+		DeleteCache();
 		outOfMemory = true;
 		return NULL;
 	}
@@ -221,13 +272,14 @@ void* JxlReader::ReadImage(int& width,
 	if (!ICCProfileTransform::DoTransform(cache.transform, pixels.data(), pPixelData, width, height)) {
 		// RGBA -> BGRA conversion (with little-endian integers)
 		uint32_t* data = (uint32_t*)pixels.data();
-		for (int i = 0; (size_t)i * sizeof(uint32_t) < (size_t)size; i++) {
+		size_t numPixels = (size_t)width * (size_t)height;
+		for (size_t i = 0; i < numPixels; i++) {
 			((uint32_t*)pPixelData)[i] = _rotr(_byteswap_ulong(data[i]), 8);
 		}
 	}
 
 	// Copy Exif data into the format understood by CEXIFReader
-	if (!cache.exif.empty() && cache.exif.size() > 8 && cache.exif.size() < 65532) {
+	if (cache.exif.size() >= 12 && cache.exif.size() < 65532) {
 		exif_chunk = malloc(cache.exif.size() + 6);
 		if (exif_chunk != NULL) {
 			memcpy(exif_chunk, "\xFF\xE1\0\0Exif\0\0", 10);

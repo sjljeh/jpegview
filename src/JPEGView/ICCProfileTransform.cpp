@@ -64,11 +64,10 @@ void* ICCProfileTransform::CreateTransform(const void* profile, unsigned int siz
 
 bool ICCProfileTransform::DoTransform(void* transform, const void* inputBuffer, void* outputBuffer, unsigned int width, unsigned int height, unsigned int stride)
 {
-	unsigned int numPixels = width * height;
-	if (transform == NULL || inputBuffer == NULL || outputBuffer == NULL || numPixels == 0 || !CSettingsProvider::This().UseEmbeddedColorProfiles())
+	if (transform == NULL || inputBuffer == NULL || outputBuffer == NULL || width == 0 || height == 0 || !CSettingsProvider::This().UseEmbeddedColorProfiles())
 		return false;
 	cmsUInt32Number inFormat = cmsGetTransformInputFormat(transform);
-	int nchannels;
+	unsigned int nchannels;
 	switch (inFormat) {
 		case TYPE_BGRA_8:
 		case TYPE_RGBA_8:
@@ -83,9 +82,37 @@ bool ICCProfileTransform::DoTransform(void* transform, const void* inputBuffer, 
 		default:
 			return false;
 	}
-	if (stride == 0)
-		stride = width * nchannels;
-	cmsDoTransformLineStride(transform, inputBuffer, outputBuffer, width, height, stride, Helpers::DoPadding(width * nchannels, 4), stride * height, Helpers::DoPadding(width * nchannels, 4) * height);
+	uint64_t rawRowBytes = (uint64_t)width * (uint64_t)nchannels;
+	if (rawRowBytes > UINT32_MAX - 3)
+		return false;
+	uint64_t inStride64 = (stride == 0) ? rawRowBytes : (uint64_t)stride;
+	uint64_t outStride64 = (rawRowBytes + 3) & ~3ULL;
+	uint64_t inPlane64 = inStride64 * (uint64_t)height;
+	uint64_t outPlane64 = outStride64 * (uint64_t)height;
+	if (inPlane64 <= UINT32_MAX && outPlane64 <= UINT32_MAX) {
+		cmsDoTransformLineStride(transform, inputBuffer, outputBuffer, width, height,
+			(cmsUInt32Number)inStride64, (cmsUInt32Number)outStride64,
+			(cmsUInt32Number)inPlane64, (cmsUInt32Number)outPlane64);
+	} else {
+		uint64_t maxStride = (inStride64 > outStride64) ? inStride64 : outStride64;
+		unsigned int chunkRows = (unsigned int)(UINT32_MAX / maxStride);
+		if (chunkRows == 0)
+			return false;
+		const unsigned char* pIn = (const unsigned char*)inputBuffer;
+		unsigned char* pOut = (unsigned char*)outputBuffer;
+		unsigned int y = 0;
+		while (y < height) {
+			unsigned int rows = height - y;
+			if (rows > chunkRows)
+				rows = chunkRows;
+			cmsDoTransformLineStride(transform, pIn, pOut, width, rows,
+				(cmsUInt32Number)inStride64, (cmsUInt32Number)outStride64,
+				(cmsUInt32Number)(inStride64 * rows), (cmsUInt32Number)(outStride64 * rows));
+			pIn += (size_t)(inStride64 * rows);
+			pOut += (size_t)(outStride64 * rows);
+			y += rows;
+		}
+	}
 	return true;
 }
 

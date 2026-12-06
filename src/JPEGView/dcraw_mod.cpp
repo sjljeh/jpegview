@@ -1417,13 +1417,13 @@ void CLASS ppm_thumb (CJPEGImage** Image, bool& bOutOfMemory)
         thumb_colors = 3;
     }
     colors = thumb_colors;
-    thumb_length = thumb_width * thumb_height * thumb_colors;
-    byte *thumb = (byte *) malloc (thumb_length);
+    size_t nThumbBytes = (size_t)thumb_width * (size_t)thumb_height * (size_t)thumb_colors;
+    byte *thumb = (byte *) malloc (nThumbBytes);
     if (thumb == NULL) {
         bOutOfMemory = true;
         return;
     }
-    if (fread(thumb, 1, thumb_length, ifp) != (size_t)thumb_length) {
+    if (fread(thumb, 1, nThumbBytes, ifp) != nThumbBytes) {
         free(thumb);
         return;
     }
@@ -1481,16 +1481,27 @@ void CLASS ppm16_thumb(CJPEGImage** Image, bool& bOutOfMemory)
         thumb_colors = 3;
     }
     colors = thumb_colors;
-    thumb_length = thumb_width * thumb_height * thumb_colors;
-    byte *thumb = (byte *) calloc (thumb_length, 2);
+    size_t nThumbSamples = (size_t)thumb_width * (size_t)thumb_height * (size_t)thumb_colors;
+    if (nThumbSamples > SIZE_MAX / 2) {
+        bOutOfMemory = true;
+        return;
+    }
+    byte *thumb = (byte *) calloc (nThumbSamples, 2);
     if (thumb == NULL) {
         bOutOfMemory = true;
         return;
     }
-    read_shorts((ushort *)thumb, thumb_length);
+    if (fread(thumb, 2, nThumbSamples, ifp) != nThumbSamples) {
+        free(thumb);
+        return;
+    }
+    bool bSwap = ((order == 0x4949) == (ntohs(0x1234) == 0x1234));
     bOutOfMemory = false;
-    for (unsigned i = 0; i < thumb_length; i++)
-        thumb[i] = ((ushort *)thumb)[i] >> 8;
+    ushort *thumb16 = (ushort *)thumb;
+    for (size_t i = 0; i < nThumbSamples; i++) {
+        ushort val = bSwap ? _byteswap_ushort(thumb16[i]) : thumb16[i];
+        thumb[i] = (byte)(val >> 8);
+    }
 
     int pwidth = Helpers::DoPadding(thumb_width * thumb_colors, 4);
     size_t thumb_size = (size_t)pwidth * thumb_height;
@@ -9767,7 +9778,8 @@ notraw:
 void CLASS jpeg_thumb(CJPEGImage** Image, bool& bOutOfMemory)
 {
     *Image = NULL;
-    if (thumb_length <= 0) {
+    if (thumb_length == 0 || thumb_length > MAX_JPEG_FILE_SIZE) {
+        bOutOfMemory = thumb_length > MAX_JPEG_FILE_SIZE;
         return;
     }
 

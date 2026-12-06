@@ -27,17 +27,17 @@ struct BMINFOHEADER {
 	unsigned int importantcolors;    /* Important colors          */
 };
 
-static void ReadUShort(FILE* file, uint16* pUShort) {
-	fread(pUShort, sizeof(uint16), 1, file);
+static bool ReadUShort(FILE* file, uint16* pUShort) {
+	return fread(pUShort, sizeof(uint16), 1, file) == 1;
 }
 
-static void ReadUInt(FILE* file, uint32* pUInt) {
-	fread(pUInt, sizeof(uint32), 1, file);
+static bool ReadUInt(FILE* file, uint32* pUInt) {
+	return fread(pUInt, sizeof(uint32), 1, file) == 1;
 }
 
 CJPEGImage* CReaderBMP::ReadBmpImage(LPCTSTR strFileName, bool& bOutOfMemory) {
-	BMHEADER header;
-	BMINFOHEADER infoheader;
+	BMHEADER header = {};
+	BMINFOHEADER infoheader = {};
 	FILE *fptr;
 
 	bOutOfMemory = false;
@@ -48,19 +48,23 @@ CJPEGImage* CReaderBMP::ReadBmpImage(LPCTSTR strFileName, bool& bOutOfMemory) {
 	}
 
 	/* Read the header */
-	ReadUShort(fptr,&header.type);
-	ReadUInt(fptr,&header.size);
-	ReadUShort(fptr,&header.reserved1);
-	ReadUShort(fptr,&header.reserved2);
-	ReadUInt(fptr,&header.offset);
-
-	/* Read and check the information header */
-	if (fread(&infoheader,sizeof(BMINFOHEADER),1,fptr) != 1) {
+	if (!ReadUShort(fptr, &header.type) ||
+		!ReadUInt(fptr, &header.size) ||
+		!ReadUShort(fptr, &header.reserved1) ||
+		!ReadUShort(fptr, &header.reserved2) ||
+		!ReadUInt(fptr, &header.offset) ||
+		header.type != 0x4D42) {
 		fclose(fptr);
 		return NULL;
 	}
-	/* Only 24 and 32 bpp */
-	if (infoheader.bits != 24 && infoheader.bits != 32 && infoheader.bits != 8) {
+
+	/* Read and check the information header */
+	if (fread(&infoheader, sizeof(BMINFOHEADER), 1, fptr) != 1 || infoheader.size < sizeof(BMINFOHEADER)) {
+		fclose(fptr);
+		return NULL;
+	}
+	/* Only uncompressed BI_RGB 8, 24 and 32 bpp */
+	if (infoheader.compression != BI_RGB || (infoheader.bits != 24 && infoheader.bits != 32 && infoheader.bits != 8)) {
 		fclose(fptr);
 		return NULL;
 	}
@@ -76,17 +80,24 @@ CJPEGImage* CReaderBMP::ReadBmpImage(LPCTSTR strFileName, bool& bOutOfMemory) {
 	}
 
 	// read palette for 8 bpp DIBs
-	uint8 palette[4*256];
+	uint8 palette[4*256] = {};
 	if (infoheader.bits == 8) {
-		fseek(fptr, infoheader.size + 14, SEEK_SET);
-		if (fread(palette, 256*4, 1, fptr) != 1) {
+		if (_fseeki64(fptr, (long long)infoheader.size + 14LL, SEEK_SET) != 0) {
+			fclose(fptr);
+			return NULL;
+		}
+		unsigned int nPaletteColors = (infoheader.ncolors == 0 || infoheader.ncolors > 256) ? 256 : infoheader.ncolors;
+		if (fread(palette, 4, nPaletteColors, fptr) != nPaletteColors) {
 			fclose(fptr);
 			return NULL;
 		}
 	}
 
 	/* Seek to the start of the image data */
-	fseek(fptr,header.offset,SEEK_SET);
+	if (_fseeki64(fptr, (long long)header.offset, SEEK_SET) != 0) {
+		fclose(fptr);
+		return NULL;
+	}
 
 	// DIBs are normally stored flipped vertically (meaning they are stored bottom-up)
 	bool bFlipped;
@@ -112,7 +123,7 @@ CJPEGImage* CReaderBMP::ReadBmpImage(LPCTSTR strFileName, bool& bOutOfMemory) {
 		bOutOfMemory = true;
 		return NULL;
 	}
-	uint8* pStart = bFlipped ? pDest + paddedWidth*(infoheader.height-1) : pDest;
+	uint8* pStart = bFlipped ? pDest + (size_t)paddedWidth * (size_t)(infoheader.height - 1) : pDest;
 	for (int nLine = 0; nLine < infoheader.height; nLine++) {
 		if ((size_t)paddedWidth != fread(pStart, 1, paddedWidth, fptr)) {
 			delete[] pDest;

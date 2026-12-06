@@ -81,7 +81,7 @@ struct PngReader::png_cache {
 	unsigned char* p_image;
 	unsigned char* p_frame;
 	unsigned char* p_temp;
-	unsigned int size;
+	size_t size;
 	unsigned int width;
 	unsigned int height;
 	unsigned int channels;
@@ -102,7 +102,7 @@ void BlendOver(unsigned char** rows_dst, unsigned char** rows_src, unsigned int 
 	for (j = 0; j < h; j++)
 	{
 		unsigned char* sp = rows_src[j];
-		unsigned char* dp = rows_dst[j + y] + x * 4;
+		unsigned char* dp = rows_dst[j + y] + (size_t)x * 4;
 
 		for (i = 0; i < w; i++, sp += 4, dp += 4)
 		{
@@ -157,6 +157,12 @@ void* PngReader::ReadNextFrame(void** exif_chunk, png_uint_32* exif_size)
 			cache.dop = PNG_DISPOSE_OP_BACKGROUND;
 	}
 #endif
+	if (cache.x0 > cache.width || cache.w0 > cache.width - cache.x0 ||
+		cache.y0 > cache.height || cache.h0 > cache.height - cache.y0)
+	{
+		PngReader::DeleteCache();
+		throw std::runtime_error("Image contains errors.");
+	}
 	png_read_image(cache.png_ptr, cache.rows_frame);
 
 #ifdef PNG_APNG_SUPPORTED
@@ -168,7 +174,7 @@ void* PngReader::ReadNextFrame(void** exif_chunk, png_uint_32* exif_size)
 	else
 #endif
 		for (j = 0; j < cache.h0; j++)
-			memcpy(cache.rows_image[j + cache.y0] + cache.x0 * 4, cache.rows_frame[j], cache.w0 * 4);
+			memcpy(cache.rows_image[j + cache.y0] + (size_t)cache.x0 * 4, cache.rows_frame[j], (size_t)cache.w0 * 4);
 
 	unsigned char* pixels = new(std::nothrow) unsigned char[(size_t)cache.width * cache.height * cache.channels];
 	if (pixels == NULL)
@@ -182,7 +188,7 @@ void* PngReader::ReadNextFrame(void** exif_chunk, png_uint_32* exif_size)
 	else
 		if (cache.dop == PNG_DISPOSE_OP_BACKGROUND)
 			for (j = 0; j < cache.h0; j++)
-				memset(cache.rows_image[j + cache.y0] + cache.x0 * 4, 0, cache.w0 * 4);
+				memset(cache.rows_image[j + cache.y0] + (size_t)cache.x0 * 4, 0, (size_t)cache.w0 * 4);
 #endif
 	cache.frame_index++;
 	cache.frame_index %= cache.frame_count;
@@ -191,7 +197,8 @@ void* PngReader::ReadNextFrame(void** exif_chunk, png_uint_32* exif_size)
 
 bool PngReader::BeginReading(void*, size_t, bool& outOfMemory)
 {
-	unsigned int    width, height, channels, rowbytes, size, j;
+	unsigned int    width, height, channels, j;
+	size_t          rowbytes, size;
 	png_bytepp      rows_image;
 	png_bytepp      rows_frame;
 	unsigned char*  p_image;
@@ -230,11 +237,11 @@ bool PngReader::BeginReading(void*, size_t, bool& outOfMemory)
 		png_read_update_info(png_ptr, info_ptr);
 		width = png_get_image_width(png_ptr, info_ptr);
 		height = png_get_image_height(png_ptr, info_ptr);
-		if (width > MAX_IMAGE_DIMENSION || height > MAX_IMAGE_DIMENSION) {
+		if (width == 0 || height == 0 || width > MAX_IMAGE_DIMENSION || height > MAX_IMAGE_DIMENSION) {
 			png_destroy_read_struct(&png_ptr, &info_ptr, NULL);
 			return false;
 		}
-		if (abs((double)width * height) > MAX_IMAGE_PIXELS) {
+		if ((double)width * height > MAX_IMAGE_PIXELS) {
 			png_destroy_read_struct(&png_ptr, &info_ptr, NULL);
 			outOfMemory = true;
 			return false;
@@ -245,8 +252,13 @@ bool PngReader::BeginReading(void*, size_t, bool& outOfMemory)
 			png_destroy_read_struct(&png_ptr, &info_ptr, NULL);
 			return false;
 		}
-		rowbytes = (unsigned int)png_get_rowbytes(png_ptr, info_ptr);
-		size = height * rowbytes;
+		rowbytes = png_get_rowbytes(png_ptr, info_ptr);
+		if (rowbytes == 0 || (size_t)height > SIZE_MAX / rowbytes) {
+			png_destroy_read_struct(&png_ptr, &info_ptr, NULL);
+			outOfMemory = true;
+			return false;
+		}
+		size = (size_t)height * rowbytes;
 
 		png_uint_32     frames = 1;
 		png_uint_32     x0 = 0;
@@ -263,20 +275,24 @@ bool PngReader::BeginReading(void*, size_t, bool& outOfMemory)
 		if (png_get_valid(png_ptr, info_ptr, PNG_INFO_acTL))
 			png_get_acTL(png_ptr, info_ptr, &frames, &plays);
 #endif
+		if (frames == 0) {
+			png_destroy_read_struct(&png_ptr, &info_ptr, NULL);
+			return false;
+		}
 
 		// Perform heap allocations after all libpng calls that may longjmp
 		p_image = (unsigned char*)malloc(size);
 		p_frame = (unsigned char*)malloc(size);
 		p_temp = (unsigned char*)malloc(size);
-		rows_image = (png_bytepp)malloc(height * sizeof(png_bytep));
-		rows_frame = (png_bytepp)malloc(height * sizeof(png_bytep));
+		rows_image = (png_bytepp)malloc((size_t)height * sizeof(png_bytep));
+		rows_frame = (png_bytepp)malloc((size_t)height * sizeof(png_bytep));
 		if (p_image && p_frame && p_temp && rows_image && rows_frame)
 		{
 			for (j = 0; j < height; j++)
-				rows_image[j] = p_image + j * rowbytes;
+				rows_image[j] = p_image + (size_t)j * rowbytes;
 
 			for (j = 0; j < height; j++)
-				rows_frame[j] = p_frame + j * rowbytes;
+				rows_frame[j] = p_frame + (size_t)j * rowbytes;
 
 #ifdef PNG_APNG_SUPPORTED
 			cache.bop = bop;
@@ -303,8 +319,9 @@ bool PngReader::BeginReading(void*, size_t, bool& outOfMemory)
 			cache.x0 = x0;
 			cache.y0 = y0;
 			cache.frame_count = frames;
-			return frames > 0;
+			return true;
 		}
+		outOfMemory = true;
 		free(p_image);
 		free(rows_image);
 		free(rows_frame);
@@ -329,11 +346,13 @@ void* PngReader::ReadImage(int& width,
 	std::lock_guard<std::recursive_mutex> lock(s_pngMutex);
 	exif_chunk = NULL;
 	if (!cache.buf.buffer) {
-		if (sizebytes < 8)
+		if (buffer == NULL || sizebytes <= 8)
 			return NULL;
 		cache.buf.buffer = malloc(sizebytes-8);
-		if (!cache.buf.buffer)
+		if (!cache.buf.buffer) {
+			outOfMemory = true;
 			return NULL;
+		}
 		// copy everything except the PNG signature (first 8 bytes)
 		memcpy(cache.buf.buffer, (char*)buffer+8, sizebytes-8);
 		cache.buf.buffer_size = sizebytes-8;
@@ -418,7 +437,7 @@ bool PngReader::MustUseLibpng(const void* bufferIn, size_t sizebytes) {
 	const char* buffer = (const char*)bufferIn;
 
 	// GDI+ fails if the uncompressed image size is over INT_MAX
-	if (sizebytes < 24) {
+	if (buffer == NULL || sizebytes < 24) {
 		return false;
 	}
 	unsigned int width = _byteswap_ulong(*(unsigned int*)(buffer + 16));
@@ -430,7 +449,7 @@ bool PngReader::MustUseLibpng(const void* bufferIn, size_t sizebytes) {
 	// GDI+ does not support APNG
 	// Valid APNGs must have an acTL chunk before the first IDAT chunk, this lets us quickly determine if a PNG is animated
 	size_t offset = 8; // skip PNG signature
-	while (offset + 7 < sizebytes) {
+	while (sizebytes - offset >= 8) {
 		if (memcmp(buffer + offset + 4, "acTL", 4) == 0)
 			return true;
 		if (memcmp(buffer + offset + 4, "IDAT", 4) == 0)
@@ -440,11 +459,12 @@ bool PngReader::MustUseLibpng(const void* bufferIn, size_t sizebytes) {
 		// PNG chunk sizes are big-endian and must be converted to little-endian
 		chunksize = _byteswap_ulong(chunksize);
 
-		// Prevent infinite loop
-		if (chunksize > PNG_UINT_31_MAX) return false;
+		// Prevent infinite loop / wraparound
+		if (chunksize > PNG_UINT_31_MAX || (size_t)chunksize + 12 > sizebytes - offset)
+			return false;
 
 		// 12 comes from 4 bytes for chunk size, 4 for chunk name, and 4 for CRC32
-		offset += chunksize + 12;
+		offset += (size_t)chunksize + 12;
 	}
 	return false;
 }
@@ -453,14 +473,23 @@ bool PngReader::MustUseLibpng(const void* bufferIn, size_t sizebytes) {
 #endif
 
 void* PngReader::GetEXIFBlock(void* buffer, size_t sizebytes) {
+	if (buffer == NULL || sizebytes < 20) {
+		return NULL;
+	}
 	size_t offset = 8; // skip PNG signature
-	while (offset + 7 < sizebytes) {
+	while (sizebytes - offset >= 8) {
 		unsigned int chunksize = *(unsigned int*)((char*)buffer + offset);
 		// PNG chunk sizes are big-endian and must be converted to little-endian
 		chunksize = _byteswap_ulong(chunksize);
 
-		if (memcmp((char*)buffer + offset + 4, "eXIf", 4) == 0 && chunksize < 65528 && offset + chunksize + 7 < sizebytes) {
-			void* exif_chunk = malloc(chunksize + 10);
+		// Prevent infinite loop / wraparound
+		if (chunksize > PNG_UINT_31_MAX)
+			return NULL;
+
+		if (memcmp((char*)buffer + offset + 4, "eXIf", 4) == 0 &&
+			chunksize >= 8 && chunksize < 65528 &&
+			(size_t)chunksize + 8 <= sizebytes - offset) {
+			void* exif_chunk = malloc((size_t)chunksize + 10);
 			if (exif_chunk != NULL) {
 				memcpy(exif_chunk, "\xFF\xE1\0\0Exif\0\0", 10);
 				*((unsigned short*)exif_chunk + 1) = _byteswap_ushort((unsigned short)(chunksize + 8));
@@ -469,11 +498,10 @@ void* PngReader::GetEXIFBlock(void* buffer, size_t sizebytes) {
 			return exif_chunk;
 		}
 
-		// Prevent infinite loop
-		if (chunksize > PNG_UINT_31_MAX) return NULL;
-
 		// 12 comes from 4 bytes for chunk size, 4 for chunk name, and 4 for CRC32
-		offset += chunksize + 12;
+		if ((size_t)chunksize + 12 > sizebytes - offset)
+			return NULL;
+		offset += (size_t)chunksize + 12;
 	}
 	return NULL;
 }

@@ -19,15 +19,17 @@ static void FindFiles(LPCTSTR sDirectory, LPCTSTR sEnding, std::list<CString> &f
 }
 
 bool SetModificationDate(LPCTSTR sFileName, const SYSTEMTIME& time) {
+	FILETIME ft = {};
+	if (!::SystemTimeToFileTime(&time, &ft)) {
+		return false;
+	}
 	HANDLE hFile = ::CreateFile(sFileName, GENERIC_WRITE, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
 	if (hFile == INVALID_HANDLE_VALUE) {
 		return false;
 	}
-	FILETIME ft;
-	::SystemTimeToFileTime(&time, &ft);  // converts to file time format
 	BOOL bOk = ::SetFileTime(hFile, NULL, NULL, &ft);
 	::CloseHandle(hFile);
-	return bOk;
+	return bOk != FALSE;
 }
 
 bool SetModificationDateToEXIF(LPCTSTR sFileName, CJPEGImage* pImage) {
@@ -35,11 +37,14 @@ bool SetModificationDateToEXIF(LPCTSTR sFileName, CJPEGImage* pImage) {
 		return false;
 	}
 	SYSTEMTIME st = pImage->GetEXIFReader()->GetAcquisitionTime();
+	SYSTEMTIME utcTime = {};
 	// EXIF times are always local times, convert to UTC
-	TIME_ZONE_INFORMATION tzi;
+	TIME_ZONE_INFORMATION tzi = {};
 	::GetTimeZoneInformation(&tzi);
-	::TzSpecificLocalTimeToSystemTime(&tzi, &st, &st);
-	return SetModificationDate(sFileName, st);
+	if (!::TzSpecificLocalTimeToSystemTime(&tzi, &st, &utcTime)) {
+		return false;
+	}
+	return SetModificationDate(sFileName, utcTime);
 }
 
 bool SetModificationDateToEXIF(LPCTSTR sFileName) {
@@ -48,18 +53,24 @@ bool SetModificationDateToEXIF(LPCTSTR sFileName) {
 	if (pBitmap->GetLastStatus() == Gdiplus::Ok) {
 		int nSize = pBitmap->GetPropertyItemSize(PropertyTagExifDTOrig);
 		if (nSize > 0) {
-			Gdiplus::PropertyItem* pItem = (Gdiplus::PropertyItem*)malloc(nSize);
-			if (pBitmap->GetPropertyItem(PropertyTagExifDTOrig, nSize, pItem) == Gdiplus::Ok) {
-				SYSTEMTIME time;
-				if (CEXIFReader::ParseDateString(time, CString((char*)pItem->value))) {
-					delete pBitmap; pBitmap = NULL; // else the file is locked
-					TIME_ZONE_INFORMATION tzi;
-					::GetTimeZoneInformation(&tzi);
-					::TzSpecificLocalTimeToSystemTime(&tzi, &time, &time);
-					bSuccess = SetModificationDate(sFileName, time);
+			Gdiplus::PropertyItem* pItem = (Gdiplus::PropertyItem*)malloc((size_t)nSize);
+			if (pItem != NULL) {
+				if (pBitmap->GetPropertyItem(PropertyTagExifDTOrig, nSize, pItem) == Gdiplus::Ok &&
+					pItem->value != NULL && pItem->length > 0) {
+					SYSTEMTIME time = {};
+					int nStrLen = (int)strnlen((const char*)pItem->value, pItem->length);
+					if (CEXIFReader::ParseDateString(time, CString((LPCSTR)pItem->value, nStrLen))) {
+						delete pBitmap; pBitmap = NULL; // else the file is locked
+						TIME_ZONE_INFORMATION tzi = {};
+						SYSTEMTIME utcTime = {};
+						::GetTimeZoneInformation(&tzi);
+						if (::TzSpecificLocalTimeToSystemTime(&tzi, &time, &utcTime)) {
+							bSuccess = SetModificationDate(sFileName, utcTime);
+						}
+					}
 				}
+				free(pItem);
 			}
-			free(pItem);
 		}
 	}
 	delete pBitmap;

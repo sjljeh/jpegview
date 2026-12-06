@@ -10,6 +10,7 @@
 
 CJPEGImage* RawReader::ReadImage(LPCTSTR strFileName, bool& bOutOfMemory, bool bGetThumb)
 {
+	bOutOfMemory = false;
 	unsigned char* pPixelData = NULL;
 
 	LibRaw RawProcessor;
@@ -29,7 +30,8 @@ CJPEGImage* RawReader::ReadImage(LPCTSTR strFileName, bool& bOutOfMemory, bool b
 
 		RawProcessor.get_mem_image_format(&width, &height, &colors, &bps);
 
-		if (width < 0 || height < 0 || (unsigned int)width > MAX_IMAGE_DIMENSION || (unsigned int)height > MAX_IMAGE_DIMENSION) {
+		if (width <= 0 || height <= 0 || (unsigned int)width > MAX_IMAGE_DIMENSION || (unsigned int)height > MAX_IMAGE_DIMENSION ||
+			(colors != 1 && colors != 3 && colors != 4)) {
 			return NULL;
 		}
 
@@ -40,7 +42,7 @@ CJPEGImage* RawReader::ReadImage(LPCTSTR strFileName, bool& bOutOfMemory, bool b
 
 		int stride = Helpers::DoPadding(width * colors, 4);
 		
-		pPixelData = new(std::nothrow) unsigned char[stride * height];
+		pPixelData = new(std::nothrow) unsigned char[(size_t)stride * (size_t)height];
 		if (pPixelData == NULL) {
 			bOutOfMemory = true;
 			return NULL;
@@ -50,9 +52,12 @@ CJPEGImage* RawReader::ReadImage(LPCTSTR strFileName, bool& bOutOfMemory, bool b
 			return NULL;
 		}
 
-		void* transform = ICCProfileTransform::CreateTransform(RawProcessor.imgdata.color.profile, RawProcessor.imgdata.color.profile_length, ICCProfileTransform::FORMAT_BGR);
-		ICCProfileTransform::DoTransform(transform, pPixelData, pPixelData, width, height, stride);
-		ICCProfileTransform::DeleteTransform(transform);
+		if (colors == 3 || colors == 4) {
+			void* transform = ICCProfileTransform::CreateTransform(RawProcessor.imgdata.color.profile, RawProcessor.imgdata.color.profile_length,
+				colors == 4 ? ICCProfileTransform::FORMAT_BGRA : ICCProfileTransform::FORMAT_BGR);
+			ICCProfileTransform::DoTransform(transform, pPixelData, pPixelData, width, height, stride);
+			ICCProfileTransform::DeleteTransform(transform);
+		}
 
 		CRawMetadata* metadata = new CRawMetadata(RawProcessor.imgdata.idata.make, RawProcessor.imgdata.idata.model, RawProcessor.imgdata.other.timestamp,
 			RawProcessor.imgdata.color.flash_used != 0.0f, RawProcessor.imgdata.other.iso_speed, RawProcessor.imgdata.other.shutter,
@@ -71,20 +76,26 @@ CJPEGImage* RawReader::ReadImage(LPCTSTR strFileName, bool& bOutOfMemory, bool b
 		if (thumb == NULL) {
 			return NULL;
 		}
-		pPixelData = (unsigned char*)TurboJpeg::ReadImage(width, height, colors, eChromoSubSampling, bOutOfMemory, thumb->data, thumb->data_size);
-		if (pPixelData != NULL && (colors == 3 || colors == 1))
-		{
-			CRawMetadata* metadata = new CRawMetadata(RawProcessor.imgdata.idata.make, RawProcessor.imgdata.idata.model, RawProcessor.imgdata.other.timestamp,
-				RawProcessor.imgdata.color.flash_used != 0.0f, RawProcessor.imgdata.other.iso_speed, RawProcessor.imgdata.other.shutter,
-				RawProcessor.imgdata.other.focal_len, RawProcessor.imgdata.other.aperture, RawProcessor.imgdata.sizes.flip, width, height,
-				RawProcessor.imgdata.other.parsed_gps.latitude, RawProcessor.imgdata.other.parsed_gps.latref, RawProcessor.imgdata.other.parsed_gps.longitude,
-				RawProcessor.imgdata.other.parsed_gps.longref, RawProcessor.imgdata.other.parsed_gps.altitude, RawProcessor.imgdata.other.parsed_gps.altref);
+		if (thumb->data_size > 0 && thumb->data_size <= MAX_JPEG_FILE_SIZE) {
+			pPixelData = (unsigned char*)TurboJpeg::ReadImage(width, height, colors, eChromoSubSampling, bOutOfMemory, thumb->data, (int)thumb->data_size);
+			if (pPixelData != NULL && (colors == 3 || colors == 1))
+			{
+				CRawMetadata* metadata = new CRawMetadata(RawProcessor.imgdata.idata.make, RawProcessor.imgdata.idata.model, RawProcessor.imgdata.other.timestamp,
+					RawProcessor.imgdata.color.flash_used != 0.0f, RawProcessor.imgdata.other.iso_speed, RawProcessor.imgdata.other.shutter,
+					RawProcessor.imgdata.other.focal_len, RawProcessor.imgdata.other.aperture, RawProcessor.imgdata.sizes.flip, width, height,
+					RawProcessor.imgdata.other.parsed_gps.latitude, RawProcessor.imgdata.other.parsed_gps.latref, RawProcessor.imgdata.other.parsed_gps.longitude,
+					RawProcessor.imgdata.other.parsed_gps.longref, RawProcessor.imgdata.other.parsed_gps.altitude, RawProcessor.imgdata.other.parsed_gps.altref);
 
-			Image = new CJPEGImage(width, height, pPixelData, NULL /* Helpers::FindEXIFBlock(thumb->data, thumb->data_size) */, colors,
-				Helpers::CalculateJPEGFileHash(thumb->data, thumb->data_size), IF_JPEG_Embedded, false, 0, 1, 0, NULL, false, metadata);
+				Image = new CJPEGImage(width, height, pPixelData, NULL /* Helpers::FindEXIFBlock(thumb->data, thumb->data_size) */, colors,
+					Helpers::CalculateJPEGFileHash(thumb->data, (int)thumb->data_size), IF_JPEG_Embedded, false, 0, 1, 0, NULL, false, metadata);
 
-			Image->SetJPEGComment(Helpers::GetJPEGComment(thumb->data, thumb->data_size));
-			Image->SetJPEGChromoSampling(eChromoSubSampling);
+				Image->SetJPEGComment(Helpers::GetJPEGComment(thumb->data, (int)thumb->data_size));
+				Image->SetJPEGChromoSampling(eChromoSubSampling);
+			} else {
+				delete[] pPixelData;
+			}
+		} else if (thumb->data_size > MAX_JPEG_FILE_SIZE) {
+			bOutOfMemory = true;
 		}
 		RawProcessor.dcraw_clear_mem(thumb);
 	}

@@ -143,9 +143,13 @@ static CJPEGImage* ConvertGDIPlusBitmapToJPEGImage(Gdiplus::Bitmap* pBitmap, int
 	// Handle multiframe images.
 	// Note that only the first frame dimension is looked at, it is unclear if GDI+ anyway supports image formats with more dimensions
 	UINT nDimensions = pBitmap->GetFrameDimensionsCount();
-	GUID* pDimensionIDs = new GUID[nDimensions];
-	pBitmap->GetFrameDimensionsList(pDimensionIDs, nDimensions);
-	int nFrameCount = (nDimensions == 0) ? 1 : pBitmap->GetFrameCount(&pDimensionIDs[0]);
+	int nFrameCount = 1;
+	if (nDimensions > 0) {
+		GUID* pDimensionIDs = new GUID[nDimensions];
+		pBitmap->GetFrameDimensionsList(pDimensionIDs, nDimensions);
+		nFrameCount = pBitmap->GetFrameCount(&pDimensionIDs[0]);
+		delete[] pDimensionIDs;
+	}
 	nFrameIndex = max(0, min(nFrameCount - 1, nFrameIndex));
 	int nFrameTimeMs = 100;
 	if (nFrameCount > 1) {
@@ -153,15 +157,16 @@ static CJPEGImage* ConvertGDIPlusBitmapToJPEGImage(Gdiplus::Bitmap* pBitmap, int
 		int nTagFrameDelaySize = pBitmap->GetPropertyItemSize(PropertyTagFrameDelay);
 		if (nTagFrameDelaySize > 0) {
 			PropertyItem* pPropertyItem = (PropertyItem*)new char[nTagFrameDelaySize];
-			if (pBitmap->GetPropertyItem(PropertyTagFrameDelay, nTagFrameDelaySize, pPropertyItem) == Gdiplus::Ok) {
+			if (pBitmap->GetPropertyItem(PropertyTagFrameDelay, nTagFrameDelaySize, pPropertyItem) == Gdiplus::Ok &&
+				pPropertyItem->value != NULL &&
+				pPropertyItem->length >= (ULONG)(nFrameIndex + 1) * sizeof(long)) {
 				nFrameTimeMs = ((long*)pPropertyItem->value)[nFrameIndex] * 10;
 			}
-			delete[] pPropertyItem;
+			delete[] (char*)pPropertyItem;
 		}
 		GUID pageGuid = (eImageFormat == IF_TIFF) ? FrameDimensionPage : FrameDimensionTime;
 		pBitmap->SelectActiveFrame(&pageGuid, nFrameIndex);
 	}
-	delete[] pDimensionIDs;
 
 	// If there is an alpha channel in the original file we must blit the image onto a background color offscreen
 	// bitmap first to achieve proper rendering.
@@ -483,8 +488,8 @@ void CImageLoadThread::ProcessReadJPEGRequest(CRequest * request) {
 	try {
 		// Don't read too huge files
 		long long nFileSize64 = Helpers::GetFileSize(hFile);
-		if (nFileSize64 > MAX_JPEG_FILE_SIZE) {
-			request->OutOfMemory = true;
+		if (nFileSize64 <= 0 || nFileSize64 > MAX_JPEG_FILE_SIZE) {
+			request->OutOfMemory = nFileSize64 > MAX_JPEG_FILE_SIZE;
 			::CloseHandle(hFile);
 			return;
 		}
@@ -539,6 +544,7 @@ void CImageLoadThread::ProcessReadJPEGRequest(CRequest * request) {
 					request->Image->SetJPEGComment(Helpers::GetJPEGComment(pBuffer, nFileSize));
 					request->Image->SetJPEGChromoSampling(eChromoSubSampling);
 				} else if (bOutOfMemory) {
+					delete[] (unsigned char*)pPixelData;
 					request->OutOfMemory = true;
 				} else {
 					// failed, try GDI+
@@ -602,8 +608,8 @@ void CImageLoadThread::ProcessReadWEBPRequest(CRequest * request) {
 		if (!bUseCachedDecoder) {
 			// Don't read too huge files
 			long long nFileSize64 = Helpers::GetFileSize(hFile);
-			if (nFileSize64 > MAX_WEBP_FILE_SIZE) {
-				request->OutOfMemory = true;
+			if (nFileSize64 <= 0 || nFileSize64 > MAX_WEBP_FILE_SIZE) {
+				request->OutOfMemory = nFileSize64 > MAX_WEBP_FILE_SIZE;
 				::CloseHandle(hFile);
 				return;
 			}
@@ -627,7 +633,8 @@ void CImageLoadThread::ProcessReadWEBPRequest(CRequest * request) {
 			if (pPixelData && nBPP == 4) {
 				// Multiply alpha value into each AABBGGRR pixel
 				uint32* pImage32 = (uint32*)pPixelData;
-				for (int i = 0; i < nWidth * nHeight; i++)
+				size_t nTotalPixels = (size_t)nWidth * (size_t)nHeight;
+				for (size_t i = 0; i < nTotalPixels; i++)
 					*pImage32++ = Helpers::AlphaBlendBackground(*pImage32, CSettingsProvider::This().ColorTransparency());
 
 				if (bHasAnimation) {
@@ -638,6 +645,7 @@ void CImageLoadThread::ProcessReadWEBPRequest(CRequest * request) {
 			}
 			else {
 				delete[] pPixelData;
+				free(pEXIFData);
 				DeleteCachedWebpDecoder();
 			}
 		}
@@ -678,8 +686,8 @@ void CImageLoadThread::ProcessReadPNGRequest(CRequest* request) {
 		if (!bUseCachedDecoder) {
 			// Don't read too huge files
 			long long nFileSize64 = Helpers::GetFileSize(hFile);
-			if (nFileSize64 > MAX_PNG_FILE_SIZE) {
-				request->OutOfMemory = true;
+			if (nFileSize64 <= 0 || nFileSize64 > MAX_PNG_FILE_SIZE) {
+				request->OutOfMemory = nFileSize64 > MAX_PNG_FILE_SIZE;
 				::CloseHandle(hFile);
 				return;
 			}
@@ -711,24 +719,27 @@ void CImageLoadThread::ProcessReadPNGRequest(CRequest* request) {
 					m_sLastPngFileName = sFileName;
 				// Multiply alpha value into each AABBGGRR pixel
 				uint32* pImage32 = (uint32*)pPixelData;
-				for (int i = 0; i < nWidth * nHeight; i++)
+				size_t nTotalPixels = (size_t)nWidth * (size_t)nHeight;
+				for (size_t i = 0; i < nTotalPixels; i++)
 					*pImage32++ = Helpers::AlphaBlendBackground(*pImage32, CSettingsProvider::This().ColorTransparency());
 
 				request->Image = new CJPEGImage(nWidth, nHeight, pPixelData, pEXIFData, 4, 0, IF_PNG, bHasAnimation, request->FrameIndex, nFrameCount, nFrameTimeMs);
 			} else {
 				DeleteCachedPngDecoder();
 				
-				IStream* pStream = NULL;
-				if (::CreateStreamOnHGlobal(hFileBuffer, FALSE, &pStream) == S_OK) {
-					Gdiplus::Bitmap* pBitmap = Gdiplus::Bitmap::FromStream(pStream, CSettingsProvider::This().UseEmbeddedColorProfiles());
-					bool isOutOfMemory, isAnimatedGIF;
-					pEXIFData = PngReader::GetEXIFBlock(pBuffer, nFileSize);
-					request->Image = ConvertGDIPlusBitmapToJPEGImage(pBitmap, 0, pEXIFData, 0, isOutOfMemory, isAnimatedGIF);
-					request->OutOfMemory = request->Image == NULL && isOutOfMemory;
-					pStream->Release();
-					delete pBitmap;
-				} else {
-					request->OutOfMemory = true;
+				if (hFileBuffer != NULL) {
+					IStream* pStream = NULL;
+					if (::CreateStreamOnHGlobal(hFileBuffer, FALSE, &pStream) == S_OK) {
+						Gdiplus::Bitmap* pBitmap = Gdiplus::Bitmap::FromStream(pStream, CSettingsProvider::This().UseEmbeddedColorProfiles());
+						bool isOutOfMemory, isAnimatedGIF;
+						pEXIFData = PngReader::GetEXIFBlock(pBuffer, nFileSize);
+						request->Image = ConvertGDIPlusBitmapToJPEGImage(pBitmap, 0, pEXIFData, 0, isOutOfMemory, isAnimatedGIF);
+						request->OutOfMemory = request->Image == NULL && isOutOfMemory;
+						pStream->Release();
+						delete pBitmap;
+					} else {
+						request->OutOfMemory = true;
+					}
 				}
 			}
 			free(pEXIFData);
@@ -773,8 +784,8 @@ void CImageLoadThread::ProcessReadJXLRequest(CRequest* request) {
 		if (!bUseCachedDecoder) {
 			// Don't read too huge files
 			long long nFileSize64 = Helpers::GetFileSize(hFile);
-			if (nFileSize64 > MAX_JXL_FILE_SIZE) {
-				request->OutOfMemory = true;
+			if (nFileSize64 <= 0 || nFileSize64 > MAX_JXL_FILE_SIZE) {
+				request->OutOfMemory = nFileSize64 > MAX_JXL_FILE_SIZE;
 				::CloseHandle(hFile);
 				return;
 			}
@@ -797,7 +808,8 @@ void CImageLoadThread::ProcessReadJXLRequest(CRequest* request) {
 					m_sLastJxlFileName = sFileName;
 				// Multiply alpha value into each AABBGGRR pixel
 				uint32* pImage32 = (uint32*)pPixelData;
-				for (int i = 0; i < nWidth * nHeight; i++)
+				size_t nTotalPixels = (size_t)nWidth * (size_t)nHeight;
+				for (size_t i = 0; i < nTotalPixels; i++)
 					*pImage32++ = Helpers::AlphaBlendBackground(*pImage32, CSettingsProvider::This().ColorTransparency());
 
 				request->Image = new CJPEGImage(nWidth, nHeight, pPixelData, pEXIFData, 4, 0, IF_JXL, bHasAnimation, request->FrameIndex, nFrameCount, nFrameTimeMs);
@@ -847,8 +859,8 @@ void CImageLoadThread::ProcessReadAVIFRequest(CRequest* request) {
 		if (!bUseCachedDecoder) {
 			// Don't read too huge files
 			long long nFileSize64 = Helpers::GetFileSize(hFile);
-			if (nFileSize64 > MAX_HEIF_FILE_SIZE) {
-				request->OutOfMemory = true;
+			if (nFileSize64 <= 0 || nFileSize64 > MAX_HEIF_FILE_SIZE) {
+				request->OutOfMemory = nFileSize64 > MAX_HEIF_FILE_SIZE;
 				::CloseHandle(hFile);
 				return;
 			}
@@ -872,7 +884,8 @@ void CImageLoadThread::ProcessReadAVIFRequest(CRequest* request) {
 					m_sLastAvifFileName = sFileName;
 				// Multiply alpha value into each AABBGGRR pixel
 				uint32* pImage32 = (uint32*)pPixelData;
-				for (int i = 0; i < nWidth * nHeight; i++)
+				size_t nTotalPixels = (size_t)nWidth * (size_t)nHeight;
+				for (size_t i = 0; i < nTotalPixels; i++)
 					*pImage32++ = Helpers::AlphaBlendBackground(*pImage32, CSettingsProvider::This().ColorTransparency());
 
 				request->Image = new CJPEGImage(nWidth, nHeight, pPixelData, pEXIFData, 4, 0, IF_AVIF, bHasAnimation, request->FrameIndex, nFrameCount, nFrameTimeMs);
@@ -911,8 +924,8 @@ void CImageLoadThread::ProcessReadHEIFRequest(CRequest* request) {
 		unsigned int nNumBytesRead;
 		// Don't read too huge files
 		long long nFileSize64 = Helpers::GetFileSize(hFile);
-		if (nFileSize64 > MAX_HEIF_FILE_SIZE) {
-			request->OutOfMemory = true;
+		if (nFileSize64 <= 0 || nFileSize64 > MAX_HEIF_FILE_SIZE) {
+			request->OutOfMemory = nFileSize64 > MAX_HEIF_FILE_SIZE;
 			::CloseHandle(hFile);
 			return;
 		}
@@ -933,7 +946,8 @@ void CImageLoadThread::ProcessReadHEIFRequest(CRequest* request) {
 			if (pPixelData != NULL) {
 				// Multiply alpha value into each AABBGGRR pixel
 				uint32* pImage32 = (uint32*)pPixelData;
-				for (int i = 0; i < nWidth * nHeight; i++)
+				size_t nTotalPixels = (size_t)nWidth * (size_t)nHeight;
+				for (size_t i = 0; i < nTotalPixels; i++)
 					*pImage32++ = Helpers::AlphaBlendBackground(*pImage32, CSettingsProvider::This().ColorTransparency());
 
 				request->Image = new CJPEGImage(nWidth, nHeight, pPixelData, pEXIFData, nBPP, 0, IF_HEIF, false, request->FrameIndex, nFrameCount, nFrameTimeMs);
@@ -974,8 +988,8 @@ void CImageLoadThread::ProcessReadQOIRequest(CRequest* request) {
 		unsigned int nNumBytesRead;
 		// Don't read too huge files
 		long long nFileSize64 = Helpers::GetFileSize(hFile);
-		if (nFileSize64 > MAX_PNG_FILE_SIZE) {
-			request->OutOfMemory = true;
+		if (nFileSize64 <= 0 || nFileSize64 > MAX_PNG_FILE_SIZE) {
+			request->OutOfMemory = nFileSize64 > MAX_PNG_FILE_SIZE;
 			::CloseHandle(hFile);
 			return;
 		}
@@ -994,7 +1008,8 @@ void CImageLoadThread::ProcessReadQOIRequest(CRequest* request) {
 				if (nBPP == 4) {
 					// Multiply alpha value into each AABBGGRR pixel
 					uint32* pImage32 = (uint32*)pPixelData;
-					for (int i = 0; i < nWidth * nHeight; i++)
+					size_t nTotalPixels = (size_t)nWidth * (size_t)nHeight;
+					for (size_t i = 0; i < nTotalPixels; i++)
 						*pImage32++ = Helpers::AlphaBlendBackground(*pImage32, CSettingsProvider::This().ColorTransparency());
 				}
 				request->Image = new CJPEGImage(nWidth, nHeight, pPixelData, NULL, nBPP, 0, IF_QOI, false, 0, 1, 0);
