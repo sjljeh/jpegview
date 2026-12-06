@@ -9,17 +9,29 @@ JPEGView is a lean, fast and highly configurable image viewer/editor with a mini
 
 ### Formats Supported
 
-JPEGView has built-in support the following formats:
+JPEGView has built-in support the following formats, including but not limited to:
 
-* Popular: JPEG, GIF
-* Lossless: BMP, PNG, TIFF, PSD
-* Web: WEBP, JXL, HEIF/HEIC, AVIF
-* Legacy: TGA, WDP, HDP, JXR
-* Camera RAW formats:
-  * Adobe (DNG), Canon (CRW, CR2, CR3), Nikon (NEF, NRW), Sony (ARW, SR2)
-  * Olympus (ORF), Panasonic (RW2), Fujifilm (RAF)
-  * Sigma (X3F), Pentax (PEF), Minolta (MRW), Kodak (KDC, DCR)
-  * A full list is available here: [LibRaw supported cameras](https://www.libraw.org/supported-cameras)
+* JPEG (.jpeg, .jpg)
+* PNG (.png)
+* GIF (.gif)
+* TIFF (.tif, .tiff)
+* PSD (.psd) - PhotoShop Document
+* HEIF (.heif, .heic) - High Efficiency Image File Format
+* WEBP (.webp)
+* AVIF (.avif)
+* TGA (.tga)
+* BMP (.bmp)
+* ICO (.ico)
+* JPEG 2000 (.jp2, .jpg2, .jpx, .jpf, .jpm)
+* JPEG XL (.jxl)
+* DDS (.dds) - DirectDraw Surface
+* SVG (.svg)
+* JPEG XR (.wdp, .hdp, .jxr)
+* Adobe (DNG), Canon (CRW, CR2, CR3), Nikon (NEF, NRW), Sony (ARW, SR2)
+* Olympus (ORF), Panasonic (RW2), Fujifilm (RAF)
+* Sigma (X3F), Pentax (PEF), Minolta (MRW), Kodak (KDC, DCR)
+
+A full list of raw formats is available here: [LibRaw supported cameras](https://www.libraw.org/supported-cameras)
 
 Many additional formats are supported by Windows Imaging Component (WIC)
 
