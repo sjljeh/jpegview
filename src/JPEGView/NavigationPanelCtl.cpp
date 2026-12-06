@@ -265,6 +265,14 @@ void CNavigationPanelCtl::DoNavPanelAnimation() {
 	}
 	if (bTerminate) {
 		EndNavPanelAnimation();
+	} else if (m_bFadeOut && m_fCurrentBlendingFactorNavPanel <= 0.0f) {
+		::KillTimer(m_pMainDlg->GetHWND(), NAVPANEL_ANI_TIMER_EVENT_ID);
+		if (m_pMemDCAnimation != NULL) {
+			delete m_pMemDCAnimation;
+			m_pMemDCAnimation = NULL;
+			::DeleteObject(m_hOffScreenBitmapAnimation);
+			m_hOffScreenBitmapAnimation = NULL;
+		}
 	}
 }
 
@@ -287,6 +295,13 @@ void CNavigationPanelCtl::EndNavPanelAnimation() {
 
 void CNavigationPanelCtl::HideNavPanelTemporary(bool bForce) {
 	if (bForce || !m_bMouseInNavPanel || m_pMainDlg->GetImageProcPanelCtl()->IsVisible() || m_pMainDlg->IsCropping()) {
+		::KillTimer(m_pMainDlg->GetHWND(), NAVPANEL_ANI_TIMER_EVENT_ID);
+		if (m_pMemDCAnimation != NULL) {
+			delete m_pMemDCAnimation;
+			m_pMemDCAnimation = NULL;
+			::DeleteObject(m_hOffScreenBitmapAnimation);
+			m_hOffScreenBitmapAnimation = NULL;
+		}
 		m_bInNavPanelAnimation = true;
 		m_fCurrentBlendingFactorNavPanel = 0.0;
 		m_pMainDlg->InvalidateRect(PanelRect(), FALSE);

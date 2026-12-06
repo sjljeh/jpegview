@@ -7,6 +7,7 @@
 #include "jxl/resizable_parallel_runner_cxx.h"
 #include "MaxImageDef.h"
 #include "ICCProfileTransform.h"
+#include "SettingsProvider.h"
 #include <mutex>
 
 struct JxlReader::jxl_cache {
@@ -107,19 +108,30 @@ bool JxlReader::DecodeJpegXlOneShot(const uint8_t* jxl, size_t size, std::vector
 				cache.runner.get(),
 				JxlResizableParallelRunnerSuggestThreads(info.xsize, info.ysize));
 		} else if (status == JXL_DEC_COLOR_ENCODING) {
-			// Get the ICC color profile of the pixel data
-			size_t icc_size;
-			if (JXL_DEC_SUCCESS !=
-				JxlDecoderGetICCProfileSize(
-					cache.decoder.get(), JXL_COLOR_PROFILE_TARGET_DATA, &icc_size)) {
-				return false;
+			if (CSettingsProvider::This().UseEmbeddedColorProfiles() && !cache.info.uses_original_profile) {
+				JxlColorEncoding srgb{};
+				srgb.color_space = (cache.info.num_color_channels == 1) ? JXL_COLOR_SPACE_GRAY : JXL_COLOR_SPACE_RGB;
+				srgb.white_point = JXL_WHITE_POINT_D65;
+				srgb.primaries = JXL_PRIMARIES_SRGB;
+				srgb.transfer_function = JXL_TRANSFER_FUNCTION_SRGB;
+				srgb.rendering_intent = JXL_RENDERING_INTENT_RELATIVE;
+				JxlDecoderSetPreferredColorProfile(cache.decoder.get(), &srgb);
 			}
-			icc_profile->resize(icc_size);
-			if (JXL_DEC_SUCCESS != JxlDecoderGetColorAsICCProfile(
-				cache.decoder.get(),
-				JXL_COLOR_PROFILE_TARGET_DATA,
-				icc_profile->data(), icc_profile->size())) {
-				return false;
+			// Get the ICC color profile of the pixel data (non-fatal if unavailable)
+			size_t icc_size = 0;
+			if (JXL_DEC_SUCCESS ==
+				JxlDecoderGetICCProfileSize(
+					cache.decoder.get(), JXL_COLOR_PROFILE_TARGET_DATA, &icc_size) &&
+				icc_size > 0) {
+				icc_profile->resize(icc_size);
+				if (JXL_DEC_SUCCESS != JxlDecoderGetColorAsICCProfile(
+					cache.decoder.get(),
+					JXL_COLOR_PROFILE_TARGET_DATA,
+					icc_profile->data(), icc_profile->size())) {
+					icc_profile->clear();
+				}
+			} else {
+				icc_profile->clear();
 			}
 		} else if (status == JXL_DEC_FRAME) {
 			JxlFrameHeader header;

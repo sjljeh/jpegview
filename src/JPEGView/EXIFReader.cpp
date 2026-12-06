@@ -70,6 +70,14 @@ static uint8* FindTag(uint8* ptr, uint8* ptrLast, uint16 nTag, bool bLittleEndia
 	return NULL;
 }
 
+static uint8* FindTagWithFallback(uint8* pPrimaryIFD, uint8* pLastPrimary, uint8* pFallbackIFD, uint8* pLastFallback, uint16 nTag, bool bLittleEndian) {
+	uint8* pTag = (pPrimaryIFD != NULL) ? FindTag(pPrimaryIFD, pLastPrimary, nTag, bLittleEndian) : NULL;
+	if (pTag == NULL && pFallbackIFD != NULL) {
+		pTag = FindTag(pFallbackIFD, pLastFallback, nTag, bLittleEndian);
+	}
+	return pTag;
+}
+
 static void ReadStringTag(CString & strOut, uint8* ptr, uint8* pTIFFHeader, size_t nTIFFSize, bool bLittleEndian, bool bTryReadAsUTF8 = false, uint32 maxLength = 65536) {
 	try {
 		if (ptr != NULL && ReadUShort(ptr + 2, bLittleEndian) == 2) {
@@ -379,56 +387,55 @@ CEXIFReader::CEXIFReader(void* pApp1Block, int nBufferSize, EImageFormat eImageF
 	ReadStringTag(sModDate, pTagModDate, pTIFFHeader, nTIFFSize, bLittleEndian);
 	ParseDateString(m_dateTime, sModDate);
 
-	uint8* pTagEXIFIFD = FindTag(pIFD0, pLastIFD0, 0x8769, bLittleEndian);
-	if (pTagEXIFIFD == NULL) {
-		return;
-	}
-
 	uint8* pTagGPSIFD = FindTag(pIFD0, pLastIFD0, 0x8825, bLittleEndian);
 	if (pTagGPSIFD != NULL) {
 		ReadGPSData(pTIFFHeader, pTagGPSIFD, nTIFFSize, bLittleEndian);
 	}
 
-	// Read EXIF IFD
-	uint32 nOffsetEXIF = ReadLongTag(pTagEXIFIFD, bLittleEndian);
-	if (nOffsetEXIF == 0) {
-		return;
-	}
+	// Read EXIF IFD (if present)
 	uint8* pEXIFIFD = NULL;
 	uint8* pLastEXIF = NULL;
-	if (!ReadIFDHeader(pTIFFHeader, nTIFFSize, nOffsetEXIF, bLittleEndian, false, pEXIFIFD, pLastEXIF)) {
-		return;
+	uint8* pTagEXIFIFD = FindTag(pIFD0, pLastIFD0, 0x8769, bLittleEndian);
+	if (pTagEXIFIFD != NULL) {
+		uint32 nOffsetEXIF = ReadLongTag(pTagEXIFIFD, bLittleEndian);
+		if (nOffsetEXIF != 0) {
+			if (!ReadIFDHeader(pTIFFHeader, nTIFFSize, nOffsetEXIF, bLittleEndian, false, pEXIFIFD, pLastEXIF)) {
+				pEXIFIFD = NULL;
+				pLastEXIF = NULL;
+			}
+		}
 	}
-	uint8* pTagAcquisitionDate = FindTag(pEXIFIFD, pLastEXIF, 0x9003, bLittleEndian);
+
+	uint8* pTagAcquisitionDate = FindTagWithFallback(pEXIFIFD, pLastEXIF, pIFD0, pLastIFD0, 0x9003, bLittleEndian);
 	CString sAcqDate;
 	ReadStringTag(sAcqDate, pTagAcquisitionDate, pTIFFHeader, nTIFFSize, bLittleEndian);
 	ParseDateString(m_acqDate, sAcqDate);
 
-	uint8* pTagExposureTime = FindTag(pEXIFIFD, pLastEXIF, 0x829A, bLittleEndian);
+	uint8* pTagExposureTime = FindTagWithFallback(pEXIFIFD, pLastEXIF, pIFD0, pLastIFD0, 0x829A, bLittleEndian);
 	ReadRationalTag(m_exposureTime, pTagExposureTime, pTIFFHeader, nTIFFSize, bLittleEndian);
 
-	uint8* pTagExposureBias = FindTag(pEXIFIFD, pLastEXIF, 0x9204, bLittleEndian);
+	uint8* pTagExposureBias = FindTagWithFallback(pEXIFIFD, pLastEXIF, pIFD0, pLastIFD0, 0x9204, bLittleEndian);
 	m_dExposureBias = ReadDoubleTag(pTagExposureBias, pTIFFHeader, nTIFFSize, bLittleEndian);
 
-	uint8* pTagFlash = FindTag(pEXIFIFD, pLastEXIF, 0x9209, bLittleEndian);
+	uint8* pTagFlash = FindTagWithFallback(pEXIFIFD, pLastEXIF, pIFD0, pLastIFD0, 0x9209, bLittleEndian);
 	uint16 nFlash = ReadShortTag(pTagFlash, bLittleEndian);
 	m_bFlashFired = (nFlash & 1) != 0;
 	m_bFlashFlagPresent = pTagFlash != NULL;
 
-	uint8* pTagFocalLength = FindTag(pEXIFIFD, pLastEXIF, 0x920A, bLittleEndian);
+	uint8* pTagFocalLength = FindTagWithFallback(pEXIFIFD, pLastEXIF, pIFD0, pLastIFD0, 0x920A, bLittleEndian);
 	m_dFocalLength = ReadDoubleTag(pTagFocalLength, pTIFFHeader, nTIFFSize, bLittleEndian);
 
-	uint8* pTagFNumber = FindTag(pEXIFIFD, pLastEXIF, 0x829D, bLittleEndian);
+	uint8* pTagFNumber = FindTagWithFallback(pEXIFIFD, pLastEXIF, pIFD0, pLastIFD0, 0x829D, bLittleEndian);
 	m_dFNumber = ReadDoubleTag(pTagFNumber, pTIFFHeader, nTIFFSize, bLittleEndian);
 
-	uint8* pTagISOSpeed = FindTag(pEXIFIFD, pLastEXIF, 0x8827, bLittleEndian);
+	uint8* pTagISOSpeed = FindTagWithFallback(pEXIFIFD, pLastEXIF, pIFD0, pLastIFD0, 0x8827, bLittleEndian);
 
-	uint8* pTagISOSpeed2 = FindTag(pEXIFIFD, pLastEXIF, 0x8833, bLittleEndian);
+	uint8* pTagISOSpeed2 = FindTagWithFallback(pEXIFIFD, pLastEXIF, pIFD0, pLastIFD0, 0x8833, bLittleEndian);
 
 	m_nISOSpeed = (pTagISOSpeed != NULL) ? ReadShortTag(pTagISOSpeed, bLittleEndian) :
 		ReadLongTag(pTagISOSpeed2, bLittleEndian);
 
-	uint8* pTagUserComment = FindTag(pEXIFIFD, pLastEXIF, 0x9286, bLittleEndian);
+	uint8* pTagUserComment = FindTagWithFallback(pEXIFIFD, pLastEXIF, pIFD0, pLastIFD0, 0x9286, bLittleEndian);
 	ReadUserCommentTag(m_sUserComment, pTagUserComment, pTIFFHeader, nTIFFSize, bLittleEndian);
 	// Samsung Galaxy puts this useless comment into each JPEG, just ignore
 	if (m_sUserComment == "User comments") {	

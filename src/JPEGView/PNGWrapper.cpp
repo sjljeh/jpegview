@@ -5,6 +5,8 @@
 #ifndef WINXP
 #include "png.h"
 #include "MaxImageDef.h"
+#include "ICCProfileTransform.h"
+#include "SettingsProvider.h"
 #include <stdexcept>
 #include <mutex>
 
@@ -87,6 +89,7 @@ struct PngReader::png_cache {
 	unsigned int channels;
 	unsigned int frame_index;
 	png_uint_32 frame_count;
+	void* transform;
 	PngBufferView buf;
 };
 
@@ -191,7 +194,10 @@ void* PngReader::ReadNextFrame(void** exif_chunk, png_uint_32* exif_size)
 				memset(cache.rows_image[j + cache.y0] + (size_t)cache.x0 * 4, 0, (size_t)cache.w0 * 4);
 #endif
 	cache.frame_index++;
-	cache.frame_index %= cache.frame_count;
+	uint64_t total_frames = (uint64_t)cache.frame_count + (uint64_t)cache.first;
+	if (total_frames > 0) {
+		cache.frame_index = (unsigned int)((uint64_t)cache.frame_index % total_frames);
+	}
 	return pixels;
 }
 
@@ -319,6 +325,18 @@ bool PngReader::BeginReading(void*, size_t, bool& outOfMemory)
 			cache.x0 = x0;
 			cache.y0 = y0;
 			cache.frame_count = frames;
+			cache.transform = NULL;
+			if (CSettingsProvider::This().UseEmbeddedColorProfiles()) {
+				png_charp icc_name = NULL;
+				int icc_compression = 0;
+				png_bytep icc_profile = NULL;
+				png_uint_32 icc_proflen = 0;
+				if (png_get_iCCP(png_ptr, info_ptr, &icc_name, &icc_compression, &icc_profile, &icc_proflen) == PNG_INFO_iCCP) {
+					if (icc_profile != NULL && icc_proflen > 0) {
+						cache.transform = ICCProfileTransform::CreateTransform(icc_profile, (unsigned int)icc_proflen, ICCProfileTransform::FORMAT_BGRA);
+					}
+				}
+			}
 			return true;
 		}
 		outOfMemory = true;
@@ -380,6 +398,9 @@ void* PngReader::ReadImage(int& width,
 		outOfMemory = true;
 		return NULL;
 	}
+	if (cache.transform != NULL) {
+		ICCProfileTransform::DoTransform(cache.transform, pixels, pixels, cache.width, cache.height);
+	}
 	
 	width = cache.width;
 	height = cache.height;
@@ -416,6 +437,7 @@ void PngReader::DeleteCacheInternal(bool free_buffer)
 	free(cache.p_frame);
 	free(cache.p_image);
 	png_destroy_read_struct(&cache.png_ptr, &cache.info_ptr, NULL);
+	ICCProfileTransform::DeleteTransform(cache.transform);
 	void* temp_buffer = cache.buf.buffer;
 	size_t temp_buffer_size = cache.buf.buffer_size;
 	cache = {};

@@ -175,6 +175,18 @@ public:
 	TJSAMP GetJPEGChromoSampling() { return m_eJPEGChromoSampling; }
 	void SetJPEGChromoSampling(TJSAMP eSampling) { m_eJPEGChromoSampling = eSampling; }
 
+	// Gets or sets JFIF pixel density metadata (0=aspect ratio, 1=dpi, 2=dpcm).
+	void SetJFIFDensity(int nUnits, int nXDensity, int nYDensity) {
+		if (nUnits >= 0 && nUnits <= 2 && nXDensity >= 1 && nXDensity <= 65535 && nYDensity >= 1 && nYDensity <= 65535) {
+			m_nJFIFDensityUnits = nUnits;
+			m_nJFIFXDensity = nXDensity;
+			m_nJFIFYDensity = nYDensity;
+		}
+	}
+	int GetJFIFDensityUnits() const { return m_nJFIFDensityUnits; }
+	int GetJFIFXDensity() const { return m_nJFIFXDensity; }
+	int GetJFIFYDensity() const { return m_nJFIFYDensity; }
+
 	// Gets if lossless JPEG transformations can be applied to this image.
 	// Checks if this is a JPEG image and if the dimension of this image is dividable by the JPEG block size used.
 	bool CanUseLosslessJPEGTransformations();
@@ -360,6 +372,9 @@ private:
 	__int64 m_nPixelHash;
 	EImageFormat m_eImageFormat;
 	TJSAMP m_eJPEGChromoSampling;
+	int m_nJFIFDensityUnits;
+	int m_nJFIFXDensity;
+	int m_nJFIFYDensity;
 
 	// multiframe and GIF animation related data
 	bool m_bIsAnimation;

@@ -209,22 +209,27 @@ static void* CompressAndSave(LPCTSTR sFileName, CJPEGImage * pImage,
 	tjFreeNeeded = true;
 	bool bOutOfMemory;
 	unsigned char* pTargetStream = (unsigned char*) TurboJpeg::Compress(pData, nWidth, nHeight, 
-		nJPEGStreamLen, bOutOfMemory, nQuality);
+		nJPEGStreamLen, bOutOfMemory, nQuality,
+		pImage->GetJFIFDensityUnits(), pImage->GetJFIFXDensity(), pImage->GetJFIFYDensity());
 	if (pTargetStream == NULL || nJPEGStreamLen < 2) {
 		if (pTargetStream != NULL) TurboJpeg::Free(pTargetStream);
 		return NULL;
 	}
 
-	// If EXIF data is present, replace any JFIF block by this EXIF block to preserve the EXIF information
+	// If EXIF data is present, insert EXIF block (preserving JFIF header if original image had explicit JFIF density)
 	if (pImage->GetEXIFData() != NULL && bCopyEXIF) {
 		const int cnAdditionalThumbBytes = 32000;
 		int nEXIFBlockLenCorrection = 0;
+		int nJFIFLength = GetJFIFBlockLength(pTargetStream, nJPEGStreamLen);
+		bool bKeepJFIF = (nJFIFLength > 0) &&
+			(pImage->GetJFIFDensityUnits() != 0 || pImage->GetJFIFXDensity() != 1 || pImage->GetJFIFYDensity() != 1);
+		int nPrefixLen = bKeepJFIF ? (2 + nJFIFLength) : 2;
 		unsigned char* pNewStream = new unsigned char[nJPEGStreamLen + pImage->GetEXIFDataLength() + cnAdditionalThumbBytes];
-		memcpy(pNewStream, pTargetStream, 2); // copy SOI block
-		memcpy(pNewStream + 2, pImage->GetEXIFData(), pImage->GetEXIFDataLength()); // copy EXIF block
+		memcpy(pNewStream, pTargetStream, nPrefixLen); // copy SOI (and JFIF block if keeping explicit JFIF density)
+		memcpy(pNewStream + nPrefixLen, pImage->GetEXIFData(), pImage->GetEXIFDataLength()); // copy EXIF block
 		
 		// Set image orientation back to normal orientation, we save the pixels as displayed
-		CEXIFReader exifReader(pNewStream + 2, pImage->GetEXIFDataLength(), IF_JPEG);
+		CEXIFReader exifReader(pNewStream + nPrefixLen, pImage->GetEXIFDataLength(), IF_JPEG);
 		exifReader.WriteImageOrientation(1); // 1 means default orientation (unrotated)
 		if (bDeleteThumbnail) {
 			exifReader.DeleteThumbnail();
@@ -249,12 +254,11 @@ static void* CompressAndSave(LPCTSTR sFileName, CJPEGImage * pImage,
 			}
 		}
 
-		int nJFIFLength = GetJFIFBlockLength(pTargetStream, nJPEGStreamLen);
-		memcpy(pNewStream + 2 + pImage->GetEXIFDataLength() + nEXIFBlockLenCorrection, pTargetStream + 2 + nJFIFLength, nJPEGStreamLen - 2 - nJFIFLength);
+		memcpy(pNewStream + nPrefixLen + pImage->GetEXIFDataLength() + nEXIFBlockLenCorrection, pTargetStream + 2 + nJFIFLength, nJPEGStreamLen - 2 - nJFIFLength);
 		TurboJpeg::Free(pTargetStream);
 		pTargetStream = pNewStream;
 		tjFreeNeeded = false;
-		nJPEGStreamLen = nJPEGStreamLen - nJFIFLength + pImage->GetEXIFDataLength() + nEXIFBlockLenCorrection;
+		nJPEGStreamLen = nPrefixLen + pImage->GetEXIFDataLength() + nEXIFBlockLenCorrection + (nJPEGStreamLen - 2 - nJFIFLength);
 	}
 
 	// Take over existing JPEG comment from the old image

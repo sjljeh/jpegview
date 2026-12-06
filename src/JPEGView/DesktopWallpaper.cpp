@@ -17,13 +17,8 @@ namespace SetDesktopWallpaper {
 		return bSuccess;
 	}
 
-	void SetFileAsWallpaper(CJPEGImage& image, LPCTSTR fileName)
+	void SetFileAsWallpaper(CJPEGImage& /*image*/, LPCTSTR fileName)
 	{
-		CRect largestMonitor = CMultiMonitorSupport::GetMonitorRect(-1);
-		bool needsFitToScreen = image.InitOrigWidth() > largestMonitor.Width() || image.InitOrigHeight() > largestMonitor.Height();
-		SetRegistryStringValue(_T("WallpaperStyle"), needsFitToScreen ? _T("6") : _T("0"));
-		SetRegistryStringValue(_T("TileWallpaper"), _T("0"));
-
 		void* parameter = (void*)fileName;
 		::SystemParametersInfo(SPI_SETDESKWALLPAPER,
 			0,
@@ -50,7 +45,10 @@ namespace SetDesktopWallpaper {
 		LPCTSTR path = CSettingsProvider::This().WallpaperPath();
 		if (path[0] == 0) return;
 
-		CString fileName = CString(path) + _T("\\JPEGViewWallpaper.bmp");
+		CString basePath(path);
+		basePath.TrimRight(_T("\\/"));
+		if (basePath.IsEmpty()) return;
+		CString fileName = basePath + _T("\\JPEGViewWallpaper.bmp");
 
 		if (!CSaveImage::SaveImage(fileName, &image, false)) return;
 

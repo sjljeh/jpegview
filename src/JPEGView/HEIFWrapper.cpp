@@ -27,6 +27,20 @@ void * HeifReader::ReadImage(int &width,
 	heif::Context context;
 	context.read_from_memory_without_copy(buffer, (size_t)sizebytes);
 	std::vector<heif_item_id> ids = context.get_list_of_top_level_image_IDs();
+	if (ids.size() > 1) {
+		try {
+			heif_item_id primary_id = context.get_primary_image_ID();
+			for (size_t idx = 1; idx < ids.size(); idx++) {
+				if (ids[idx] == primary_id) {
+					ids.erase(ids.begin() + (ptrdiff_t)idx);
+					ids.insert(ids.begin(), primary_id);
+					break;
+				}
+			}
+		} catch (const heif::Error&) {
+			// No primary image designated; keep top-level order
+		}
+	}
 	frame_count = (int)ids.size();
 	if (frame_index < 0 || (size_t)frame_index >= ids.size())
 		return NULL;

@@ -13,7 +13,10 @@ public:
 						 TJSAMP &chromoSubsampling, // chromo subsampling of image
 						 bool &outOfMemory, // set to true when no memory to read image
 						 const void *buffer, // memory address containing jpeg compressed data.
-						 int sizebytes); // size of jpeg compressed data.
+						 int sizebytes, // size of jpeg compressed data.
+						 int *pDensityUnits = NULL, // optional JFIF density units (0=none, 1=dpi, 2=dpcm)
+						 int *pXDensity = NULL, // optional JFIF horizontal density
+						 int *pYDensity = NULL); // optional JFIF vertical density
 
 	// Compress image data into JPEG stream, returns compressed data.
 	// The returned buffer must be freed with Free()!
@@ -22,7 +25,10 @@ public:
 						 int height, // height of image in pixels.
 						 int &len, // returns length of compressed data
 						 bool &outOfMemory, // returns if out of memory
-						 int quality=75); // image quality as a percentage
+						 int quality=75, // image quality as a percentage
+						 int densityUnits=0, // JFIF density units (0=none, 1=dpi, 2=dpcm)
+						 int xDensity=1, // JFIF horizontal density
+						 int yDensity=1); // JFIF vertical density
 
 	// Free buffer allocated by Compress
 	static void Free(void* buffer);

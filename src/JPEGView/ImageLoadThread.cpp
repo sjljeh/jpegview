@@ -22,6 +22,8 @@
 #include "QOIWrapper.h"
 #include "PSDWrapper.h"
 #include "MaxImageDef.h"
+#include "ICCProfileTransform.h"
+#include <vector>
 
 
 using namespace Gdiplus;
@@ -477,6 +479,167 @@ void CImageLoadThread::DeleteCachedAvifDecoder() {
 #endif
 }
 
+#ifndef WINXP
+// Extracts and reassembles multi-chunk JPEG APP2 ("ICC_PROFILE\0") segments with full bounds checking.
+static bool ExtractJPEGICCProfile(const void* pBuffer, int nFileSize, std::vector<unsigned char>& iccProfile) {
+	iccProfile.clear();
+	if (pBuffer == NULL || nFileSize < 4) {
+		return false;
+	}
+	const unsigned char* pData = (const unsigned char*)pBuffer;
+	size_t nSize = (size_t)nFileSize;
+	if (pData[0] != 0xFF || pData[1] != 0xD8) {
+		return false;
+	}
+
+	struct ICCChunk {
+		const unsigned char* data;
+		size_t length;
+		bool present;
+	};
+	ICCChunk chunks[255] = {};
+	unsigned int expectedTotal = 0;
+	size_t totalLength = 0;
+
+	size_t pos = 2;
+	while (pos < nSize) {
+		if (pData[pos] != 0xFF) {
+			break;
+		}
+		while (pos < nSize && pData[pos] == 0xFF) {
+			pos++;
+		}
+		if (pos >= nSize) {
+			break;
+		}
+		unsigned char marker = pData[pos++];
+		if (marker == 0xDA || marker == 0xD9) {
+			break;
+		}
+		if (marker == 0x00 || marker == 0x01 || (marker >= 0xD0 && marker <= 0xD8)) {
+			continue;
+		}
+		if (nSize - pos < 2) {
+			break;
+		}
+		size_t segLen = ((size_t)pData[pos] << 8) | (size_t)pData[pos + 1];
+		if (segLen < 2 || segLen > nSize - pos) {
+			break;
+		}
+		if (marker == 0xE2) {
+			size_t payloadLen = segLen - 2;
+			const unsigned char* payload = pData + pos + 2;
+			if (payloadLen >= 14 && memcmp(payload, "ICC_PROFILE\0", 12) == 0) {
+				unsigned int seqNo = payload[12];
+				unsigned int numChunks = payload[13];
+				if (numChunks == 0 || seqNo == 0 || seqNo > numChunks) {
+					return false;
+				}
+				if (expectedTotal == 0) {
+					expectedTotal = numChunks;
+				} else if (numChunks != expectedTotal) {
+					return false;
+				}
+				unsigned int idx = seqNo - 1;
+				if (chunks[idx].present) {
+					return false;
+				}
+				size_t chunkLen = payloadLen - 14;
+				if (chunkLen > nSize - totalLength) {
+					return false;
+				}
+				chunks[idx].data = payload + 14;
+				chunks[idx].length = chunkLen;
+				chunks[idx].present = true;
+				totalLength += chunkLen;
+			}
+		}
+		pos += segLen;
+	}
+
+	if (expectedTotal == 0 || totalLength == 0 || totalLength > UINT_MAX) {
+		return false;
+	}
+	for (unsigned int i = 0; i < expectedTotal; i++) {
+		if (!chunks[i].present) {
+			return false;
+		}
+	}
+	try {
+		iccProfile.resize(totalLength);
+	} catch (...) {
+		iccProfile.clear();
+		return false;
+	}
+	size_t writePos = 0;
+	for (unsigned int i = 0; i < expectedTotal; i++) {
+		if (chunks[i].length > 0) {
+			memcpy(iccProfile.data() + writePos, chunks[i].data, chunks[i].length);
+			writePos += chunks[i].length;
+		}
+	}
+	return true;
+}
+#endif
+
+// Reads JFIF APP0 density metadata from a JPEG buffer with bounds checking.
+static bool ReadJFIFDensity(const void* pBuffer, int nFileSize, int& densityUnits, int& xDensity, int& yDensity) {
+	densityUnits = 0;
+	xDensity = 1;
+	yDensity = 1;
+	if (pBuffer == NULL || nFileSize < 20) {
+		return false;
+	}
+	const unsigned char* pData = (const unsigned char*)pBuffer;
+	size_t nSize = (size_t)nFileSize;
+	if (pData[0] != 0xFF || pData[1] != 0xD8) {
+		return false;
+	}
+	size_t pos = 2;
+	while (pos < nSize) {
+		if (pData[pos] != 0xFF) {
+			break;
+		}
+		while (pos < nSize && pData[pos] == 0xFF) {
+			pos++;
+		}
+		if (pos >= nSize) {
+			break;
+		}
+		unsigned char marker = pData[pos++];
+		if (marker == 0xDA || marker == 0xD9) {
+			break;
+		}
+		if (marker == 0x00 || marker == 0x01 || (marker >= 0xD0 && marker <= 0xD8)) {
+			continue;
+		}
+		if (nSize - pos < 2) {
+			break;
+		}
+		size_t segLen = ((size_t)pData[pos] << 8) | (size_t)pData[pos + 1];
+		if (segLen < 2 || segLen > nSize - pos) {
+			break;
+		}
+		if (marker == 0xE0) {
+			size_t payloadLen = segLen - 2;
+			const unsigned char* payload = pData + pos + 2;
+			if (payloadLen >= 12 && memcmp(payload, "JFIF\0", 5) == 0) {
+				int units = payload[7];
+				int xDens = ((int)payload[8] << 8) | (int)payload[9];
+				int yDens = ((int)payload[10] << 8) | (int)payload[11];
+				if (units >= 0 && units <= 2 && xDens >= 1 && yDens >= 1) {
+					densityUnits = units;
+					xDensity = xDens;
+					yDensity = yDens;
+					return true;
+				}
+			}
+		}
+		pos += segLen;
+	}
+	return false;
+}
+
 void CImageLoadThread::ProcessReadJPEGRequest(CRequest * request) {
 	HANDLE hFile = ::CreateFile(request->FileName, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
 	if (hFile == INVALID_HANDLE_VALUE) {
@@ -504,7 +667,11 @@ void CImageLoadThread::ProcessReadJPEGRequest(CRequest * request) {
 		}
 		unsigned int nNumBytesRead;
 		if (::ReadFile(hFile, pBuffer, (DWORD)nFileSize, (LPDWORD) &nNumBytesRead, NULL) && nNumBytesRead == (DWORD)nFileSize) {
+#ifdef WINXP
 			bool bUseGDIPlus = CSettingsProvider::This().ForceGDIPlus() || CSettingsProvider::This().UseEmbeddedColorProfiles();
+#else
+			bool bUseGDIPlus = CSettingsProvider::This().ForceGDIPlus();
+#endif
 			if (bUseGDIPlus) {
 				IStream* pStream = NULL;
 				if (::CreateStreamOnHGlobal(hFileBuffer, FALSE, &pStream) == S_OK) {
@@ -515,6 +682,10 @@ void CImageLoadThread::ProcessReadJPEGRequest(CRequest * request) {
 					request->OutOfMemory = request->Image == NULL && isOutOfMemory;
 					if (request->Image != NULL) {
 						request->Image->SetJPEGComment(Helpers::GetJPEGComment(pBuffer, nFileSize));
+						int nDensityUnits = 0, nXDensity = 1, nYDensity = 1;
+						if (ReadJFIFDensity(pBuffer, nFileSize, nDensityUnits, nXDensity, nYDensity)) {
+							request->Image->SetJFIFDensity(nDensityUnits, nXDensity, nYDensity);
+						}
 					}
 					pStream->Release();
 					delete pBitmap;
@@ -526,9 +697,11 @@ void CImageLoadThread::ProcessReadJPEGRequest(CRequest * request) {
 				int nWidth, nHeight, nBPP;
 				TJSAMP eChromoSubSampling;
 				bool bOutOfMemory;
+				int nDensityUnits = 0, nXDensity = 1, nYDensity = 1;
 				// int nTicks = ::GetTickCount();
 
-				void* pPixelData = TurboJpeg::ReadImage(nWidth, nHeight, nBPP, eChromoSubSampling, bOutOfMemory, pBuffer, nFileSize);
+				void* pPixelData = TurboJpeg::ReadImage(nWidth, nHeight, nBPP, eChromoSubSampling, bOutOfMemory,
+					pBuffer, nFileSize, &nDensityUnits, &nXDensity, &nYDensity);
 				
 				/*
 				TCHAR buffer[20];
@@ -538,11 +711,27 @@ void CImageLoadThread::ProcessReadJPEGRequest(CRequest * request) {
 
 				// Color and b/w JPEG is supported
 				if (pPixelData != NULL && (nBPP == 3 || nBPP == 1)) {
+#ifndef WINXP
+					if (nBPP == 3 && CSettingsProvider::This().UseEmbeddedColorProfiles()) {
+						std::vector<unsigned char> iccProfile;
+						if (ExtractJPEGICCProfile(pBuffer, nFileSize, iccProfile)) {
+							void* transform = ICCProfileTransform::CreateTransform(
+								iccProfile.data(), (unsigned int)iccProfile.size(), ICCProfileTransform::FORMAT_BGR);
+							if (transform != NULL) {
+								unsigned int stride = (unsigned int)(((uint64_t)nWidth * 3ULL + 3ULL) & ~3ULL);
+								ICCProfileTransform::DoTransform(transform, pPixelData, pPixelData,
+									(unsigned int)nWidth, (unsigned int)nHeight, stride);
+								ICCProfileTransform::DeleteTransform(transform);
+							}
+						}
+					}
+#endif
 					request->Image = new CJPEGImage(nWidth, nHeight, pPixelData, 
 						Helpers::FindEXIFBlock(pBuffer, nFileSize), nBPP, 
 						Helpers::CalculateJPEGFileHash(pBuffer, nFileSize), IF_JPEG, false, 0, 1, 0);
 					request->Image->SetJPEGComment(Helpers::GetJPEGComment(pBuffer, nFileSize));
 					request->Image->SetJPEGChromoSampling(eChromoSubSampling);
+					request->Image->SetJFIFDensity(nDensityUnits, nXDensity, nYDensity);
 				} else if (bOutOfMemory) {
 					delete[] (unsigned char*)pPixelData;
 					request->OutOfMemory = true;
@@ -550,6 +739,12 @@ void CImageLoadThread::ProcessReadJPEGRequest(CRequest * request) {
 					// failed, try GDI+
 					delete[] (unsigned char*)pPixelData;
 					ProcessReadGDIPlusRequest(request);
+					if (request->Image != NULL) {
+						int nFallbackUnits = 0, nFallbackX = 1, nFallbackY = 1;
+						if (ReadJFIFDensity(pBuffer, nFileSize, nFallbackUnits, nFallbackX, nFallbackY)) {
+							request->Image->SetJFIFDensity(nFallbackUnits, nFallbackX, nFallbackY);
+						}
+					}
 				}
 			}
 		}
@@ -708,8 +903,7 @@ void CImageLoadThread::ProcessReadPNGRequest(CRequest* request) {
 			void* pEXIFData = NULL;
 
 #ifndef WINXP
-			// If UseEmbeddedColorProfiles is true and the image isn't animated, we should use GDI+ for better color management
-			bool bUseGDIPlus = CSettingsProvider::This().ForceGDIPlus() || CSettingsProvider::This().UseEmbeddedColorProfiles();
+			bool bUseGDIPlus = CSettingsProvider::This().ForceGDIPlus();
 			if (bUseCachedDecoder || !bUseGDIPlus || PngReader::MustUseLibpng(pBuffer, nFileSize))
 				pPixelData = (uint8*)PngReader::ReadImage(nWidth, nHeight, nBPP, bHasAnimation, nFrameCount, nFrameTimeMs, pEXIFData, request->OutOfMemory, pBuffer, nFileSize);
 #endif

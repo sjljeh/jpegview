@@ -104,6 +104,9 @@ CJPEGImage::CJPEGImage(int nWidth, int nHeight, void* pPixels, void* pEXIFData, 
 	m_nNumberOfFrames = nNumberOfFrames;
 	m_nFrameTimeMs = nFrameTimeMs;
 	m_eJPEGChromoSampling = TJSAMP_420;
+	m_nJFIFDensityUnits = 0;
+	m_nJFIFXDensity = 1;
+	m_nJFIFYDensity = 1;
 
 	m_nOrigWidth = m_nInitOrigWidth = nWidth;
 	m_nOrigHeight = m_nInitOrigHeight = nHeight;
@@ -146,6 +149,33 @@ CJPEGImage::CJPEGImage(int nWidth, int nHeight, void* pPixels, void* pEXIFData, 
 	m_TargetOffset = CPoint(0, 0);
 	m_dRotationLQ = 0.0;
 	m_bTrapezoidValid = false;
+
+	// Apply EXIF Orientation mirroring (orientations 2, 4, 5, 7) on original pixels
+	// without marking the image as destructively processed.
+	if (!bIsThumbnailImage && m_pOrigPixels != NULL && m_pEXIFReader != NULL &&
+		m_pEXIFReader->ImageOrientationPresent() && CSettingsProvider::This().AutoRotateEXIF()) {
+		bool bThumbMatches = true;
+		if (m_pEXIFReader->GetThumbnailWidth() > 0 && m_pEXIFReader->GetThumbnailHeight() > 0) {
+			bool bWHOrig = m_nInitOrigWidth > m_nInitOrigHeight;
+			bool bWHThumb = m_pEXIFReader->GetThumbnailWidth() > m_pEXIFReader->GetThumbnailHeight();
+			if (bWHOrig != bWHThumb) {
+				bThumbMatches = false;
+			}
+		}
+		if (bThumbMatches) {
+			int nOrient = m_pEXIFReader->GetImageOrientation();
+			if (nOrient == 2 || nOrient == 4 || nOrient == 5 || nOrient == 7) {
+				if (ConvertSrcTo4Channels()) {
+					bool bHorizontally = (nOrient != 4);
+					void* pMirrored = CBasicProcessing::Mirror32bpp(m_nOrigWidth, m_nOrigHeight, m_pOrigPixels, bHorizontally);
+					if (pMirrored != NULL) {
+						delete[] (uint8*)m_pOrigPixels;
+						m_pOrigPixels = pMirrored;
+					}
+				}
+			}
+		}
+	}
 
 	// Create the LDC object on the image
 	m_pLDC = (pLDC == NULL) ? (new CLocalDensityCorr(*this, true)) : pLDC;
@@ -1494,14 +1524,18 @@ int CJPEGImage::GetRotationFromEXIF(int nOrigRotation) {
 
 		switch (m_pEXIFReader->GetImageOrientation()) {
 			case 1:
+			case 2:
+			case 4:
 				m_bRotationByEXIF = true;
 				return 0;
 			case 3:
 				m_bRotationByEXIF = true;
 				return 180;
 			case 6:
+			case 7:
 				m_bRotationByEXIF = true;
 				return 90;
+			case 5:
 			case 8:
 				m_bRotationByEXIF = true;
 				return 270;

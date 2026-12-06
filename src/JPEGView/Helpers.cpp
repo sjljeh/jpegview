@@ -8,6 +8,7 @@
 #include "SettingsProvider.h"
 #include <math.h>
 #include <string>
+#include <vector>
 
 namespace Helpers {
 
@@ -272,33 +273,29 @@ Done:
 #endif
 }
 
-// returns if the CPU supports some form of hardware multiprocessing, e.g. hyperthreading or multicore
-static bool CPUSupportsHWMultiprocessing(void) {   
-	if (ProbeCPU() >= CPU_SSE) {
-		int output[4];
-		__cpuid(output, 1);
-		return (output[3] & 0x10000000) != 0;
-	} else {
-		return false;
-	}  
-}
-
 int NumCoresPerPhysicalProc(void) {
-	if (!CPUSupportsHWMultiprocessing()) {
-		return 1;
+	DWORD dwReturnLength = 0;
+	::GetLogicalProcessorInformation(NULL, &dwReturnLength);
+	if (dwReturnLength >= sizeof(SYSTEM_LOGICAL_PROCESSOR_INFORMATION) && ::GetLastError() == ERROR_INSUFFICIENT_BUFFER) {
+		std::vector<BYTE> buffer(dwReturnLength);
+		SYSTEM_LOGICAL_PROCESSOR_INFORMATION* pInfo = (SYSTEM_LOGICAL_PROCESSOR_INFORMATION*)buffer.data();
+		if (::GetLogicalProcessorInformation(pInfo, &dwReturnLength)) {
+			DWORD nCount = dwReturnLength / (DWORD)sizeof(SYSTEM_LOGICAL_PROCESSOR_INFORMATION);
+			int nCores = 0;
+			for (DWORD i = 0; i < nCount; i++) {
+				if (pInfo[i].Relationship == RelationProcessorCore) {
+					nCores++;
+				}
+			}
+			if (nCores > 0) {
+				return nCores;
+			}
+		}
 	}
 
-	int output[4];
-
-	// check if cpuid supports leaf 4
-	__cpuid(output, 0);
-	if (output[0] < 4)
-		return 1; // not support, single core
-
-	// start with index = 0; Leaf 4 reports
-	__cpuidex(output, 4, 0);
-
-	return (int)(((unsigned int)output[0] & 0xFC000000u) >> 26) + 1;
+	SYSTEM_INFO sysInfo{};
+	::GetSystemInfo(&sysInfo);
+	return (sysInfo.dwNumberOfProcessors > 0) ? (int)sysInfo.dwNumberOfProcessors : 1;
 }
 
 bool PatternMatch(LPCTSTR & sMatchingPattern, LPCTSTR sString, LPCTSTR sPattern) {
