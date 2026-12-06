@@ -30,6 +30,123 @@ static CString ParseCommandLineForIniName(LPCWSTR sCommandLine) {
 	return iniFileName;
 }
 
+static CString ExtractEXEPathFromCommandLine(LPWSTR pCmdLine, LPWSTR& pRemainder) {
+	LPWSTR pStart = pCmdLine;
+	WCHAR stopChar = L' ';
+	if (pCmdLine[0] == L'"') {
+		pStart++;
+		stopChar = L'"';
+	}
+	LPWSTR pEnd = pStart;
+	int nLastIdx = -1;
+	int nIdx = 0;
+	while (*pEnd != stopChar && *pEnd != 0) {
+		if (*pEnd == L'\\') {
+			nLastIdx = nIdx;
+		}
+		pEnd++;
+		nIdx++;
+	}
+	pRemainder = pEnd;
+	if (nIdx > 0 && nLastIdx > 0) {
+		return CString(pStart, nLastIdx + 1);
+	}
+	return L".\\";
+}
+
+static CString GetKnownFolderPath(int csidl) {
+	WCHAR szFolderBuffer[MAX_PATH] = {};
+	if (SUCCEEDED(::SHGetFolderPath(NULL, csidl, NULL, SHGFP_TYPE_CURRENT, szFolderBuffer))) {
+		return CString(szFolderBuffer);
+	}
+	return CString();
+}
+
+static Helpers::CPUType ParseCPUType(const CString& sCPU) {
+	if (sCPU.CompareNoCase(L"Generic") == 0) {
+		return Helpers::CPU_Generic;
+	}
+	if (sCPU.CompareNoCase(L"MMX") == 0) {
+		return Helpers::CPU_MMX;
+	}
+	if (sCPU.CompareNoCase(L"SSE") == 0) {
+		return Helpers::CPU_SSE;
+	}
+	if (sCPU.CompareNoCase(L"AVX2") == 0) {
+		return Helpers::CPU_AVX2;
+	}
+	return Helpers::ProbeCPU();
+}
+
+static EFilterType ParseDownsamplingFilter(const CString& sDownSampling) {
+	if (sDownSampling.CompareNoCase(L"NoAliasing") == 0) {
+		return Filter_Downsampling_No_Aliasing;
+	}
+	if (sDownSampling.CompareNoCase(L"Narrow") == 0) {
+		return Filter_Downsampling_Narrow;
+	}
+	return Filter_Downsampling_Best_Quality;
+}
+
+static Helpers::EDeleteConfirmation ParseDeleteConfirmation(const CString& sDeleteConfirmation) {
+	if (sDeleteConfirmation.CompareNoCase(L"OnlyWhenNoRecycleBin") == 0) {
+		return Helpers::DC_OnlyWhenNoRecycleBin;
+	}
+	if (sDeleteConfirmation.CompareNoCase(L"Never") == 0) {
+		return Helpers::DC_Never;
+	}
+	return Helpers::DC_Always;
+}
+
+static Helpers::EIniEditor ParseIniEditor(const CString& sIniEditor) {
+	if (sIniEditor.CompareNoCase(L"notepad") == 0) {
+		return Helpers::INI_Notepad;
+	}
+	if (sIniEditor.CompareNoCase(L"system") == 0) {
+		return Helpers::INI_System;
+	}
+	return Helpers::INI_Custom;
+}
+
+static Helpers::EMeasureUnits ParseMeasureUnit(const CString& sUnit) {
+	if (sUnit.CompareNoCase(L"auto") == 0) {
+		WCHAR buffer[2] = {};
+		if (::GetLocaleInfo(LOCALE_USER_DEFAULT, LOCALE_IMEASURE, buffer, _countof(buffer)) > 0) {
+			return (buffer[0] == L'1') ? Helpers::MU_English : Helpers::MU_Metric;
+		}
+		return Helpers::MU_Metric;
+	}
+	if (sUnit.CompareNoCase(L"english") == 0) {
+		return Helpers::MU_English;
+	}
+	return Helpers::MU_Metric;
+}
+
+static CString ExpandWallpaperPath(const CString& sRawPath) {
+	CString sResult = sRawPath;
+	if (sResult == L"%temp%") {
+		WCHAR tempPath[MAX_PATH];
+		tempPath[0] = 0;
+		::GetTempPath(MAX_PATH, tempPath);
+		sResult = tempPath;
+	} else {
+		DWORD nRequired = ::ExpandEnvironmentStrings(sResult, NULL, 0);
+		if (nRequired > 0) {
+			CString sExpanded;
+			LPWSTR pBuf = sExpanded.GetBuffer(nRequired);
+			DWORD nWritten = ::ExpandEnvironmentStrings(sResult, pBuf, nRequired);
+			if (nWritten > 0 && nWritten <= nRequired) {
+				sExpanded.ReleaseBuffer();
+				sResult = sExpanded;
+			} else {
+				sExpanded.ReleaseBuffer(0);
+			}
+		}
+	}
+	sResult.TrimRight(L"\\/");
+	return sResult;
+}
+
 CSettingsProvider& CSettingsProvider::This() {
 	if (sm_instance == NULL) {
 		sm_instance = new CSettingsProvider();
@@ -42,45 +159,35 @@ float* CSettingsProvider::ColorCorrectionAmounts() {
 }
 
 CSettingsProvider::CSettingsProvider(void) {
-	// parse command line to find the process startup path
-	LPWSTR pCmdLine = ::GetCommandLine();
-	LPWSTR pStart = pCmdLine;
-	bool bQuot = false;
-	if (pCmdLine[0] == L'"') {
-		pStart++;
-		bQuot = true;
-	}
-	LPWSTR pEnd = pStart;
-	int nLastIdx = -1;
-	int nIdx = 0;
-	while (((bQuot && *pEnd != L'"') || (!bQuot && *pEnd != L' ')) && *pEnd != 0) {
-		if (*pEnd == L'\\') {
-			nLastIdx = nIdx;
-		}
-		pEnd++;
-		nIdx++;
-	}
+	InitINIPaths();
+	ReadWriteableINISettings();
+	LoadDisplayAndWindowSettings();
+	LoadImageProcessingSettings();
+	LoadNavigationAndFileSettings();
+	LoadSlideshowAndPrintSettings();
+	LoadUserAndOpenWithCommands();
+}
 
-	if (nIdx > 0 && nLastIdx > 0) {
-		m_sEXEPath = CString(pStart, nLastIdx+1);
-	} else {
-		m_sEXEPath = L".\\";
-	}
+void CSettingsProvider::InitINIPaths() {
+	// parse command line to find the process startup path
+	LPWSTR pRemainder = NULL;
+	m_sEXEPath = ExtractEXEPathFromCommandLine(::GetCommandLine(), pRemainder);
 
 	// Check if a custom INI file name is specified on the command line
 	m_sIniFileTitle = DEFAULT_INI_FILE_NAME;
-	CString customIniFileName = ParseCommandLineForIniName(pEnd);
-	if (!customIniFileName.IsEmpty() && customIniFileName.FindOneOf(L"/\\") == -1)
-	{
-		if (customIniFileName.GetLength() < 4 || customIniFileName.Right(4) != L".ini")
+	CString customIniFileName = ParseCommandLineForIniName(pRemainder);
+	if (!customIniFileName.IsEmpty() && customIniFileName.FindOneOf(L"/\\") == -1) {
+		if (customIniFileName.GetLength() < 4 || customIniFileName.Right(4) != L".ini") {
 			customIniFileName = customIniFileName + L".ini";
+		}
 		m_sIniFileTitle = customIniFileName;
 	}
 
 	// Global INI file (at EXE location)
 	m_sIniNameGlobal = m_sEXEPath + m_sIniFileTitle; // use current dir as startup path
-	if (!customIniFileName.IsEmpty() && ::GetFileAttributes(m_sIniNameGlobal) == INVALID_FILE_ATTRIBUTES)
+	if (!customIniFileName.IsEmpty() && ::GetFileAttributes(m_sIniNameGlobal) == INVALID_FILE_ATTRIBUTES) {
 		m_sIniNameGlobal = m_sEXEPath + DEFAULT_INI_FILE_NAME;
+	}
 
 	// Read if the user INI file shall be used
 	m_bUserINIExists = false;
@@ -98,28 +205,9 @@ CSettingsProvider::CSettingsProvider(void) {
 	} else {
 		Helpers::SetJPEGViewAppDataPath(m_sEXEPath);
 	}
+}
 
-	// Get "My documents" path
-	CString sMyDocumentsFolder;
-	{
-		WCHAR szFolderBuffer[MAX_PATH] = {};
-		if (SUCCEEDED(::SHGetFolderPath(NULL, CSIDL_PERSONAL, NULL, SHGFP_TYPE_CURRENT, szFolderBuffer))) {
-			sMyDocumentsFolder = szFolderBuffer;
-		}
-	}
-
-	// Get "My pictures" path
-	CString sMyPicturesFolder;
-	{
-		WCHAR szPicturesBuffer[MAX_PATH] = {};
-		if (SUCCEEDED(::SHGetFolderPath(NULL, CSIDL_MYPICTURES, NULL, SHGFP_TYPE_CURRENT, szPicturesBuffer))) {
-			sMyPicturesFolder = szPicturesBuffer;
-		}
-	}
-
-	// Read settings that can be written with SaveSettings()
-	ReadWriteableINISettings();
-
+void CSettingsProvider::LoadDisplayAndWindowSettings() {
 	m_bAutoFullScreen = GetString(L"ShowFullScreen", L"").CompareNoCase(L"auto") == 0;
 	m_bShowFullScreen = m_bAutoFullScreen ? true : GetBool(L"ShowFullScreen", true);
 	m_bShowEXIFDateInTitle = GetBool(L"ShowEXIFDateInTitle", true);
@@ -131,96 +219,14 @@ CSettingsProvider::CSettingsProvider(void) {
 	m_fBlendFactorNavPanel = (float)GetDouble(L"BlendFactorNavPanel", 0.5, 0.0, 1.0);
 	m_fScaleFactorNavPanel = (float)GetDouble(L"ScaleFactorNavPanel", 1.0, 0.8, 2.5);
 
-	CString sCPU = GetString(L"CPUType", L"AutoDetect");
-	if (sCPU.CompareNoCase(L"Generic") == 0) {
-		m_eCPUAlgorithm = Helpers::CPU_Generic;
-	}
-	else if (sCPU.CompareNoCase(L"MMX") == 0) {
-		m_eCPUAlgorithm = Helpers::CPU_MMX;
-	}
-	else if (sCPU.CompareNoCase(L"SSE") == 0) {
-		m_eCPUAlgorithm = Helpers::CPU_SSE;
-	}
-	else if (sCPU.CompareNoCase(L"AVX2") == 0) {
-		m_eCPUAlgorithm = Helpers::CPU_AVX2;
-	}
-	else {
-		m_eCPUAlgorithm = Helpers::ProbeCPU();
-	}
-	m_nNumCores = GetInt(L"CPUCoresUsed", 0, 0, 64);
-	if (m_nNumCores == 0) {
-		m_nNumCores = Helpers::NumCoresPerPhysicalProc();
-		m_nNumCores = max(1, min(m_nNumCores, 16));
-	}
-
-	CString sDownSampling = GetString(L"DownSamplingFilter", L"BestQuality");
-	if (sDownSampling.CompareNoCase(L"NoAliasing") == 0) {
-		m_eDownsamplingFilter = Filter_Downsampling_No_Aliasing;
-	}
-	else if (sDownSampling.CompareNoCase(L"Narrow") == 0) {
-		m_eDownsamplingFilter = Filter_Downsampling_Narrow;
-	}
-	else {
-		m_eDownsamplingFilter = Filter_Downsampling_Best_Quality;
-	}
-
-	m_bNavigateMouseWheel = GetBool(L"NavigateWithMouseWheel", false);
-	m_dMouseWheelZoomSpeed = GetDouble(L"MouseWheelZoomSpeed", 1.0, 0.1, 10);
-
-	CString sDeleteConfirmation = GetString(L"DeleteConfirmation", L"OnlyWhenNoRecycleBin");
-	if (sDeleteConfirmation.CompareNoCase(L"OnlyWhenNoRecycleBin") == 0) {
-		m_eDeleteConfirmation = Helpers::DC_OnlyWhenNoRecycleBin;
-	}
-	else if (sDeleteConfirmation.CompareNoCase(L"Never") == 0) {
-		m_eDeleteConfirmation = Helpers::DC_Never;
-	}
-	else {
-		m_eDeleteConfirmation = Helpers::DC_Always;
-	}
-
-	m_nMaxSlideShowFileListSize = GetInt(L"MaxSlideShowFileListSizeKB", 200, 100, 10000);
-	m_nSlideShowEffectTimeMs = GetInt(L"SlideShowEffectTime", 200, 100, 5000);
-	m_bForceGDIPlus = GetBool(L"ForceGDIPlus", false);
 	m_bSingleInstance = GetBool(L"SingleInstance", false);
 	m_bSingleFullScreenInstance = GetBool(L"SingleFullScreenInstance", true);
-	m_nJPEGSaveQuality = GetInt(L"JPEGSaveQuality", 85, 0, 100);
-	m_nWEBPSaveQuality = GetInt(L"WEBPSaveQuality", 85, 0, 100);
-	m_sDefaultSaveFormat = GetString(L"DefaultSaveFormat", L"jpg");
-	m_sFilesProcessedByWIC = GetString(L"FilesProcessedByWIC", L"*.wdp;*.mdp;*.hdp");
-	m_sFileEndingsRAW = GetString(L"FileEndingsRAW", L"*.pef;*.dng;*.crw;*.nef;*.cr2;*.mrw;*.rw2;*.orf;*.x3f;*.arw;*.kdc;*.nrw;*.dcr;*.sr2;*.raf;*.kc2;*.erf;*.3fr;*.raw;*.mef;*.mos;*.mdc;*.cr3");
-	m_nDisplayFullSizeRAW = GetInt(L"DisplayFullSizeRAW", 0, 0, 3);
-	m_bCreateParamDBEntryOnSave = GetBool(L"CreateParamDBEntryOnSave", true);
-	m_bWrapAroundFolder = GetBool(L"WrapAroundFolder", true);
 	m_bFlashWindowAlert = GetBool(L"FlashWindowAlert", true);
 	m_bBeepSoundAlert = GetBool(L"BeepSoundAlert", false);  // don't make it default on... too much sound feedback is pretty annoying
 	m_bWindowBorderlessOnStartup = GetBool(L"WindowBorderlessOnStartup", false);
 	m_bWindowAlwaysOnTopOnStartup = GetBool(L"WindowAlwaysOnTopOnStartup", false);
-	m_zoomPauseFactor = GetInt(L"ZoomPausePercent", 100, 0, 6553500) / 100.0;  // can't have a % larger than the MAX_IMAGE_DIMENSION %, and convert to a scale factor (double/double division) only once
-	LPCWSTR sSaveWithoutPrompt = NULL;
-	if (m_bUserINIExists) {
-		sSaveWithoutPrompt = ReadUserIniString(L"OverwriteOriginalFileWithoutSaveDialog");
-		if (sSaveWithoutPrompt == NULL) {
-			sSaveWithoutPrompt = ReadUserIniString(L"OverrideOriginalFileWithoutSaveDialog");
-		}
-	}
-	if (sSaveWithoutPrompt == NULL) {
-		sSaveWithoutPrompt = ReadGlobalIniString(L"OverwriteOriginalFileWithoutSaveDialog");
-		if (sSaveWithoutPrompt == NULL) {
-			sSaveWithoutPrompt = ReadGlobalIniString(L"OverrideOriginalFileWithoutSaveDialog");
-		}
-	}
-	m_bSaveWithoutPrompt = (sSaveWithoutPrompt != NULL && _wcsicmp(sSaveWithoutPrompt, L"true") == 0);
-	m_bCropWithoutPromptLosslessJPEG = GetBool(L"CropWithoutPromptLosslessJPEG", false);
-	m_bAllowFileDeletion = GetBool(L"AllowFileDeletion", true);
-	m_bExchangeXButtons = GetBool(L"ExchangeXButtons", true);
-	m_bAutoRotateEXIF = GetBool(L"AutoRotateEXIF", true);
-	m_bUseEmbeddedColorProfiles = GetBool(L"UseEmbeddedColorProfiles", false);
 	m_nDisplayMonitor = GetInt(L"DisplayMonitor", -1, -1, 16);
-	m_dAutoContrastAmount = GetDouble(L"AutoContrastCorrectionAmount", 0.5, 0.0, 1.0);
-	m_dAutoBrightnessAmount = GetDouble(L"AutoBrightnessCorrectionAmount", 0.2, 0.0, 1.0);
-	m_sLandscapeModeParams = GetString(L"LandscapeModeParams", L"-1 -1 -1 -1 0.5 1.0 0.75 0.4 -1 -1 -1");
-	m_bLandscapeMode = GetBool(L"LandscapeMode", false);
-	m_sCopyRenamePattern = GetString(L"CopyRenamePattern", L"");
+
 	m_defaultWindowRect = GetRect(L"DefaultWindowRect", CRect(0, 0, 0, 0));
 	m_stickyWindowRect = GetRect(L"StickyWindowRect", CRect(0, 0, 0, 0));
 	m_bStickyWindowMaximized = GetBool(L"StickyWindowMaximized", false);
@@ -232,16 +238,13 @@ CSettingsProvider::CSettingsProvider(void) {
 		CString sAuto = GetString(L"DefaultWindowRect", L"");
 		if (sAuto.CompareNoCase(L"max") == 0) {
 			m_bDefaultMaximized = true;
-		}
-		else if (sAuto.CompareNoCase(L"image") == 0) {
+		} else if (sAuto.CompareNoCase(L"image") == 0) {
 			m_bDefaultWndToImage = true;
-		}
-		else if (sAuto.CompareNoCase(L"sticky") == 0) {
+		} else if (sAuto.CompareNoCase(L"sticky") == 0) {
 			m_bStickyWindowSize = true;
 			m_bExplicitWindowRect = !m_stickyWindowRect.IsRectEmpty();
 		}
-	}
-	else {
+	} else {
 		m_bExplicitWindowRect = true;
 	}
 
@@ -256,14 +259,41 @@ CSettingsProvider::CSettingsProvider(void) {
 	m_defaultGUIFont = GetString(L"DefaultGUIFont", L"Default");
 	m_fileNameFont = GetString(L"FileNameFont", L"Default");
 
+	m_minimalWindowSize = GetSize(L"MinimalWindowSize", CSize(320, 240));
+	m_minimalDisplayTime = GetInt(L"MinimalDisplayTime", 0, 0, 1000);
+}
+
+CString CSettingsProvider::GetFolderPatternSetting(LPCWSTR sKey, const CString& sMyDocumentsFolder, const CString& sMyPicturesFolder) {
+	CString sPattern = GetString(sKey, L"");
+	sPattern.Replace(L"%mydocuments%", sMyDocumentsFolder);
+	sPattern.Replace(L"%mypictures%", sMyPicturesFolder);
+	return sPattern;
+}
+
+void CSettingsProvider::LoadImageProcessingSettings() {
+	m_eCPUAlgorithm = ParseCPUType(GetString(L"CPUType", L"AutoDetect"));
+	m_nNumCores = GetInt(L"CPUCoresUsed", 0, 0, 64);
+	if (m_nNumCores == 0) {
+		m_nNumCores = Helpers::NumCoresPerPhysicalProc();
+		m_nNumCores = max(1, min(m_nNumCores, 16));
+	}
+	m_eDownsamplingFilter = ParseDownsamplingFilter(GetString(L"DownSamplingFilter", L"BestQuality"));
+
+	m_bForceGDIPlus = GetBool(L"ForceGDIPlus", false);
+	m_bAutoRotateEXIF = GetBool(L"AutoRotateEXIF", true);
+	m_bUseEmbeddedColorProfiles = GetBool(L"UseEmbeddedColorProfiles", false);
+	m_dAutoContrastAmount = GetDouble(L"AutoContrastCorrectionAmount", 0.5, 0.0, 1.0);
+	m_dAutoBrightnessAmount = GetDouble(L"AutoBrightnessCorrectionAmount", 0.2, 0.0, 1.0);
+	m_sLandscapeModeParams = GetString(L"LandscapeModeParams", L"-1 -1 -1 -1 0.5 1.0 0.75 0.4 -1 -1 -1");
+	m_bLandscapeMode = GetBool(L"LandscapeMode", false);
+
 	CString sUnsharpMaskParams = GetString(L"UnsharpMaskParameters", L"");
 	float fRadius, fAmount, fThreshold;
 	if (swscanf(sUnsharpMaskParams, L" %f %f %f ", &fRadius, &fAmount, &fThreshold) == 3) {
 		m_unsharpMaskParms.Radius = fRadius;
 		m_unsharpMaskParms.Amount = fAmount;
 		m_unsharpMaskParms.Threshold = fThreshold;
-	}
-	else {
+	} else {
 		m_unsharpMaskParms.Radius = 1.0;
 		m_unsharpMaskParms.Amount = 1.0;
 		m_unsharpMaskParms.Threshold = 4.0;
@@ -271,91 +301,23 @@ CSettingsProvider::CSettingsProvider(void) {
 	m_bRTShowGridLines = GetBool(L"RTShowGridLines", true);
 	m_bRTAutoCrop = GetBool(L"RTAutoCrop", true);
 	m_bRTPreserveAspectRatio = GetBool(L"RTPreserveAspectRatio", true);
-	m_sFileNameFormat = GetString(L"FileNameFormat", L"%index% %filepath%");
-	m_sFileNameFormat = ReplacePlaceholdersFileNameFormat(m_sFileNameFormat);
-	m_bReloadWhenDisplayedImageChanged = GetBool(L"ReloadWhenDisplayedImageChanged", true);
-	m_bAllowEditGlobalSettings = GetBool(L"AllowEditGlobalSettings", false);
-	m_dPrintMargin = GetDouble(L"PrintMargin", 1.0, 0.0, 100.0);
-	m_dDefaultPrintWidth = GetDouble(L"PrintWidth", -15.0, -1000, 1000);
 
-	m_sIniEditor = GetString(L"IniEditor", L"notepad");
-	if (m_sIniEditor.CompareNoCase(L"notepad") == 0) {
-		m_eIniEditor = Helpers::INI_Notepad;
-	}
-	else if (m_sIniEditor.CompareNoCase(L"system") == 0) {
-		m_eIniEditor = Helpers::INI_System;
-	}
-	else {
-		m_eIniEditor = Helpers::INI_Custom;
-	}
-
-	CString sUnit = GetString(L"Units", L"auto");
-	if (sUnit.CompareNoCase(L"auto") == 0) {
-		WCHAR buffer[2] = {};
-		if (::GetLocaleInfo(LOCALE_USER_DEFAULT, LOCALE_IMEASURE, buffer, _countof(buffer)) > 0) {
-			m_eMeasureUnit = (buffer[0] == L'1') ? Helpers::MU_English : Helpers::MU_Metric;
-		} else {
-			m_eMeasureUnit = Helpers::MU_Metric;
-		}
-	}
-	else if (sUnit.CompareNoCase(L"english") == 0) {
-		m_eMeasureUnit = Helpers::MU_English;
-	}
-	else {
-		m_eMeasureUnit = Helpers::MU_Metric;
-	}
-
-	m_minimalWindowSize = GetSize(L"MinimalWindowSize", CSize(320, 240));
-	m_minimalDisplayTime = GetInt(L"MinimalDisplayTime", 0, 0, 1000);
 	m_userCropAspectRatio = GetSize(L"UserCropAspectRatio", CSize(1, 1));
 	if (m_userCropAspectRatio.cx <= 0 || m_userCropAspectRatio.cy <= 0) {
 		m_userCropAspectRatio = CSize(1, 1);
 	}
+	m_DefaultFixedCropSize = GetSize(L"DefaultFixedCropSize", CSize(320, 200));
 
-	m_sWallpaperPath = GetString(L"WallpaperPath", L"%temp%");
-	if (m_sWallpaperPath == L"%temp%") {
-		WCHAR tempPath[MAX_PATH];
-		tempPath[0] = 0;
-		::GetTempPath(MAX_PATH, tempPath);
-		m_sWallpaperPath = tempPath;
-	}
-	else {
-		DWORD nRequired = ::ExpandEnvironmentStrings(m_sWallpaperPath, NULL, 0);
-		if (nRequired > 0) {
-			CString sExpanded;
-			LPWSTR pBuf = sExpanded.GetBuffer(nRequired);
-			DWORD nWritten = ::ExpandEnvironmentStrings(m_sWallpaperPath, pBuf, nRequired);
-			if (nWritten > 0 && nWritten <= nRequired) {
-				sExpanded.ReleaseBuffer();
-				m_sWallpaperPath = sExpanded;
-			} else {
-				sExpanded.ReleaseBuffer(0);
-			}
-		}
-	}
-	m_sWallpaperPath.TrimRight(L"\\/");
-
-	m_bSkipFileOpenDialogOnStartup = GetBool(L"SkipFileOpenDialogOnStartup", false);
-
-	m_sLanguage = GetString(L"Language", L"auto");
-	m_sGPSMapProvider = GetString(L"GPSMapProvider", L"https://opentopomap.org/#marker=15/{lat}/{lng}");
-
-	m_sACCExclude = GetString(L"ACCExclude", L""); 
-	m_sACCExclude.Replace(L"%mydocuments%", sMyDocumentsFolder);
-	m_sACCExclude.Replace(L"%mypictures%", sMyPicturesFolder);
-	m_sACCInclude = GetString(L"ACCInclude", L""); 
-	m_sACCInclude.Replace(L"%mydocuments%", sMyDocumentsFolder);
-	m_sACCInclude.Replace(L"%mypictures%", sMyPicturesFolder);
-	m_sLDCExclude = GetString(L"LDCExclude", L"");
-	m_sLDCExclude.Replace(L"%mydocuments%", sMyDocumentsFolder);
-	m_sLDCExclude.Replace(L"%mypictures%", sMyPicturesFolder);
-	m_sLDCInclude = GetString(L"LDCInclude", L"");
-	m_sLDCInclude.Replace(L"%mydocuments%", sMyDocumentsFolder);
-	m_sLDCInclude.Replace(L"%mypictures%", sMyPicturesFolder);
+	CString sMyDocumentsFolder = GetKnownFolderPath(CSIDL_PERSONAL);
+	CString sMyPicturesFolder = GetKnownFolderPath(CSIDL_MYPICTURES);
+	m_sACCExclude = GetFolderPatternSetting(L"ACCExclude", sMyDocumentsFolder, sMyPicturesFolder);
+	m_sACCInclude = GetFolderPatternSetting(L"ACCInclude", sMyDocumentsFolder, sMyPicturesFolder);
+	m_sLDCExclude = GetFolderPatternSetting(L"LDCExclude", sMyDocumentsFolder, sMyPicturesFolder);
+	m_sLDCInclude = GetFolderPatternSetting(L"LDCInclude", sMyDocumentsFolder, sMyPicturesFolder);
 
 	CString sColorCorrections = GetString(L"ColorCorrection", L"");
 	if (sColorCorrections.GetLength() > 0 &&
-		swscanf(sColorCorrections, L"R: %f G: %f B: %f C: %f M: %f Y: %f", 
+		swscanf(sColorCorrections, L"R: %f G: %f B: %f C: %f M: %f Y: %f",
 		&m_fColorCorrections[0], &m_fColorCorrections[1], &m_fColorCorrections[2],
 		&m_fColorCorrections[3], &m_fColorCorrections[4], &m_fColorCorrections[5]) == 6) {
 		for (int i = 0; i < 6; i++) {
@@ -366,10 +328,70 @@ CSettingsProvider::CSettingsProvider(void) {
 			m_fColorCorrections[i] = -1;
 		}
 	}
+}
 
-	m_DefaultFixedCropSize = GetSize(L"DefaultFixedCropSize", CSize(320, 200));
+bool CSettingsProvider::ReadSaveWithoutPromptSetting() {
+	LPCWSTR sSaveWithoutPrompt = NULL;
+	if (m_bUserINIExists) {
+		sSaveWithoutPrompt = ReadUserIniString(L"OverwriteOriginalFileWithoutSaveDialog");
+		if (sSaveWithoutPrompt == NULL) {
+			sSaveWithoutPrompt = ReadUserIniString(L"OverrideOriginalFileWithoutSaveDialog");
+		}
+	}
+	if (sSaveWithoutPrompt == NULL) {
+		sSaveWithoutPrompt = ReadGlobalIniString(L"OverwriteOriginalFileWithoutSaveDialog");
+		if (sSaveWithoutPrompt == NULL) {
+			sSaveWithoutPrompt = ReadGlobalIniString(L"OverrideOriginalFileWithoutSaveDialog");
+		}
+	}
+	return sSaveWithoutPrompt != NULL && _wcsicmp(sSaveWithoutPrompt, L"true") == 0;
+}
 
-	// read all user commands
+void CSettingsProvider::LoadNavigationAndFileSettings() {
+	m_bNavigateMouseWheel = GetBool(L"NavigateWithMouseWheel", false);
+	m_dMouseWheelZoomSpeed = GetDouble(L"MouseWheelZoomSpeed", 1.0, 0.1, 10);
+	m_eDeleteConfirmation = ParseDeleteConfirmation(GetString(L"DeleteConfirmation", L"OnlyWhenNoRecycleBin"));
+
+	m_nJPEGSaveQuality = GetInt(L"JPEGSaveQuality", 85, 0, 100);
+	m_nWEBPSaveQuality = GetInt(L"WEBPSaveQuality", 85, 0, 100);
+	m_sDefaultSaveFormat = GetString(L"DefaultSaveFormat", L"jpg");
+	m_sFilesProcessedByWIC = GetString(L"FilesProcessedByWIC", L"*.wdp;*.mdp;*.hdp");
+	m_sFileEndingsRAW = GetString(L"FileEndingsRAW", L"*.pef;*.dng;*.crw;*.nef;*.cr2;*.mrw;*.rw2;*.orf;*.x3f;*.arw;*.kdc;*.nrw;*.dcr;*.sr2;*.raf;*.kc2;*.erf;*.3fr;*.raw;*.mef;*.mos;*.mdc;*.cr3");
+	m_nDisplayFullSizeRAW = GetInt(L"DisplayFullSizeRAW", 0, 0, 3);
+	m_bCreateParamDBEntryOnSave = GetBool(L"CreateParamDBEntryOnSave", true);
+	m_bWrapAroundFolder = GetBool(L"WrapAroundFolder", true);
+	m_zoomPauseFactor = GetInt(L"ZoomPausePercent", 100, 0, 6553500) / 100.0;  // can't have a % larger than the MAX_IMAGE_DIMENSION %, and convert to a scale factor (double/double division) only once
+	m_bSaveWithoutPrompt = ReadSaveWithoutPromptSetting();
+	m_bCropWithoutPromptLosslessJPEG = GetBool(L"CropWithoutPromptLosslessJPEG", false);
+	m_bAllowFileDeletion = GetBool(L"AllowFileDeletion", true);
+	m_bExchangeXButtons = GetBool(L"ExchangeXButtons", true);
+	m_sCopyRenamePattern = GetString(L"CopyRenamePattern", L"");
+	m_sFileNameFormat = ReplacePlaceholdersFileNameFormat(GetString(L"FileNameFormat", L"%index% %filepath%"));
+	m_bReloadWhenDisplayedImageChanged = GetBool(L"ReloadWhenDisplayedImageChanged", true);
+	m_bAllowEditGlobalSettings = GetBool(L"AllowEditGlobalSettings", false);
+
+	m_sIniEditor = GetString(L"IniEditor", L"notepad");
+	m_eIniEditor = ParseIniEditor(m_sIniEditor);
+	m_sWallpaperPath = ExpandWallpaperPath(GetString(L"WallpaperPath", L"%temp%"));
+	m_bSkipFileOpenDialogOnStartup = GetBool(L"SkipFileOpenDialogOnStartup", false);
+	m_sLanguage = GetString(L"Language", L"auto");
+	m_sGPSMapProvider = GetString(L"GPSMapProvider", L"https://opentopomap.org/#marker=15/{lat}/{lng}");
+}
+
+void CSettingsProvider::LoadSlideshowAndPrintSettings() {
+	m_nMaxSlideShowFileListSize = GetInt(L"MaxSlideShowFileListSizeKB", 200, 100, 10000);
+	m_nSlideShowEffectTimeMs = GetInt(L"SlideShowEffectTime", 200, 100, 5000);
+	m_dPrintMargin = GetDouble(L"PrintMargin", 1.0, 0.0, 100.0);
+	m_dDefaultPrintWidth = GetDouble(L"PrintWidth", -15.0, -1000, 1000);
+	m_eMeasureUnit = ParseMeasureUnit(GetString(L"Units", L"auto"));
+}
+
+void CSettingsProvider::LoadUserAndOpenWithCommands() {
+	LoadUserCommands();
+	LoadOpenWithCommands();
+}
+
+void CSettingsProvider::LoadUserCommands() {
 	CString sCmd;
 	int nIndex = 0;
 	do {
@@ -385,15 +407,16 @@ CSettingsProvider::CSettingsProvider(void) {
 			}
 		}
 	} while (sCmd.GetLength() > 0 || nIndex <= 3);
+}
 
-	// read all open with commands
-	nIndex = 0;
+void CSettingsProvider::LoadOpenWithCommands() {
+	int nIndex = 0;
 	m_nNextOpenWithIndex = 0;
 	int nGapIndex = 0;
 	do {
 		CString sKey;
 		sKey.Format(L"OpenWith%d", nIndex++);
-		sCmd = GetString(sKey, L"");
+		CString sCmd = GetString(sKey, L"");
 		if (!sCmd.IsEmpty()) {
 			if (sCmd != L"[deleted]") {
 				CUserCommand* pOpenWithCmd = new CUserCommand(nIndex - 1, sCmd, false);
@@ -409,7 +432,6 @@ CSettingsProvider::CSettingsProvider(void) {
 			nGapIndex++;
 		}
 	} while (nGapIndex <= 2);
-	
 }
 
 CImageProcessingParams CSettingsProvider::LandscapeModeParams(const CImageProcessingParams& templParams) {

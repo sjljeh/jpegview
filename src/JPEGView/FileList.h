@@ -181,4 +181,5 @@ private:
 	void VerifyFiles();
 	bool IsImageFile(const CString & sEnding);
 	bool TryReadingSlideShowList(const CString & sSlideShowFile);
+	void ParseAndAddSlideShowLine(WCHAR* lineBuff, int nNumChars);
 };

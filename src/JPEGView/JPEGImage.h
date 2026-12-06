@@ -358,6 +358,46 @@ private:
 		UpSample
 	};
 
+	struct DIBChangeFlags {
+		bool MustResampleQuality;
+		bool TargetSizeChanged;
+		bool MustResampleRotation;
+		bool MustResampleTrapezoid;
+		bool MustResampleGeometry;
+		bool MustResampleProcessings;
+		bool ShowGridChanged;
+
+		bool NeedsResampling() const {
+			return MustResampleQuality || MustResampleGeometry || MustResampleProcessings;
+		}
+
+		bool AllowsPanReuse() const {
+			return !MustResampleProcessings && !TargetSizeChanged && !MustResampleQuality && !MustResampleRotation;
+		}
+	};
+
+	struct CorrectionState {
+		bool AutoContrast;
+		bool AutoContrastOld;
+		bool AutoContrastSection;
+		bool AutoContrastSectionOld;
+		bool LDC;
+		bool LDCOld;
+		bool NoContrastAndGammaLUT;
+		bool MustUseSaturationLUTs;
+		bool NoColorCastCorrection;
+		bool NoLUTsApplied;
+		bool ContrastOrGammaChanged;
+		bool ColorCastCorrChanged;
+		bool CorrectionFactorChanged;
+		bool SaturationChanged;
+		bool MustReapplyLUTs;
+		bool LDCParametersChanged;
+		bool MustReapplyLDC;
+		bool MustUse3ChannelLUT;
+		bool UseDimming;
+	};
+
 	// Original pixel data - only rotations and crop are done directly on this data because this is non-destructive
 	// The data is not modified in all other cases
 	void* m_pOrigPixels;
@@ -454,6 +494,12 @@ private:
 	float m_fColorCorrectionFactors[6];
 	float m_fColorCorrectionFactorsNull[6];
 
+	// Constructor initialization helpers
+	void InitOriginalPixels(int nWidth, int nHeight, void* pPixels, int nChannels);
+	void InitEXIFData(void* pEXIFData, EImageFormat eImageFormat);
+	bool IsEXIFOrientationConsistentWithThumbnail() const;
+	void ApplyEXIFOrientationMirroring();
+
 	// Internal GetDIB() implementation combining unsharp mask and (low quality) rotation with GetDIB().
 	// pUnsharpMaskParams and pTrapezoid can be null if not used.
 	// bUsingOriginalDIB is output parameter and contains if the cached DIB could be used and no processing has been done
@@ -462,11 +508,26 @@ private:
 						 const CImageProcessingParams & imageProcParams, EProcessingFlags eProcFlags,
 						 const CUnsharpMaskParams * pUnsharpMaskParams, const CTrapezoid * pTrapezoid, 
 						 double dRotation, bool bShowGrid, bool& bParametersChanged);
+	DIBChangeFlags DetectDIBChanges(CSize fullTargetSize, CSize clippingSize, CPoint targetOffset,
+		const CImageProcessingParams& imageProcParams, EProcessingFlags eProcFlags,
+		const CTrapezoid* pTrapezoid, double dRotation, bool bShowGrid) const;
+	void* TryReuseCachedDIB(CSize fullTargetSize, CSize clippingSize, CPoint targetOffset,
+		const CImageProcessingParams& imageProcParams, EProcessingFlags eProcFlags,
+		const CUnsharpMaskParams* pUnsharpMaskParams, bool bGeometryChanged, bool& bParametersChanged);
+	void* RecreateDIB(CSize fullTargetSize, CSize clippingSize, CPoint targetOffset, CRect oldClippingRect,
+		const CImageProcessingParams& imageProcParams, EProcessingFlags eProcFlags,
+		const CUnsharpMaskParams* pUnsharpMaskParams, const CTrapezoid* pTrapezoid,
+		double dRotation, bool bShowGrid, EResizeType eResizeType, const DIBChangeFlags& changes);
+	void UpdateCachedProcParams(const CImageProcessingParams& imageProcParams, EProcessingFlags eProcFlags,
+		const CUnsharpMaskParams* pUnsharpMaskParams, bool bUpdateSharpen);
 
 	// Resample when panning was done, using existing data in DIBs. Old clipping rectangle is given in oldClippingRect
 	void ResampleWithPan(void* & pDIBPixels, void* & pDIBPixelsLUTProcessed, CSize fullTargetSize, 
 		CSize clippingSize, CPoint targetOffset, CRect oldClippingRect,
 		EProcessingFlags eProcFlags, const CImageProcessingParams & imageProcParams, double dRotation, EResizeType eResizeType);
+	bool ResamplePanStrip(void* pTargetDIB, bool bApplyLUTandLDC, CSize fullTargetSize,
+		CSize clippingSize, CPoint targetOffset, CPoint stripPos, CSize stripSize,
+		EProcessingFlags eProcFlags, const CImageProcessingParams& imageProcParams, double dRotation, EResizeType eResizeType);
 
 	// Resample to given target size. Returns resampled DIB
 	void* Resample(CSize fullTargetSize, CSize clippingSize, CPoint targetOffset, 
@@ -494,6 +555,17 @@ private:
 		return ApplyCorrectionLUTandLDC(imageProcParams, eProcFlags, pCachedTargetDIB, fullTargetSize, targetOffset, 
 			pSourceDIB, dibSize, bGeometryChanged, bOnlyCheck, bCanTakeOwnershipOfSourceDIB, bNotUsed);
 	}
+
+	CorrectionState EvaluateCorrectionState(const CImageProcessingParams& imageProcParams,
+		EProcessingFlags eProcFlags, bool bGeometryChanged) const;
+	static bool NeedsLUTReapply(const CorrectionState& state);
+	static bool CanReuseCachedTargetDIB(const CorrectionState& state, const void* pCachedTargetDIB);
+	void UpdateLDCForCorrection(const CImageProcessingParams& imageProcParams, CorrectionState& state);
+	void UpdateCorrectionLUTs(const CImageProcessingParams& imageProcParams, const CorrectionState& state);
+	void UpdateRGBCorrectionLUT(const CImageProcessingParams& imageProcParams, const CorrectionState& state);
+	void* ApplyLUTAndLDCPixels(const CImageProcessingParams& imageProcParams, const CorrectionState& state,
+		CSize fullTargetSize, CPoint targetOffset, void* pSourceDIB, CSize dibSize);
+	void ApplyDimmingAndGrid(void* pDIB, CSize dibSize, bool bUseDimming);
 
 	// makes sure that the input image (m_pOrigPixels) is a 4 channel BGRA image (converts if necessary)
 	bool ConvertSrcTo4Channels();

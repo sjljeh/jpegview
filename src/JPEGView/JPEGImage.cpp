@@ -54,6 +54,49 @@ static CBasicProcessing::SIMDArchitecture ToSIMDArchitecture(Helpers::CPUType cp
 	}
 }
 
+static bool IsMirroredEXIFOrientation(int nOrient) {
+	return nOrient == 2 || nOrient == 4 || nOrient == 5 || nOrient == 7;
+}
+
+static bool HasContrastOrGammaChanged(const CImageProcessingParams& a, const CImageProcessingParams& b) {
+	return fabs(a.Contrast - b.Contrast) > 1e-4 || fabs(a.Gamma - b.Gamma) > 1e-4;
+}
+
+static bool HasColorCastChanged(const CImageProcessingParams& a, const CImageProcessingParams& b) {
+	return fabs(a.CyanRed - b.CyanRed) > 1e-4 ||
+		fabs(a.MagentaGreen - b.MagentaGreen) > 1e-4 ||
+		fabs(a.YellowBlue - b.YellowBlue) > 1e-4;
+}
+
+static bool HasCorrectionFactorChanged(const CImageProcessingParams& a, const CImageProcessingParams& b) {
+	return fabs(a.ColorCorrectionFactor - b.ColorCorrectionFactor) > 1e-4 ||
+		fabs(a.ContrastCorrectionFactor - b.ContrastCorrectionFactor) > 1e-4;
+}
+
+static bool HasLDCParamsChanged(const CImageProcessingParams& a, const CImageProcessingParams& b) {
+	return fabs(a.LightenShadows - b.LightenShadows) > 1e-4 ||
+		fabs(a.DarkenHighlights - b.DarkenHighlights) > 1e-4 ||
+		fabs(a.LightenShadowSteepness - b.LightenShadowSteepness) > 1e-4;
+}
+
+static bool HasNoColorCastCorrection(const CImageProcessingParams& params) {
+	return fabs(params.CyanRed) < 1e-4 &&
+		fabs(params.MagentaGreen) < 1e-4 &&
+		fabs(params.YellowBlue) < 1e-4;
+}
+
+static void* CopyDIBPixels(void* pSourceDIB, CSize dibSize) {
+	if (dibSize.cx <= 0 || dibSize.cy <= 0) {
+		return NULL;
+	}
+	size_t nPixels = (size_t)dibSize.cx * (size_t)dibSize.cy;
+	void* pCopy = new(std::nothrow) uint32[nPixels];
+	if (pCopy != NULL) {
+		memcpy(pCopy, pSourceDIB, nPixels * 4);
+	}
+	return pCopy;
+}
+
 ///////////////////////////////////////////////////////////////////////////////////
 // Public interface
 ///////////////////////////////////////////////////////////////////////////////////
@@ -64,36 +107,8 @@ CJPEGImage::CJPEGImage(int nWidth, int nHeight, void* pPixels, void* pEXIFData, 
 	: m_rotationParams{ 0 },
 	m_fColorCorrectionFactorsNull{ 0 }
 {
-	if (nChannels == 3 || nChannels == 4) {
-		m_pOrigPixels = pPixels;
-		m_nOriginalChannels = nChannels;
-	} else if (nChannels == 1) {
-		m_pOrigPixels = CBasicProcessing::Convert1To4Channels(nWidth, nHeight, pPixels);
-		delete[] (uint8*)pPixels;
-		m_nOriginalChannels = 4;
-	} else {
-		assert(false);
-		m_pOrigPixels = NULL;
-		m_nOriginalChannels = 0;
-	}
-
-	m_nEXIFSize = 0;
-	m_pEXIFData = NULL;
-	m_pEXIFReader = NULL;
-	if (pEXIFData != NULL) {
-		unsigned char * pEXIF = (unsigned char *)pEXIFData;
-		int nSegLen = pEXIF[2]*256 + pEXIF[3];
-		if (pEXIF[0] == 0xFF && pEXIF[1] == 0xE1 && nSegLen >= 6) {
-			int nTotalSize = nSegLen + 2;
-			char* pCopy = new(std::nothrow) char[nTotalSize];
-			if (pCopy != NULL) {
-				memcpy(pCopy, pEXIFData, nTotalSize);
-				m_nEXIFSize = nTotalSize;
-				m_pEXIFData = pCopy;
-				m_pEXIFReader = new CEXIFReader(m_pEXIFData, m_nEXIFSize, eImageFormat);
-			}
-		}
-	}
+	InitOriginalPixels(nWidth, nHeight, pPixels, nChannels);
+	InitEXIFData(pEXIFData, eImageFormat);
 
 	m_pRawMetadata = pRawMetadata;
 
@@ -117,7 +132,7 @@ CJPEGImage::CJPEGImage(int nWidth, int nHeight, void* pPixels, void* pEXIFData, 
 	m_pHistogramThumbnail = NULL;
 	m_pGrayImage = NULL;
 	m_pSmoothGrayImage = NULL;
-	
+
 	m_pLUTAllChannels = NULL;
 	m_pLUTRGB = NULL;
 	m_pSaturationLUTs = NULL;
@@ -150,32 +165,7 @@ CJPEGImage::CJPEGImage(int nWidth, int nHeight, void* pPixels, void* pEXIFData, 
 	m_dRotationLQ = 0.0;
 	m_bTrapezoidValid = false;
 
-	// Apply EXIF Orientation mirroring (orientations 2, 4, 5, 7) on original pixels
-	// without marking the image as destructively processed.
-	if (!bIsThumbnailImage && m_pOrigPixels != NULL && m_pEXIFReader != NULL &&
-		m_pEXIFReader->ImageOrientationPresent() && CSettingsProvider::This().AutoRotateEXIF()) {
-		bool bThumbMatches = true;
-		if (m_pEXIFReader->GetThumbnailWidth() > 0 && m_pEXIFReader->GetThumbnailHeight() > 0) {
-			bool bWHOrig = m_nInitOrigWidth > m_nInitOrigHeight;
-			bool bWHThumb = m_pEXIFReader->GetThumbnailWidth() > m_pEXIFReader->GetThumbnailHeight();
-			if (bWHOrig != bWHThumb) {
-				bThumbMatches = false;
-			}
-		}
-		if (bThumbMatches) {
-			int nOrient = m_pEXIFReader->GetImageOrientation();
-			if (nOrient == 2 || nOrient == 4 || nOrient == 5 || nOrient == 7) {
-				if (ConvertSrcTo4Channels()) {
-					bool bHorizontally = (nOrient != 4);
-					void* pMirrored = CBasicProcessing::Mirror32bpp(m_nOrigWidth, m_nOrigHeight, m_pOrigPixels, bHorizontally);
-					if (pMirrored != NULL) {
-						delete[] (uint8*)m_pOrigPixels;
-						m_pOrigPixels = pMirrored;
-					}
-				}
-			}
-		}
-	}
+	ApplyEXIFOrientationMirroring();
 
 	// Create the LDC object on the image
 	m_pLDC = (pLDC == NULL) ? (new CLocalDensityCorr(*this, true)) : pLDC;
@@ -188,6 +178,75 @@ CJPEGImage::CJPEGImage(int nWidth, int nHeight, void* pPixels, void* pEXIFData, 
 
 	// Initialize to INI value, may be overriden later by parameter DB
 	memcpy(m_fColorCorrectionFactors, CSettingsProvider::This().ColorCorrectionAmounts(), sizeof(m_fColorCorrectionFactors));
+}
+
+void CJPEGImage::InitOriginalPixels(int nWidth, int nHeight, void* pPixels, int nChannels) {
+	if (nChannels == 3 || nChannels == 4) {
+		m_pOrigPixels = pPixels;
+		m_nOriginalChannels = nChannels;
+	} else if (nChannels == 1) {
+		m_pOrigPixels = CBasicProcessing::Convert1To4Channels(nWidth, nHeight, pPixels);
+		delete[] (uint8*)pPixels;
+		m_nOriginalChannels = 4;
+	} else {
+		assert(false);
+		m_pOrigPixels = NULL;
+		m_nOriginalChannels = 0;
+	}
+}
+
+void CJPEGImage::InitEXIFData(void* pEXIFData, EImageFormat eImageFormat) {
+	m_nEXIFSize = 0;
+	m_pEXIFData = NULL;
+	m_pEXIFReader = NULL;
+	if (pEXIFData == NULL) {
+		return;
+	}
+	unsigned char* pEXIF = (unsigned char*)pEXIFData;
+	int nSegLen = pEXIF[2] * 256 + pEXIF[3];
+	if (pEXIF[0] == 0xFF && pEXIF[1] == 0xE1 && nSegLen >= 6) {
+		int nTotalSize = nSegLen + 2;
+		char* pCopy = new(std::nothrow) char[nTotalSize];
+		if (pCopy != NULL) {
+			memcpy(pCopy, pEXIFData, nTotalSize);
+			m_nEXIFSize = nTotalSize;
+			m_pEXIFData = pCopy;
+			m_pEXIFReader = new CEXIFReader(m_pEXIFData, m_nEXIFSize, eImageFormat);
+		}
+	}
+}
+
+bool CJPEGImage::IsEXIFOrientationConsistentWithThumbnail() const {
+	if (m_pEXIFReader->GetThumbnailWidth() > 0 && m_pEXIFReader->GetThumbnailHeight() > 0) {
+		bool bWHOrig = m_nInitOrigWidth > m_nInitOrigHeight;
+		bool bWHThumb = m_pEXIFReader->GetThumbnailWidth() > m_pEXIFReader->GetThumbnailHeight();
+		if (bWHOrig != bWHThumb) {
+			return false;
+		}
+	}
+	return true;
+}
+
+void CJPEGImage::ApplyEXIFOrientationMirroring() {
+	// Apply EXIF Orientation mirroring (orientations 2, 4, 5, 7) on original pixels
+	// without marking the image as destructively processed.
+	if (m_bIsThumbnailImage || m_pOrigPixels == NULL || m_pEXIFReader == NULL ||
+		!m_pEXIFReader->ImageOrientationPresent() || !CSettingsProvider::This().AutoRotateEXIF()) {
+		return;
+	}
+	if (!IsEXIFOrientationConsistentWithThumbnail()) {
+		return;
+	}
+	int nOrient = m_pEXIFReader->GetImageOrientation();
+	if (!IsMirroredEXIFOrientation(nOrient) || !ConvertSrcTo4Channels()) {
+		return;
+	}
+	bool bHorizontally = (nOrient != 4);
+	void* pMirrored = CBasicProcessing::Mirror32bpp(m_nOrigWidth, m_nOrigHeight, m_pOrigPixels, bHorizontally);
+	if (pMirrored != NULL) {
+		delete[] (uint8*)m_pOrigPixels;
+		m_pOrigPixels = pMirrored;
+	}
 }
 
 CJPEGImage::~CJPEGImage(void) {
@@ -521,155 +580,99 @@ void CJPEGImage::ResampleWithPan(void* & pDIBPixels, void* & pDIBPixelsLUTProces
 	CSize oldSize = oldClippingRect.Size();
 	CRect newClippingRect = CRect(targetOffset, clippingSize);
 	CRect sourceRect;
-	if (sourceRect.IntersectRect(oldClippingRect, newClippingRect)) {
-		// there is an intersection, reuse the non LUT processed DIB
-		sourceRect.OffsetRect(-oldOffset.x, -oldOffset.y);
-		CRect targetRect = CRect(CPoint(max(0, oldOffset.x - newClippingRect.left), max(0, oldOffset.y - newClippingRect.top)), 
-			CSize(sourceRect.Width(), sourceRect.Height()));
-
-		bool bCanUseLUTProcDIB = ApplyCorrectionLUTandLDC(imageProcParams, eProcFlags, pDIBPixelsLUTProcessed, fullTargetSize, 
-			targetOffset, pDIBPixels, clippingSize, false, true, false) != NULL && (m_pDimRects == NULL || !m_bEnableDimming);
-
-		// the LUT processed pixels cannot be used and the original pixels are not available -
-		// full recreation of DIBs is needed
-		if (!bCanUseLUTProcDIB && pDIBPixels == NULL) {
-			delete[] (uint8*)pDIBPixelsLUTProcessed; pDIBPixelsLUTProcessed = NULL;
-			return;
-		}
-
-		// Copy the reusable part of original DIB pixels
-		void* pPannedPixels = (bCanUseLUTProcDIB == false) ? 
-			CBasicProcessing::CopyRect32bpp(NULL, pDIBPixels, clippingSize, targetRect, oldSize, sourceRect) :
-			NULL;
-
-		// get rid of original DIB, will we recreated automatically when needed
+	if (!sourceRect.IntersectRect(oldClippingRect, newClippingRect)) {
 		delete[] (uint8*)pDIBPixels; pDIBPixels = NULL;
-
-		// Copy the reusable part of processed DIB pixels
-		void* pPannedPixelsLUTProcessed = bCanUseLUTProcDIB ? 
-			CBasicProcessing::CopyRect32bpp(NULL, pDIBPixelsLUTProcessed, clippingSize, targetRect, oldSize, sourceRect) :
-			NULL;
-
-		// Delete old LUT processed DIB, we copied the part that can be reused to a new DIB (pPannedPixelsLUTProcessed)
 		delete[] (uint8*)pDIBPixelsLUTProcessed; pDIBPixelsLUTProcessed = NULL;
-
-		if ((!bCanUseLUTProcDIB && pPannedPixels == NULL) || (bCanUseLUTProcDIB && pPannedPixelsLUTProcessed == NULL)) {
-			delete[] (uint8*)pPannedPixels;
-			delete[] (uint8*)pPannedPixelsLUTProcessed;
-			return;
-		}
-
-		bool bPanOk = true;
-		if (bPanOk && targetRect.top > 0) {
-			CSize clipSize(clippingSize.cx, targetRect.top);
-			void* pTop = Resample(fullTargetSize, clipSize, targetOffset, eProcFlags, imageProcParams.Sharpen, dRotation, eResizeType);
-			if (pTop == NULL) {
-				bPanOk = false;
-			} else if (!bCanUseLUTProcDIB) {
-				CBasicProcessing::CopyRect32bpp(pPannedPixels, pTop,
-					clippingSize, CRect(CPoint(0, 0), clipSize),
-					clipSize, CRect(CPoint(0, 0), clipSize));
-			} else {
-				void* pTopProc = NULL;
-				void* pTopResult = ApplyCorrectionLUTandLDC(imageProcParams, eProcFlags, pTopProc, fullTargetSize, targetOffset, pTop, clipSize, false, false, false);
-				if (pTopResult == NULL) {
-					bPanOk = false;
-				} else {
-					CBasicProcessing::CopyRect32bpp(pPannedPixelsLUTProcessed, pTopResult,
-						clippingSize, CRect(CPoint(0, 0), clipSize),
-						clipSize, CRect(CPoint(0, 0), clipSize));
-				}
-				delete[] (uint8*)pTopProc;
-			}
-
-			delete[] (uint8*)pTop;
-		}
-		if (bPanOk && targetRect.bottom < clippingSize.cy) {
-			CSize clipSize(clippingSize.cx, clippingSize.cy -  targetRect.bottom);
-			CPoint offset(targetOffset.x, targetOffset.y + targetRect.bottom);
-			void* pBottom = Resample(fullTargetSize, clipSize, offset, eProcFlags, imageProcParams.Sharpen, dRotation, eResizeType);
-			if (pBottom == NULL) {
-				bPanOk = false;
-			} else if (!bCanUseLUTProcDIB) {
-				CBasicProcessing::CopyRect32bpp(pPannedPixels, pBottom,
-					clippingSize, CRect(CPoint(0, targetRect.bottom), clipSize),
-					clipSize, CRect(CPoint(0, 0), clipSize));
-			} else {
-				void* pBottomProc = NULL;
-				void* pBottomResult = ApplyCorrectionLUTandLDC(imageProcParams, eProcFlags, pBottomProc, fullTargetSize, offset, pBottom, clipSize, false, false, false);
-				if (pBottomResult == NULL) {
-					bPanOk = false;
-				} else {
-					CBasicProcessing::CopyRect32bpp(pPannedPixelsLUTProcessed, pBottomResult,
-						clippingSize, CRect(CPoint(0, targetRect.bottom), clipSize),
-						clipSize, CRect(CPoint(0, 0), clipSize));
-				}
-				delete[] (uint8*)pBottomProc;
-			}
-
-			delete[] (uint8*)pBottom;
-		}
-		if (bPanOk && targetRect.left > 0) {
-			CSize clipSize(targetRect.left, clippingSize.cy);
-			void* pLeft = Resample(fullTargetSize, clipSize, targetOffset, eProcFlags, imageProcParams.Sharpen, dRotation, eResizeType);
-			if (pLeft == NULL) {
-				bPanOk = false;
-			} else if (!bCanUseLUTProcDIB) {
-				CBasicProcessing::CopyRect32bpp(pPannedPixels, pLeft,
-					clippingSize, CRect(CPoint(0, 0), clipSize),
-					clipSize, CRect(CPoint(0, 0), clipSize));
-			} else {
-				void* pLeftProc = NULL;
-				void* pLeftResult = ApplyCorrectionLUTandLDC(imageProcParams, eProcFlags, pLeftProc, fullTargetSize, targetOffset, pLeft, clipSize, false, false, false);
-				if (pLeftResult == NULL) {
-					bPanOk = false;
-				} else {
-					CBasicProcessing::CopyRect32bpp(pPannedPixelsLUTProcessed, pLeftResult,
-						clippingSize, CRect(CPoint(0, 0), clipSize),
-						clipSize, CRect(CPoint(0, 0), clipSize));
-				}
-				delete[] (uint8*)pLeftProc;
-			}
-
-			delete[] (uint8*)pLeft;
-		}
-		if (bPanOk && targetRect.right < clippingSize.cx) {
-			CSize clipSize(clippingSize.cx -  targetRect.right, clippingSize.cy);
-			CPoint offset(targetOffset.x + targetRect.right, targetOffset.y);
-			void* pRight = Resample(fullTargetSize, clipSize, offset, eProcFlags, imageProcParams.Sharpen, dRotation, eResizeType);
-			if (pRight == NULL) {
-				bPanOk = false;
-			} else if (!bCanUseLUTProcDIB) {
-				CBasicProcessing::CopyRect32bpp(pPannedPixels, pRight,
-					clippingSize, CRect(CPoint(targetRect.right, 0), clipSize),
-					clipSize, CRect(CPoint(0, 0), clipSize));
-			} else {
-				void* pRigthProc = NULL;
-				void* pRightResult = ApplyCorrectionLUTandLDC(imageProcParams, eProcFlags, pRigthProc, fullTargetSize, offset, pRight, clipSize, false, false, false);
-				if (pRightResult == NULL) {
-					bPanOk = false;
-				} else {
-					CBasicProcessing::CopyRect32bpp(pPannedPixelsLUTProcessed, pRightResult,
-						clippingSize, CRect(CPoint(targetRect.right, 0), clipSize),
-						clipSize, CRect(CPoint(0, 0), clipSize));
-				}
-				delete[] (uint8*)pRigthProc;
-			}
-
-			delete[] (uint8*)pRight;
-		}
-		if (!bPanOk) {
-			delete[] (uint8*)pPannedPixels;
-			delete[] (uint8*)pPannedPixelsLUTProcessed;
-			return;
-		}
-		pDIBPixels = pPannedPixels;
-		pDIBPixelsLUTProcessed = pPannedPixelsLUTProcessed;
 		return;
 	}
 
+	// there is an intersection, reuse the non LUT processed DIB
+	sourceRect.OffsetRect(-oldOffset.x, -oldOffset.y);
+	CRect targetRect = CRect(CPoint(max(0, oldOffset.x - newClippingRect.left), max(0, oldOffset.y - newClippingRect.top)),
+		CSize(sourceRect.Width(), sourceRect.Height()));
+
+	bool bCanUseLUTProcDIB = ApplyCorrectionLUTandLDC(imageProcParams, eProcFlags, pDIBPixelsLUTProcessed, fullTargetSize,
+		targetOffset, pDIBPixels, clippingSize, false, true, false) != NULL && (m_pDimRects == NULL || !m_bEnableDimming);
+
+	// the LUT processed pixels cannot be used and the original pixels are not available -
+	// full recreation of DIBs is needed
+	if (!bCanUseLUTProcDIB && pDIBPixels == NULL) {
+		delete[] (uint8*)pDIBPixelsLUTProcessed; pDIBPixelsLUTProcessed = NULL;
+		return;
+	}
+
+	// Copy the reusable part of either the processed or original DIB pixels
+	void* pReusableSource = bCanUseLUTProcDIB ? pDIBPixelsLUTProcessed : pDIBPixels;
+	if (bCanUseLUTProcDIB) {
+		// get rid of original DIB early to reduce peak memory; recreated automatically when needed
+		delete[] (uint8*)pDIBPixels; pDIBPixels = NULL;
+	}
+	void* pTargetDIB = CBasicProcessing::CopyRect32bpp(NULL, pReusableSource, clippingSize, targetRect, oldSize, sourceRect);
 	delete[] (uint8*)pDIBPixels; pDIBPixels = NULL;
 	delete[] (uint8*)pDIBPixelsLUTProcessed; pDIBPixelsLUTProcessed = NULL;
+	if (pTargetDIB == NULL) {
+		return;
+	}
+
+	struct PanStrip {
+		CPoint Pos;
+		CSize Size;
+	};
+	const PanStrip strips[4] = {
+		{ CPoint(0, 0), CSize(clippingSize.cx, targetRect.top) },
+		{ CPoint(0, targetRect.bottom), CSize(clippingSize.cx, clippingSize.cy - targetRect.bottom) },
+		{ CPoint(0, 0), CSize(targetRect.left, clippingSize.cy) },
+		{ CPoint(targetRect.right, 0), CSize(clippingSize.cx - targetRect.right, clippingSize.cy) }
+	};
+
+	for (int i = 0; i < 4; i++) {
+		if (strips[i].Size.cx > 0 && strips[i].Size.cy > 0) {
+			if (!ResamplePanStrip(pTargetDIB, bCanUseLUTProcDIB, fullTargetSize, clippingSize, targetOffset,
+				strips[i].Pos, strips[i].Size, eProcFlags, imageProcParams, dRotation, eResizeType)) {
+				delete[] (uint8*)pTargetDIB;
+				return;
+			}
+		}
+	}
+
+	if (bCanUseLUTProcDIB) {
+		pDIBPixelsLUTProcessed = pTargetDIB;
+	} else {
+		pDIBPixels = pTargetDIB;
+	}
+}
+
+bool CJPEGImage::ResamplePanStrip(void* pTargetDIB, bool bApplyLUTandLDC, CSize fullTargetSize,
+								  CSize clippingSize, CPoint targetOffset, CPoint stripPos, CSize stripSize,
+								  EProcessingFlags eProcFlags, const CImageProcessingParams& imageProcParams,
+								  double dRotation, EResizeType eResizeType) {
+	CPoint stripOffset(targetOffset.x + stripPos.x, targetOffset.y + stripPos.y);
+	void* pStrip = Resample(fullTargetSize, stripSize, stripOffset, eProcFlags, imageProcParams.Sharpen, dRotation, eResizeType);
+	if (pStrip == NULL) {
+		return false;
+	}
+
+	bool bSuccess = true;
+	if (!bApplyLUTandLDC) {
+		CBasicProcessing::CopyRect32bpp(pTargetDIB, pStrip,
+			clippingSize, CRect(stripPos, stripSize),
+			stripSize, CRect(CPoint(0, 0), stripSize));
+	} else {
+		void* pStripProc = NULL;
+		void* pStripResult = ApplyCorrectionLUTandLDC(imageProcParams, eProcFlags, pStripProc,
+			fullTargetSize, stripOffset, pStrip, stripSize, false, false, false);
+		if (pStripResult == NULL) {
+			bSuccess = false;
+		} else {
+			CBasicProcessing::CopyRect32bpp(pTargetDIB, pStripResult,
+				clippingSize, CRect(stripPos, stripSize),
+				stripSize, CRect(CPoint(0, 0), stripSize));
+		}
+		delete[] (uint8*)pStripProc;
+	}
+
+	delete[] (uint8*)pStrip;
+	return bSuccess;
 }
 
 void* CJPEGImage::Resample(CSize fullTargetSize, CSize clippingSize, CPoint targetOffset, 
@@ -1014,32 +1017,122 @@ __int64 CJPEGImage::GetUncompressedPixelHash() const {
 // Private
 ///////////////////////////////////////////////////////////////////////////////////
 
+CJPEGImage::DIBChangeFlags CJPEGImage::DetectDIBChanges(CSize fullTargetSize, CSize clippingSize, CPoint targetOffset,
+	const CImageProcessingParams& imageProcParams, EProcessingFlags eProcFlags,
+	const CTrapezoid* pTrapezoid, double dRotation, bool bShowGrid) const
+{
+	DIBChangeFlags changes;
+	changes.MustResampleQuality = GetProcessingFlag(eProcFlags, PFLAG_HighQualityResampling) != GetProcessingFlag(m_eProcFlags, PFLAG_HighQualityResampling);
+	changes.TargetSizeChanged = fullTargetSize != m_FullTargetSize;
+	changes.MustResampleRotation = fabs(dRotation - m_dRotationLQ) > 1e-6;
+	bool bHasTrapezoid = (pTrapezoid != NULL);
+	changes.MustResampleTrapezoid = (m_bTrapezoidValid != bHasTrapezoid) || (bHasTrapezoid && *pTrapezoid != m_trapezoid);
+	changes.MustResampleGeometry = changes.TargetSizeChanged || clippingSize != m_ClippingSize ||
+		targetOffset != m_TargetOffset || changes.MustResampleRotation || changes.MustResampleTrapezoid;
+	changes.MustResampleProcessings = fabs(imageProcParams.Sharpen - m_imageProcParams.Sharpen) > 1e-2 &&
+		GetProcessingFlag(eProcFlags, PFLAG_HighQualityResampling);
+	changes.ShowGridChanged = m_bShowGrid != bShowGrid;
+	return changes;
+}
+
+void* CJPEGImage::TryReuseCachedDIB(CSize fullTargetSize, CSize clippingSize, CPoint targetOffset,
+	const CImageProcessingParams& imageProcParams, EProcessingFlags eProcFlags,
+	const CUnsharpMaskParams* pUnsharpMaskParams, bool bGeometryChanged, bool& bParametersChanged)
+{
+	bool bNoChangesLDCandLUTs = ApplyCorrectionLUTandLDC(imageProcParams, eProcFlags, m_pDIBPixelsLUTProcessed,
+		fullTargetSize, targetOffset, m_pDIBPixels, clippingSize, bGeometryChanged, true, false) != NULL;
+	void* pDIBUnsharpMasked = ApplyUnsharpMask(pUnsharpMaskParams, bNoChangesLDCandLUTs);
+	void* pDIB = ApplyCorrectionLUTandLDC(imageProcParams, eProcFlags, m_pDIBPixelsLUTProcessed,
+		fullTargetSize, targetOffset, (pDIBUnsharpMasked != NULL) ? pDIBUnsharpMasked : m_pDIBPixels, clippingSize,
+		bGeometryChanged, false, pDIBUnsharpMasked != NULL, bParametersChanged);
+	if (m_pDIBPixelsLUTProcessed != pDIBUnsharpMasked) {
+		delete[] (uint8*)pDIBUnsharpMasked;
+	}
+	return pDIB;
+}
+
+void* CJPEGImage::RecreateDIB(CSize fullTargetSize, CSize clippingSize, CPoint targetOffset, CRect oldClippingRect,
+	const CImageProcessingParams& imageProcParams, EProcessingFlags eProcFlags,
+	const CUnsharpMaskParams* pUnsharpMaskParams, const CTrapezoid* pTrapezoid,
+	double dRotation, bool bShowGrid, EResizeType eResizeType, const DIBChangeFlags& changes)
+{
+	// if the image is reprocessed more than once, it is worth to convert the original to 4 channels
+	// as this is faster for further processing
+	if (!m_bFirstReprocessing) {
+		ConvertSrcTo4Channels();
+	}
+
+	// If we only pan, we can resample far more efficiently by only calculating the newly visible areas
+	bool bPanningOnly = !m_bFirstReprocessing && changes.AllowsPanReuse() && !bShowGrid &&
+		pTrapezoid == NULL && pUnsharpMaskParams == NULL;
+	m_bFirstReprocessing = false;
+
+	if (bPanningOnly) {
+		ResampleWithPan(m_pDIBPixels, m_pDIBPixelsLUTProcessed, fullTargetSize, clippingSize, targetOffset,
+			oldClippingRect, eProcFlags, imageProcParams, dRotation, eResizeType);
+	} else {
+		delete[] (uint8*)m_pDIBPixelsLUTProcessed; m_pDIBPixelsLUTProcessed = NULL;
+		delete[] (uint8*)m_pDIBPixels; m_pDIBPixels = NULL;
+	}
+	delete[] m_pGrayImage; m_pGrayImage = NULL;
+	delete[] m_pSmoothGrayImage; m_pSmoothGrayImage = NULL;
+
+	// both DIBs are NULL, do normal resampling
+	if (m_pDIBPixels == NULL && m_pDIBPixelsLUTProcessed == NULL) {
+		if (pTrapezoid == NULL) {
+			m_pDIBPixels = Resample(fullTargetSize, clippingSize, targetOffset, eProcFlags, imageProcParams.Sharpen, dRotation, eResizeType);
+		} else {
+			m_pDIBPixels = CBasicProcessing::PointSampleTrapezoid(fullTargetSize, *pTrapezoid, targetOffset, clippingSize,
+				CSize(m_nOrigWidth, m_nOrigHeight), m_pOrigPixels, m_nOriginalChannels, CSettingsProvider::This().ColorBackground());
+		}
+	}
+
+	// if ResampleWithPan() has preserved this DIB, we can reuse it
+	if (m_pDIBPixelsLUTProcessed != NULL) {
+		return m_pDIBPixelsLUTProcessed;
+	}
+
+	void* pDIBUnsharpMasked = ApplyUnsharpMask(pUnsharpMaskParams, false);
+	void* pDIB = ApplyCorrectionLUTandLDC(imageProcParams, eProcFlags, m_pDIBPixelsLUTProcessed, fullTargetSize,
+		targetOffset, (pDIBUnsharpMasked != NULL) ? pDIBUnsharpMasked : m_pDIBPixels, clippingSize,
+		changes.MustResampleGeometry, false, pDIBUnsharpMasked != NULL);
+	if (m_pDIBPixelsLUTProcessed != pDIBUnsharpMasked) {
+		delete[] (uint8*)pDIBUnsharpMasked;
+	}
+	return pDIB;
+}
+
+void CJPEGImage::UpdateCachedProcParams(const CImageProcessingParams& imageProcParams, EProcessingFlags eProcFlags,
+	const CUnsharpMaskParams* pUnsharpMaskParams, bool bUpdateSharpen)
+{
+	double dOldSharpen = m_imageProcParams.Sharpen;
+	m_imageProcParams = imageProcParams;
+	if (pUnsharpMaskParams != NULL) {
+		m_unsharpMaskParams = *pUnsharpMaskParams;
+		m_bUnsharpMaskParamsValid = true;
+	} else {
+		m_bUnsharpMaskParamsValid = false;
+	}
+	// do not touch sharpen parameter if no resampling done - avoids cumulative error propagation
+	if (!bUpdateSharpen) {
+		m_imageProcParams.Sharpen = dOldSharpen;
+	}
+	m_eProcFlags = eProcFlags;
+}
+
 void* CJPEGImage::GetDIBInternal(CSize fullTargetSize, CSize clippingSize, CPoint targetOffset,
 						 const CImageProcessingParams & imageProcParams, EProcessingFlags eProcFlags,
 						 const CUnsharpMaskParams * pUnsharpMaskParams, const CTrapezoid * pTrapezoid,
 						 double dRotation, bool bShowGrid, bool &bParametersChanged) {
 
-	if (fabs(dRotation) > 1e-6 && GetProcessingFlag(eProcFlags, PFLAG_HighQualityResampling)) {
-		assert(false);
-	}
-	if (pTrapezoid != NULL && GetProcessingFlag(eProcFlags, PFLAG_HighQualityResampling)) {
-		assert(false);
-	}
-	if (fabs(dRotation) > 1e-6 || pTrapezoid != NULL) {
+	bool bHasLQTransform = fabs(dRotation) > 1e-6 || pTrapezoid != NULL;
+	if (bHasLQTransform) {
+		assert(!GetProcessingFlag(eProcFlags, PFLAG_HighQualityResampling));
 		eProcFlags = SetProcessingFlag(eProcFlags, PFLAG_LDC, false); // not supported during rotation or trapezoid processing with low quality
 	}
 
-	// Check if resampling due to bHighQualityResampling parameter change is needed
-	bool bMustResampleQuality = GetProcessingFlag(eProcFlags, PFLAG_HighQualityResampling) != GetProcessingFlag(m_eProcFlags, PFLAG_HighQualityResampling);
-	bool bTargetSizeChanged = fullTargetSize != m_FullTargetSize;
-	bool bMustResampleRotation = fabs(dRotation - m_dRotationLQ) > 1e-6;
-	bool bMustResampleTrapezoid = (m_bTrapezoidValid != (pTrapezoid != NULL)) || ((pTrapezoid != NULL) && *pTrapezoid != m_trapezoid);
-	// Check if resampling due to change of geometric parameters is needed
-	bool bMustResampleGeometry = bTargetSizeChanged || clippingSize != m_ClippingSize || targetOffset != m_TargetOffset || bMustResampleRotation || bMustResampleTrapezoid;
-	// Check if resampling due to change of processing parameters is needed
-	bool bMustResampleProcessings = fabs(imageProcParams.Sharpen - m_imageProcParams.Sharpen) > 1e-2 && GetProcessingFlag(eProcFlags, PFLAG_HighQualityResampling);
-	bool bShowGridChanged = m_bShowGrid != bShowGrid;
-
+	DIBChangeFlags changes = DetectDIBChanges(fullTargetSize, clippingSize, targetOffset,
+		imageProcParams, eProcFlags, pTrapezoid, dRotation, bShowGrid);
 	EResizeType eResizeType = GetResizeType(fullTargetSize, CSize(m_nOrigWidth, m_nOrigHeight));
 
 	// the geometrical parameters must be set before calling ApplyCorrectionLUT()
@@ -1054,102 +1147,33 @@ void* CJPEGImage::GetDIBInternal(CSize fullTargetSize, CSize clippingSize, CPoin
 
 	double dStartTickCount = Helpers::GetExactTickCount();
 
-	if (bShowGridChanged) {
+	if (changes.ShowGridChanged) {
 		delete[] (uint8*)m_pDIBPixels; m_pDIBPixels = NULL;
 		delete[] (uint8*)m_pDIBPixelsLUTProcessed; m_pDIBPixelsLUTProcessed = NULL;
 		m_pLastDIB = NULL;
 	}
 
 	// Check if only the LUT must be reapplied but no resampling (resampling is much slower than the LUTs)
-	void * pDIB = NULL;
-	void * pDIBUnsharpMasked = NULL;
-	if (!bMustResampleQuality && !bMustResampleGeometry && !bMustResampleProcessings) {
-		// no resizing needed (maybe even nothing must be done)
-		bool bNoChangesLDCandLUTs = ApplyCorrectionLUTandLDC(imageProcParams, eProcFlags, m_pDIBPixelsLUTProcessed, 
-			fullTargetSize, targetOffset, m_pDIBPixels, clippingSize, bMustResampleGeometry, true, false) != NULL;
-		pDIBUnsharpMasked = ApplyUnsharpMask(pUnsharpMaskParams, bNoChangesLDCandLUTs);
-		pDIB = ApplyCorrectionLUTandLDC(imageProcParams, eProcFlags, m_pDIBPixelsLUTProcessed, 
-			fullTargetSize, targetOffset, (pDIBUnsharpMasked != NULL) ? pDIBUnsharpMasked : m_pDIBPixels, clippingSize, 
-			bMustResampleGeometry, false, pDIBUnsharpMasked != NULL, bParametersChanged);
+	void* pDIB = NULL;
+	if (!changes.NeedsResampling()) {
+		pDIB = TryReuseCachedDIB(fullTargetSize, clippingSize, targetOffset, imageProcParams, eProcFlags,
+			pUnsharpMaskParams, changes.MustResampleGeometry, bParametersChanged);
 	}
 	// ApplyCorrectionLUTandLDC() could have failed, then recreate the DIBs
 	if (pDIB == NULL) {
-		if (pDIBUnsharpMasked != NULL && m_pDIBPixelsLUTProcessed != pDIBUnsharpMasked) {
-			delete[] (uint8*)pDIBUnsharpMasked;
-		}
-		pDIBUnsharpMasked = NULL;
-
-		// if the image is reprocessed more than once, it is worth to convert the original to 4 channels
-		// as this is faster for further processing
-		if (!m_bFirstReprocessing) {
-			ConvertSrcTo4Channels();
-		}
-
 		bParametersChanged = true;
-
-		assert(pDIBUnsharpMasked == NULL);
-
-		// If we only pan, we can resample far more efficiently by only calculating the newly visible areas
-		bool bPanningOnly = !m_bFirstReprocessing && !bMustResampleProcessings && !bTargetSizeChanged && !bMustResampleQuality && 
-			!bMustResampleRotation && !bShowGrid && pTrapezoid == NULL;
-		m_bFirstReprocessing = false;
-		if (bPanningOnly && pUnsharpMaskParams == NULL) {
-			ResampleWithPan(m_pDIBPixels, m_pDIBPixelsLUTProcessed, fullTargetSize, clippingSize, targetOffset, 
-				oldClippingRect, eProcFlags, imageProcParams, dRotation, eResizeType);
-			delete[] m_pGrayImage; m_pGrayImage = NULL;
-			delete[] m_pSmoothGrayImage; m_pSmoothGrayImage = NULL;
-		} else {
-			delete[] (uint8*)m_pDIBPixelsLUTProcessed; m_pDIBPixelsLUTProcessed = NULL;
-			delete[] (uint8*)m_pDIBPixels; m_pDIBPixels = NULL;
-			delete[] m_pGrayImage; m_pGrayImage = NULL;
-			delete[] m_pSmoothGrayImage; m_pSmoothGrayImage = NULL;
-		}
-
-		// both DIBs are NULL, do normal resampling
-		if (m_pDIBPixels == NULL && m_pDIBPixelsLUTProcessed == NULL) {
-			if (pTrapezoid == NULL) {
-				m_pDIBPixels = Resample(fullTargetSize, clippingSize, targetOffset, eProcFlags, imageProcParams.Sharpen, dRotation, eResizeType);
-			} else {
-				m_pDIBPixels = CBasicProcessing::PointSampleTrapezoid(fullTargetSize, *pTrapezoid, targetOffset, clippingSize, 
-					CSize(m_nOrigWidth, m_nOrigHeight), m_pOrigPixels, m_nOriginalChannels, CSettingsProvider::This().ColorBackground());
-			}
-		}
-
-		// if ResampleWithPan() has preserved this DIB, we can reuse it
-		if (m_pDIBPixelsLUTProcessed == NULL) {
-			pDIBUnsharpMasked = ApplyUnsharpMask(pUnsharpMaskParams, false);
-			pDIB = ApplyCorrectionLUTandLDC(imageProcParams, eProcFlags, m_pDIBPixelsLUTProcessed, fullTargetSize, 
-				targetOffset, (pDIBUnsharpMasked != NULL) ? pDIBUnsharpMasked : m_pDIBPixels, clippingSize, 
-				bMustResampleGeometry, false, pDIBUnsharpMasked != NULL);
-		} else {
-			pDIB = m_pDIBPixelsLUTProcessed;
-		}
+		pDIB = RecreateDIB(fullTargetSize, clippingSize, targetOffset, oldClippingRect,
+			imageProcParams, eProcFlags, pUnsharpMaskParams, pTrapezoid, dRotation, bShowGrid, eResizeType, changes);
 	}
 
-	double dLastOpTickCount = Helpers::GetExactTickCount() - dStartTickCount; 
+	double dLastOpTickCount = Helpers::GetExactTickCount() - dStartTickCount;
 	if (dLastOpTickCount > 1) {
 		m_dLastOpTickCount = dLastOpTickCount;
 	}
 
 	// set these parameters after ApplyCorrectionLUT() - else it cannot be detected that the parameters changed
-	double dOldSharpen = m_imageProcParams.Sharpen;
-	m_imageProcParams = imageProcParams;
-	if (pUnsharpMaskParams != NULL) {
-		m_unsharpMaskParams = *pUnsharpMaskParams;
-		m_bUnsharpMaskParamsValid = true;
-	} else {
-		m_bUnsharpMaskParamsValid = false;
-	}
-	// do not touch sharpen parameter if no resampling done - avoids cumulative error propagation
-	if (!bMustResampleProcessings) {
-		m_imageProcParams.Sharpen = dOldSharpen;
-	}
-	m_eProcFlags = eProcFlags;
-
+	UpdateCachedProcParams(imageProcParams, eProcFlags, pUnsharpMaskParams, changes.MustResampleProcessings);
 	m_pLastDIB = pDIB;
-	if (m_pDIBPixelsLUTProcessed != pDIBUnsharpMasked) {
-		delete[] (uint8*)pDIBUnsharpMasked;
-	}
 
 	return pDIB;
 }
@@ -1209,161 +1233,198 @@ void* CJPEGImage::ApplyUnsharpMask(const CUnsharpMaskParams * pUnsharpMaskParams
 	return pResult;
 }
 
+bool CJPEGImage::NeedsLUTReapply(const CorrectionState& state) {
+	bool bFlagsChanged = state.AutoContrast != state.AutoContrastOld ||
+		state.AutoContrastSection != state.AutoContrastSectionOld ||
+		state.LDC != state.LDCOld;
+	bool bParamsChanged = state.CorrectionFactorChanged || state.ContrastOrGammaChanged ||
+		state.ColorCastCorrChanged || state.SaturationChanged;
+	return bFlagsChanged || bParamsChanged;
+}
+
+bool CJPEGImage::CanReuseCachedTargetDIB(const CorrectionState& state, const void* pCachedTargetDIB) {
+	if (state.MustReapplyLUTs || state.MustReapplyLDC || pCachedTargetDIB == NULL) {
+		return false;
+	}
+	// consider special case that nothing is dimmed and no LUT and LDC is applied but
+	// processed pixel is here, we do not want to use it - in this case we just continue.
+	return !(state.NoLUTsApplied && !state.UseDimming && !state.LDC);
+}
+
+CJPEGImage::CorrectionState CJPEGImage::EvaluateCorrectionState(const CImageProcessingParams& imageProcParams,
+	EProcessingFlags eProcFlags, bool bGeometryChanged) const
+{
+	CorrectionState state;
+	state.AutoContrast = GetProcessingFlag(eProcFlags, PFLAG_AutoContrast);
+	state.AutoContrastOld = GetProcessingFlag(m_eProcFlags, PFLAG_AutoContrast);
+	state.AutoContrastSection = GetProcessingFlag(eProcFlags, PFLAG_AutoContrastSection) && state.AutoContrast;
+	state.AutoContrastSectionOld = GetProcessingFlag(m_eProcFlags, PFLAG_AutoContrastSection);
+	state.LDC = GetProcessingFlag(eProcFlags, PFLAG_LDC);
+	state.LDCOld = GetProcessingFlag(m_eProcFlags, PFLAG_LDC);
+
+	state.NoContrastAndGammaLUT = fabs(imageProcParams.Contrast) < 1e-4 && fabs(imageProcParams.Gamma - 1) < 1e-4;
+	state.MustUseSaturationLUTs = fabs(imageProcParams.Saturation - 1.0) > 1e-4;
+	state.NoColorCastCorrection = HasNoColorCastCorrection(imageProcParams);
+	state.NoLUTsApplied = state.NoContrastAndGammaLUT && state.NoColorCastCorrection && !state.AutoContrast && !state.MustUseSaturationLUTs;
+	state.ContrastOrGammaChanged = HasContrastOrGammaChanged(imageProcParams, m_imageProcParams);
+	state.ColorCastCorrChanged = HasColorCastChanged(imageProcParams, m_imageProcParams);
+	state.CorrectionFactorChanged = HasCorrectionFactorChanged(imageProcParams, m_imageProcParams);
+	state.SaturationChanged = fabs(imageProcParams.Saturation - m_imageProcParams.Saturation) > 1e-4;
+	state.MustReapplyLUTs = NeedsLUTReapply(state);
+	state.LDCParametersChanged = HasLDCParamsChanged(imageProcParams, m_imageProcParams);
+	state.MustReapplyLDC = state.LDC && (!state.LDCOld || bGeometryChanged || state.LDCParametersChanged);
+	state.MustUse3ChannelLUT = state.AutoContrast || !state.NoColorCastCorrection;
+	state.UseDimming = m_bShowGrid || (m_pDimRects != NULL && m_bEnableDimming);
+	return state;
+}
+
+void CJPEGImage::UpdateLDCForCorrection(const CImageProcessingParams& imageProcParams, CorrectionState& state) {
+	if (m_pLDC == NULL) {
+		m_pLDC = new CLocalDensityCorr(*this, true);
+		state.LDCParametersChanged = true;
+	}
+	if (state.LDC) {
+		// maybe only partially constructed, we need fully constructed object here
+		m_pLDC->VerifyFullyConstructed();
+	}
+	if (state.LDCParametersChanged && m_pLDC->IsMaskAvailable()) {
+		m_pLDC->SetLDCAmount(imageProcParams.LightenShadows, imageProcParams.DarkenHighlights);
+	}
+}
+
+void CJPEGImage::UpdateRGBCorrectionLUT(const CImageProcessingParams& imageProcParams, const CorrectionState& state) {
+	if (!state.MustUse3ChannelLUT) {
+		delete[] m_pLUTRGB;
+		m_pLUTRGB = NULL;
+		return;
+	}
+
+	const CHistogram* pHistogram = m_pLDC->GetHistogram();
+	bool bSpecialHistogram = false;
+	if (state.AutoContrast && state.AutoContrastSection && m_bLDCOwned &&
+		(!state.AutoContrastSectionOld || state.CorrectionFactorChanged || state.ColorCastCorrChanged)) {
+		pHistogram = new CHistogram(*this, false);
+		bSpecialHistogram = true;
+		delete[] m_pLUTRGB;
+		m_pLUTRGB = NULL;
+	}
+
+	if (m_pLUTRGB == NULL || state.CorrectionFactorChanged || state.ColorCastCorrChanged ||
+		state.AutoContrast != state.AutoContrastOld) {
+		delete[] m_pLUTRGB;
+		float fColorCastCorrs[3] = {
+			(float)imageProcParams.CyanRed,
+			(float)imageProcParams.MagentaGreen,
+			(float)imageProcParams.YellowBlue
+		};
+		float fColorCorrFactor = 0.0f;
+		float fBrightnessCorrFactor = 0.0f;
+		float fContrastCorrFactor = 0.0f;
+		const float* pColorCorrAmounts = m_fColorCorrectionFactorsNull;
+		if (state.AutoContrast) {
+			fColorCorrFactor = (float)imageProcParams.ColorCorrectionFactor;
+			fBrightnessCorrFactor = 1.0f;
+			fContrastCorrFactor = (float)imageProcParams.ContrastCorrectionFactor;
+			pColorCorrAmounts = m_fColorCorrectionFactors;
+		}
+		m_pLUTRGB = CHistogramCorr::CalculateCorrectionLUT(*pHistogram, fColorCorrFactor, fBrightnessCorrFactor,
+			fColorCastCorrs, pColorCorrAmounts, fContrastCorrFactor);
+	}
+
+	if (bSpecialHistogram) {
+		delete pHistogram;
+	}
+}
+
+void CJPEGImage::UpdateCorrectionLUTs(const CImageProcessingParams& imageProcParams, const CorrectionState& state) {
+	if (state.ContrastOrGammaChanged || m_pLUTAllChannels == NULL) {
+		delete[] m_pLUTAllChannels;
+		m_pLUTAllChannels = state.NoContrastAndGammaLUT ? NULL :
+			CBasicProcessing::CreateSingleChannelLUT(imageProcParams.Contrast, imageProcParams.Gamma);
+	}
+
+	UpdateRGBCorrectionLUT(imageProcParams, state);
+
+	if (!state.MustUseSaturationLUTs) {
+		delete[] m_pSaturationLUTs;
+		m_pSaturationLUTs = NULL;
+	} else if (m_pSaturationLUTs == NULL || state.SaturationChanged) {
+		delete[] m_pSaturationLUTs;
+		m_pSaturationLUTs = CBasicProcessing::CreateColorSaturationLUTs(imageProcParams.Saturation);
+	}
+}
+
+void* CJPEGImage::ApplyLUTAndLDCPixels(const CImageProcessingParams& imageProcParams, const CorrectionState& state,
+	CSize fullTargetSize, CPoint targetOffset, void* pSourceDIB, CSize dibSize)
+{
+	uint8* pLUT = CHistogramCorr::CombineLUTs(m_pLUTAllChannels, m_pLUTRGB);
+	void* pResult = NULL;
+	if (state.LDC) {
+		pResult = CBasicProcessing::ApplyLDC32bpp(fullTargetSize, targetOffset, dibSize, m_pLDC->GetLDCMapSize(),
+			pSourceDIB, state.MustUseSaturationLUTs ? m_pSaturationLUTs : NULL, pLUT, m_pLDC->GetLDCMap(),
+			m_pLDC->GetBlackPt(), m_pLDC->GetWhitePt(), (float)imageProcParams.LightenShadowSteepness);
+	} else if (state.MustUseSaturationLUTs) {
+		pResult = CBasicProcessing::ApplySaturationAnd3ChannelLUT32bpp(dibSize.cx, dibSize.cy, pSourceDIB, m_pSaturationLUTs, pLUT);
+	} else {
+		pResult = CBasicProcessing::Apply3ChannelLUT32bpp(dibSize.cx, dibSize.cy, pSourceDIB, pLUT);
+	}
+	delete[] pLUT;
+	return pResult;
+}
+
+void CJPEGImage::ApplyDimmingAndGrid(void* pDIB, CSize dibSize, bool bUseDimming) {
+	if (pDIB == NULL) {
+		return;
+	}
+	if (bUseDimming) {
+		for (int i = 0; i < m_nNumDimRects; i++) {
+			CBasicProcessing::DimRectangle32bpp(dibSize.cx, dibSize.cy, pDIB,
+				m_pDimRects[i].Rect, m_pDimRects[i].Factor);
+		}
+	}
+	if (m_bShowGrid) {
+		DrawGridLines(pDIB, dibSize);
+	}
+}
+
 void* CJPEGImage::ApplyCorrectionLUTandLDC(const CImageProcessingParams & imageProcParams, EProcessingFlags eProcFlags,
 										   void * & pCachedTargetDIB, CSize fullTargetSize, CPoint targetOffset, 
 										   void * pSourceDIB, CSize dibSize,
 										   bool bGeometryChanged, bool bOnlyCheck, bool bCanTakeOwnershipOfSourceDIB, bool &bParametersChanged) {
 
-	bool bAutoContrast = GetProcessingFlag(eProcFlags, PFLAG_AutoContrast);
-	bool bAutoContrastOld = GetProcessingFlag(m_eProcFlags, PFLAG_AutoContrast);
-	bool bAutoContrastSection = GetProcessingFlag(eProcFlags, PFLAG_AutoContrastSection) && bAutoContrast;
-	bool bAutoContrastSectionOld = GetProcessingFlag(m_eProcFlags, PFLAG_AutoContrastSection);
-	bool bLDC = GetProcessingFlag(eProcFlags, PFLAG_LDC);
-	bool bLDCOld = GetProcessingFlag(m_eProcFlags, PFLAG_LDC);
+	CorrectionState state = EvaluateCorrectionState(imageProcParams, eProcFlags, bGeometryChanged);
+	bParametersChanged = state.MustReapplyLUTs || state.MustReapplyLDC;
 
-	bool bNoContrastAndGammaLUT = fabs(imageProcParams.Contrast) < 1e-4 && fabs(imageProcParams.Gamma - 1) < 1e-4;
-	bool bMustUseSaturationLUTs = fabs(imageProcParams.Saturation - 1.0) > 1e-4;
-	bool bNoColorCastCorrection = fabs(imageProcParams.CyanRed) < 1e-4 && fabs(imageProcParams.MagentaGreen) < 1e-4 &&
-		fabs(imageProcParams.YellowBlue) < 1e-4;
-	bool bNoLUTsApplied = bNoContrastAndGammaLUT && bNoColorCastCorrection && !bAutoContrast && !bMustUseSaturationLUTs;
-	bool bContrastOrGammaChanged = fabs(imageProcParams.Contrast - m_imageProcParams.Contrast) > 1e-4 ||
-		fabs(imageProcParams.Gamma - m_imageProcParams.Gamma) > 1e-4;
-	bool bColorCastCorrChanged = fabs(imageProcParams.CyanRed - m_imageProcParams.CyanRed) > 1e-4 ||
-		fabs(imageProcParams.MagentaGreen - m_imageProcParams.MagentaGreen) > 1e-4 ||
-		fabs(imageProcParams.YellowBlue - m_imageProcParams.YellowBlue) > 1e-4;
-	bool bCorrectionFactorChanged = fabs(imageProcParams.ColorCorrectionFactor-m_imageProcParams.ColorCorrectionFactor) > 1e-4 || 
-		fabs(imageProcParams.ContrastCorrectionFactor-m_imageProcParams.ContrastCorrectionFactor) > 1e-4;
-	bool bSaturationChanged = fabs(imageProcParams.Saturation - m_imageProcParams.Saturation) > 1e-4;
-	bool bMustReapplyLUTs = bAutoContrast != bAutoContrastOld || bAutoContrastSection != bAutoContrastSectionOld || bLDC != bLDCOld || 
-		bCorrectionFactorChanged || bContrastOrGammaChanged || bColorCastCorrChanged || bSaturationChanged;
-	bool bLDCParametersChanged = fabs(imageProcParams.LightenShadows - m_imageProcParams.LightenShadows) > 1e-4 ||
-		fabs(imageProcParams.DarkenHighlights - m_imageProcParams.DarkenHighlights) > 1e-4 ||
-		fabs(imageProcParams.LightenShadowSteepness - m_imageProcParams.LightenShadowSteepness) > 1e-4 ;
-	bool bMustReapplyLDC = bLDC && (!bLDCOld || bGeometryChanged || bLDCParametersChanged);
-	bool bMustUse3ChannelLUT = bAutoContrast || !bNoColorCastCorrection;
-	bool bUseDimming = m_bShowGrid || (m_pDimRects != NULL && m_bEnableDimming);
-
-	bParametersChanged = bMustReapplyLUTs || bMustReapplyLDC;
-
-	if (!bMustReapplyLUTs && !bMustReapplyLDC && pCachedTargetDIB != NULL) {
-		// consider special case that nothing is dimmed and no LUT and LDC is applied but
-		// processed pixel is here, we do not want to use it - in this case we just continue.
-		if (!(bNoLUTsApplied && !bUseDimming && !bLDC)) {
-			return pCachedTargetDIB;
-		}
+	if (CanReuseCachedTargetDIB(state, pCachedTargetDIB)) {
+		return pCachedTargetDIB;
 	}
 
 	// If it shall only be checked if this method would be able to reuse the existing pCachedTargetDIB, return
-	if (bOnlyCheck) {
+	if (bOnlyCheck || pSourceDIB == NULL) {
 		return NULL;
 	}
 
-	if (pSourceDIB == NULL) {
-		return NULL;
-	}
+	UpdateLDCForCorrection(imageProcParams, state);
+	UpdateCorrectionLUTs(imageProcParams, state);
 
-	// Recalculate LUTs if needed
-	if (bContrastOrGammaChanged || m_pLUTAllChannels == NULL) {
-		delete[] m_pLUTAllChannels;
-		m_pLUTAllChannels = bNoContrastAndGammaLUT ? NULL : CBasicProcessing::CreateSingleChannelLUT(imageProcParams.Contrast, imageProcParams.Gamma);
-	}
-
-	// Calculate LDC if needed
-	if (m_pLDC == NULL) {
-		m_pLDC = new CLocalDensityCorr(*this, true);
-		bLDCParametersChanged = true;
-	}
-	if (bLDC) {
-		// maybe only partially constructed, we need fully constructed object here
-		m_pLDC->VerifyFullyConstructed();
-	}
-	if (bLDCParametersChanged && m_pLDC->IsMaskAvailable()) {
-		m_pLDC->SetLDCAmount(imageProcParams.LightenShadows, imageProcParams.DarkenHighlights);
-	}
-
-	// Recalculate special histogram if needed
-	const CHistogram* pHistogram = m_pLDC->GetHistogram();
-	bool bSpecialHistogram = false;
-	if (bMustUse3ChannelLUT) {
-		if (bAutoContrast && bAutoContrastSection && m_bLDCOwned && (!bAutoContrastSectionOld || bCorrectionFactorChanged || bColorCastCorrChanged)) {
-			pHistogram = new CHistogram(*this, false);
-			bSpecialHistogram = true;
-			delete[] m_pLUTRGB;
-			m_pLUTRGB = NULL;
-		}
-	}
-	if (bMustUse3ChannelLUT && (m_pLUTRGB == NULL || bCorrectionFactorChanged || bColorCastCorrChanged ||
-		bAutoContrast != bAutoContrastOld)) {
-		delete[] m_pLUTRGB;
-		float fColorCastCorrs[3];
-		fColorCastCorrs[0] = (float) imageProcParams.CyanRed;
-		fColorCastCorrs[1] = (float) imageProcParams.MagentaGreen;
-		fColorCastCorrs[2] = (float) imageProcParams.YellowBlue;
-		float fColorCorrFactor = bAutoContrast ? (float) imageProcParams.ColorCorrectionFactor : 0.0f;
-		float fBrightnessCorrFactor = bAutoContrast ? 1.0f : 0.0f;
-		float fContrastCorrFactor = bAutoContrast ? (float) imageProcParams.ContrastCorrectionFactor : 0.0f;
-		m_pLUTRGB = CHistogramCorr::CalculateCorrectionLUT(*pHistogram, fColorCorrFactor, fBrightnessCorrFactor,
-			fColorCastCorrs, bAutoContrast ? m_fColorCorrectionFactors : m_fColorCorrectionFactorsNull, fContrastCorrFactor);
-	} else if (!bMustUse3ChannelLUT) {
-		delete[] m_pLUTRGB;
-		m_pLUTRGB = NULL;
-	}
-	if (bMustUseSaturationLUTs && (m_pSaturationLUTs == NULL || bSaturationChanged)) {
-		delete[] m_pSaturationLUTs;
-		m_pSaturationLUTs = CBasicProcessing::CreateColorSaturationLUTs(imageProcParams.Saturation);
-	} else if (!bMustUseSaturationLUTs) {
-		delete[] m_pSaturationLUTs;
-		m_pSaturationLUTs = NULL;
-	}
-	
 	delete[] (uint8*)pCachedTargetDIB;
 	pCachedTargetDIB = NULL;
-	if (bSpecialHistogram) {
-		delete pHistogram;
-	}
 
-	if (!bNoLUTsApplied || bLDC) {
+	if (!state.NoLUTsApplied || state.LDC) {
 		// LUT or/and LDC --> apply correction
-		uint8* pLUT = CHistogramCorr::CombineLUTs(m_pLUTAllChannels, m_pLUTRGB);
-		if (bLDC) {
-			pCachedTargetDIB = CBasicProcessing::ApplyLDC32bpp(fullTargetSize, targetOffset, dibSize, m_pLDC->GetLDCMapSize(),
-				pSourceDIB, bMustUseSaturationLUTs ? m_pSaturationLUTs : NULL, pLUT, m_pLDC->GetLDCMap(),
-				m_pLDC->GetBlackPt(), m_pLDC->GetWhitePt(), (float)imageProcParams.LightenShadowSteepness);
-		} else {
-			if (bMustUseSaturationLUTs) {
-				pCachedTargetDIB = CBasicProcessing::ApplySaturationAnd3ChannelLUT32bpp(dibSize.cx, dibSize.cy, pSourceDIB, m_pSaturationLUTs, pLUT);
-			} else {
-				pCachedTargetDIB = CBasicProcessing::Apply3ChannelLUT32bpp(dibSize.cx, dibSize.cy, pSourceDIB, pLUT);
-			}
-		}
-		delete[] pLUT;
+		pCachedTargetDIB = ApplyLUTAndLDCPixels(imageProcParams, state, fullTargetSize, targetOffset, pSourceDIB, dibSize);
 	} else if (bCanTakeOwnershipOfSourceDIB) {
 		// no LUTs, no LDC just take over ownership of source DIB if we are allowed
 		pCachedTargetDIB = pSourceDIB;
-	} else if (!bUseDimming) {
+	} else if (!state.UseDimming) {
 		// no LUTs, no LDC, no dimming --> return original pixels
 		return pSourceDIB;
 	} else {
 		// no LUTs, no LDC but dimming --> make copy of original pixels
-		if (dibSize.cx > 0 && dibSize.cy > 0) {
-			size_t nPixels = (size_t)dibSize.cx * (size_t)dibSize.cy;
-			pCachedTargetDIB = new(std::nothrow) uint32[nPixels];
-			if (pCachedTargetDIB != NULL) {
-				memcpy(pCachedTargetDIB, pSourceDIB, nPixels * 4);
-			}
-		}
+		pCachedTargetDIB = CopyDIBPixels(pSourceDIB, dibSize);
 	}
 
-	if (bUseDimming && pCachedTargetDIB != NULL) {
-		for (int i = 0; i < m_nNumDimRects; i++) {
-			CBasicProcessing::DimRectangle32bpp(dibSize.cx, dibSize.cy, pCachedTargetDIB, 
-				m_pDimRects[i].Rect, m_pDimRects[i].Factor);
-		}
-	}
-	if (m_bShowGrid && pCachedTargetDIB != NULL) {
-		DrawGridLines(pCachedTargetDIB, dibSize);
-	}
-
+	ApplyDimmingAndGrid(pCachedTargetDIB, dibSize, state.UseDimming);
 	return pCachedTargetDIB;
 }
 
@@ -1514,12 +1575,8 @@ int CJPEGImage::GetRotationFromEXIF(int nOrigRotation) {
 		// So check if the thumbnail orientation is the same as the image orientation.
 		// If not, it can be assumed that someone touched the pixels and we ignore the EXIF
 		// orientation.
-		if (m_pEXIFReader->GetThumbnailWidth() > 0 && m_pEXIFReader->GetThumbnailHeight() > 0) {
-			bool bWHOrig = m_nInitOrigWidth > m_nInitOrigHeight;
-			bool bWHThumb = m_pEXIFReader->GetThumbnailWidth() > m_pEXIFReader->GetThumbnailHeight();
-			if (bWHOrig != bWHThumb) {
-				return nOrigRotation;
-			}
+		if (!IsEXIFOrientationConsistentWithThumbnail()) {
+			return nOrigRotation;
 		}
 
 		switch (m_pEXIFReader->GetImageOrientation()) {

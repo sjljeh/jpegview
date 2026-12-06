@@ -854,23 +854,34 @@ bool CFileList::IsImageFile(const CString & sEnding) {
 	return false;
 }
 
-bool CFileList::TryReadingSlideShowList(const CString & sSlideShowFile) {
-	FILE *fptr;
-	if ((fptr = _wfopen(sSlideShowFile,L"rb")) == NULL) {
-		return false;
+static bool DetectUTF16WithoutBOM(const uint8* buff, int nLen) {
+	int nGood = 0;
+	for (int i = 0; i < nLen; i++) {
+		if (i & 1) {
+			if (buff[i] == 0) nGood++;
+		} else {
+			if (buff[i] != 0) nGood++;
+		}
 	}
-	// Try to detect if this is a UTF16 Unicode text file or a ANSI or UTF-8 coded file
+	return nGood > nLen * 2 / 3;
+}
+
+static FILE* OpenSlideShowFileDetectEncoding(const CString& sSlideShowFile, bool& bUnicode, int& nSeekPos) {
+	FILE* fptr = _wfopen(sSlideShowFile, L"rb");
+	if (fptr == NULL) {
+		return NULL;
+	}
+
+	// Try to detect if this is a UTF16 Unicode text file or an ANSI or UTF-8 coded file
 	const int NUMPROBE = 64;
 	uint8 buff[NUMPROBE + 1];
-	bool bUnicode = false;
+	bUnicode = false;
 	bool bUTF8Marker = false;
-	int nSeekPos = 0;
+	nSeekPos = 0;
 	int nRealProbe = (int)fread(buff, 1, NUMPROBE, fptr);
 	buff[nRealProbe] = 0;
-	if (nRealProbe < 16) {
-		// file is too short for a good guess
-		bUnicode = false;
-	} else {
+
+	if (nRealProbe >= 16) {
 		if (buff[0] == 0xFF && buff[1] == 0xFE) {
 			// Unicode byte order marker, only supporting little endian unicode files
 			bUnicode = true;
@@ -880,15 +891,7 @@ bool CFileList::TryReadingSlideShowList(const CString & sSlideShowFile) {
 			bUTF8Marker = true;
 		} else {
 			// Use a heuristic in case the BOM is missing
-			int nGood = 0;
-			for (int i = 0; i < nRealProbe; i++) {
-				if (i & 1) {
-					if (buff[i] == 0) nGood++;
-				} else {
-					if (buff[i] != 0) nGood++;
-				}
-			}
-			bUnicode = nGood > nRealProbe*2/3;
+			bUnicode = DetectUTF16WithoutBOM(buff, nRealProbe);
 		}
 	}
 
@@ -896,8 +899,9 @@ bool CFileList::TryReadingSlideShowList(const CString & sSlideShowFile) {
 	if (bUTF8Marker || bIsUTF8EncodedXML) {
 		// UTF-8 encoded text file, open the file in UTF-8 mode, it will be read as Unicode
 		fclose(fptr);
-		if ((fptr = _wfopen(sSlideShowFile,L"r, ccs=UTF-8")) == NULL) {
-			return false;
+		fptr = _wfopen(sSlideShowFile, L"r, ccs=UTF-8");
+		if (fptr == NULL) {
+			return NULL;
 		}
 		if (bIsUTF8EncodedXML) {
 			const char* pLt = strchr((char*)buff, '<');
@@ -908,13 +912,122 @@ bool CFileList::TryReadingSlideShowList(const CString & sSlideShowFile) {
 		bUnicode = true;
 	}
 
+	return fptr;
+}
+
+static bool ReadNextWideLine(const WCHAR*& pBuffer, int& nTotalChars, int nMaxChars,
+	WCHAR* lineBuff, int nLineBuffSize, int& nNumChars)
+{
+	const WCHAR* pRunning = pBuffer;
+	bool bIsNull = false;
+	nNumChars = 0;
+	while (nTotalChars < nMaxChars && *pRunning != L'\n' && nNumChars < nLineBuffSize) {
+		if (*pRunning == 0) {
+			bIsNull = true;
+		}
+		pRunning++;
+		nNumChars++;
+		nTotalChars++;
+	}
+	bool bValid = nNumChars < nLineBuffSize && !bIsNull;
+	if (bValid) {
+		memcpy(lineBuff, pBuffer, (size_t)(pRunning - pBuffer) * sizeof(WCHAR));
+	}
+	pBuffer = pRunning + 1;
+	nTotalChars++;
+	return bValid;
+}
+
+static bool ReadNextAnsiLine(const char*& pBuffer, int& nTotalChars, int nMaxChars,
+	WCHAR* lineBuff, int nLineBuffSize, int& nNumChars)
+{
+	const char* pRunning = pBuffer;
+	bool bIsNull = false;
+	nNumChars = 0;
+	while (nTotalChars < nMaxChars && *pRunning != '\n' && nNumChars < nLineBuffSize) {
+		if (*pRunning == 0) {
+			bIsNull = true;
+		}
+		pRunning++;
+		nNumChars++;
+		nTotalChars++;
+	}
+	bool bValid = nNumChars < nLineBuffSize && !bIsNull;
+	if (bValid) {
+		size_t nDummy;
+		mbstowcs_s(&nDummy, lineBuff, (size_t)nLineBuffSize, pBuffer, (size_t)(pRunning - pBuffer));
+	}
+	pBuffer = pRunning + 1;
+	nTotalChars++;
+	return bValid;
+}
+
+static WCHAR* FindFilePathStartInLine(WCHAR* lineBuff, bool& bRelativePath) {
+	bRelativePath = false;
+	WCHAR* pStart = wcsstr(lineBuff, L"\\\\");
+	if (pStart != NULL) {
+		return pStart;
+	}
+	pStart = wcsstr(lineBuff + 1, L":\\");
+	if (pStart != NULL) {
+		return pStart - 1;
+	}
+	// try to find file name with relative path
+	LPCWSTR* allFileEndings = GetSupportedFileEndingList();
+	for (int i = 0; i < nNumEndings; i++) {
+		pStart = Helpers::stristr(lineBuff, (LPCWSTR)(CString(L".") + allFileEndings[i]));
+		if (pStart != NULL) {
+			while (pStart >= lineBuff && *pStart != L'"' && *pStart != L'>') {
+				pStart--;
+			}
+			bRelativePath = true;
+			return pStart + 1;
+		}
+	}
+	return NULL;
+}
+
+void CFileList::ParseAndAddSlideShowLine(WCHAR* lineBuff, int nNumChars) {
+	lineBuff[nNumChars] = L'\n'; // force end
+	lineBuff[nNumChars + 1] = 0; // terminate line string
+
+	bool bRelativePath = false;
+	WCHAR* pStart = FindFilePathStartInLine(lineBuff, bRelativePath);
+	if (pStart == NULL) {
+		return;
+	}
+
+	// extract file name and add to list of files to show
+	WCHAR* pEnd = pStart;
+	while (*pEnd != 0 && *pEnd != L'\r' && *pEnd != L'\n' && *pEnd != L'"' && *pEnd != L'<') {
+		pEnd++;
+	}
+	*pEnd = 0;
+
+	CFindFile fileFind;
+	CString sPath = bRelativePath ? (m_sDirectory + L'\\' + pStart) : pStart;
+	if (fileFind.FindFile(sPath)) {
+		AddToFileList(m_fileList, fileFind, NULL);
+	}
+}
+
+bool CFileList::TryReadingSlideShowList(const CString & sSlideShowFile) {
+	bool bUnicode = false;
+	int nSeekPos = 0;
+	FILE* fptr = OpenSlideShowFileDetectEncoding(sSlideShowFile, bUnicode, nSeekPos);
+	if (fptr == NULL) {
+		return false;
+	}
+
 	int FILE_BUFFER_SIZE = CSettingsProvider::This().MaxSlideShowFileListSize() * 1024;
-	char* fileBuff = new char[FILE_BUFFER_SIZE];
-	char* fileBuffOrig = fileBuff;
-	wchar_t* wideFileBuff = (wchar_t*)fileBuff; // same buffer interpreted as Unicode
+	char* fileBuffOrig = new char[FILE_BUFFER_SIZE];
+	const char* fileBuff = fileBuffOrig;
+	const WCHAR* wideFileBuff = (const WCHAR*)fileBuffOrig; // same buffer interpreted as Unicode
 	fseek(fptr, nSeekPos, SEEK_SET);
-	int nRealFileSizeChars = (int)fread(fileBuff, 1, FILE_BUFFER_SIZE, fptr);
-	if (bUnicode) nRealFileSizeChars = nRealFileSizeChars/2;
+	int nRealFileSizeChars = (int)fread(fileBuffOrig, 1, FILE_BUFFER_SIZE, fptr);
+	if (bUnicode) {
+		nRealFileSizeChars = nRealFileSizeChars / 2;
+	}
 
 	const int LINE_BUFF_SIZE = 512;
 	WCHAR lineBuff[LINE_BUFF_SIZE + 1];
@@ -924,83 +1037,18 @@ bool CFileList::TryReadingSlideShowList(const CString & sSlideShowFile) {
 	do {
 		int nNumChars = 0;
 		if (bUnicode) {
-			wchar_t* pRunning = wideFileBuff;
-			bool bIsNull = false;
-			while (nTotalChars < nRealFileSizeChars && *pRunning != L'\n' && nNumChars < LINE_BUFF_SIZE) {
-				if (*pRunning == 0) {
-					bIsNull = true;
-				}
-				pRunning++; nNumChars++; nTotalChars++;
-			}
-			bValid = nNumChars < 512 && !bIsNull;
-			if (bValid) {
-				memcpy(lineBuff, wideFileBuff, (pRunning - wideFileBuff)*sizeof(WCHAR));
-			}
-			wideFileBuff = pRunning+1;
-			nTotalChars++;
+			bValid = ReadNextWideLine(wideFileBuff, nTotalChars, nRealFileSizeChars, lineBuff, LINE_BUFF_SIZE, nNumChars);
 		} else {
-			char* pRunning = fileBuff;
-			bool bIsNull = false;
-			while (nTotalChars < nRealFileSizeChars && *pRunning != '\n' && nNumChars < LINE_BUFF_SIZE) {
-				if (*pRunning == 0) {
-					bIsNull = true;
-				}
-				pRunning++; nNumChars++; nTotalChars++;
-			}
-			bValid = nNumChars < LINE_BUFF_SIZE && !bIsNull;
-			if (bValid) {
-				size_t nDummy;
-				mbstowcs_s(&nDummy, lineBuff, LINE_BUFF_SIZE, fileBuff, pRunning - fileBuff);
-			}
-			fileBuff = pRunning+1;
-			nTotalChars++;
+			bValid = ReadNextAnsiLine(fileBuff, nTotalChars, nRealFileSizeChars, lineBuff, LINE_BUFF_SIZE, nNumChars);
 		}
 		if (!bValid) {
 			// the file contains very long lines or null characters, it is most likely not a text file
-			fclose(fptr);
-			delete[] fileBuffOrig;
-			return false;
+			break;
 		}
-		// one line in lineBuff, check if there is a valid file name
-		bool bRelativePath = false;
-		lineBuff[nNumChars] = L'\n'; // force end
-		lineBuff[nNumChars + 1] = 0; // terminate line string
-		WCHAR* pStart = wcsstr(lineBuff, L"\\\\");
-		if (pStart == NULL) {
-			pStart = wcsstr(lineBuff+1, L":\\");
-			if (pStart != NULL) {
-				pStart--;
-			} else {
-				// try to find file name with relative path
-				LPCWSTR* allFileEndings = GetSupportedFileEndingList();
-				for (int i = 0; i < nNumEndings; i++) {
-					pStart = Helpers::stristr(lineBuff, (LPCWSTR)(CString(L".") + allFileEndings[i]));
-					if (pStart != NULL) {
-						while (pStart >= lineBuff && *pStart != L'"' && *pStart != L'>') pStart--;
-						pStart++;
-						bRelativePath = true;
-						break;
-					}
-				}
-			}
-			
-		}
-		if (pStart != NULL) {
-			// extract file name and add to list of files to show
-			WCHAR* pEnd = pStart;
-			while (*pEnd != 0 && *pEnd != L'\r' && *pEnd != L'\n' && *pEnd != L'"' && *pEnd != L'<') {
-				pEnd++;
-			}
-			*pEnd = 0;
-			CFindFile fileFind;
-			CString sPath = bRelativePath ? (m_sDirectory + L'\\' + pStart) : pStart;
-			if (fileFind.FindFile(sPath)) {
-				AddToFileList(m_fileList, fileFind, NULL);
-			}
-		}
+		ParseAndAddSlideShowLine(lineBuff, nNumChars);
 	} while (nTotalChars < nRealFileSizeChars);
 
 	fclose(fptr);
 	delete[] fileBuffOrig;
-	return true;
+	return bValid;
 }

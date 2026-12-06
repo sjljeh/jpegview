@@ -319,6 +319,17 @@ private:
 	CString ReplacePlaceholdersFileNameFormat(const CString& sFileNameFormat);
 	void ReadWriteableINISettings();
 
+	void InitINIPaths();
+	void LoadDisplayAndWindowSettings();
+	void LoadNavigationAndFileSettings();
+	void LoadImageProcessingSettings();
+	void LoadSlideshowAndPrintSettings();
+	void LoadUserAndOpenWithCommands();
+	void LoadUserCommands();
+	void LoadOpenWithCommands();
+	bool ReadSaveWithoutPromptSetting();
+	CString GetFolderPatternSetting(LPCWSTR sKey, const CString& sMyDocumentsFolder, const CString& sMyPicturesFolder);
+
 	LPCWSTR ReadUserIniString(LPCWSTR key);
 	LPCWSTR ReadGlobalIniString(LPCWSTR key);
 	LPCWSTR ReadIniString(LPCWSTR key, LPCWSTR fileName, IniHashMap*& keyMap, WCHAR*& pBuffer);
