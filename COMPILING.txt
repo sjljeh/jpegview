@@ -1,32 +1,43 @@
-JPEGView source code readme
+JPEGView Build Instructions
 ***************************
 
-To compile JPEGView you need:
+Requirements:
+- CMake 3.21+
+- Ninja (recommended)
+- Compiler (either):
+  - Visual Studio 2019, 2022, or 2026 (MSVC C++17 toolset)
+  - LLVM clang-cl + lld-link (with Windows SDK / MSVC STL)
+- Meson and NASM (when building the vendored dav1d / libjpeg-turbo fallback
+  submodules instead of providing system packages via CMAKE_PREFIX_PATH)
 
-- Visual Studio 2019 professional or community editions (JPEGView 32 and 64 bit versions supported)
-- Visual Studio 2017 professional or community editions (JPEGView 32 and 64 bit versions supported)
-  (Configured to build XP-compatible versions only, does not include all current features, does not include MSI installer)
-- Windows Template Library (WTL), Version 8.1+ (http://sourceforge.net/projects/wtl/) installed to
-  $(ProjectDir)..\..\deps\WTL-sf (This can be be automatically populated by cloning the submodule)
+Dependencies are resolved via find_package() / find_path() first, falling back
+automatically to the recursive git submodules / vendored libraries under deps/
+and extras/third_party/.
 
+Quick Start (MSVC — run from a Visual Studio Native Tools Command Prompt):
+  git clone --recursive <repo-url> jpegview
+  cd jpegview
+  cmake -G Ninja -S . -B build -DCMAKE_BUILD_TYPE=Release
+  cmake --build build
+  cmake --install build --prefix install
+  .\install\JPEGView.exe
 
-To compile the MSI installer, you need:
-- WiX Toolset v3.11 or later (https://wixtoolset.org/releases/)
-- WiX Toolset Visual Studio Extension for your version of Visual Studio
+Quick Start (LLVM clang-cl + lld-link — run from a Visual Studio Native Tools Command Prompt):
+  cmake -G Ninja -S . -B build -DCMAKE_BUILD_TYPE=Release ^
+    -DCMAKE_C_COMPILER=clang-cl ^
+    -DCMAKE_CXX_COMPILER=clang-cl ^
+    -DCMAKE_LINKER=lld-link
+  cmake --build build
+  cmake --install build --prefix install
+  .\install\JPEGView.exe
 
+CMake Options:
+- JPEGVIEW_USE_HANDWRITTEN_SIMD (default OFF):
+  Prefer portable, compiler-auto-vectorizable generic C++ image processing hot
+  paths by default. Set -DJPEGVIEW_USE_HANDWRITTEN_SIMD=ON to opt into the
+  legacy handwritten SSE2/AVX2 intrinsic compute kernels.
 
-Please note:
-- Windows XP SP2 or later is needed to run the 32-bit version (When built from VS2017).
-- 64-bit Windows 7 or later is needed to run the 64-bit version.
-
-
-NOTE: VS2019 is the current active JPEGView development environment.
-
-
-Legacy Solution files
-*********************
-
-NOTE: after the tag "last-cpp14-code", there is code that requires C++17.  This code will not work on previous versions of Visual Studio.
-      An #ifdef is used to disable that feature when compiling for standard below C++17
-
-Older solution files have been removed from the source tree.  If you still need them, clone the tag v1.2.45
+Code Formatting:
+- First-party code follows 4-space indentation, Allman braces, mandatory braces
+  on control-flow blocks, and an 80-column limit (.clang-format), alongside a
+  .clang-tidy configuration enforcing braces around statements.
