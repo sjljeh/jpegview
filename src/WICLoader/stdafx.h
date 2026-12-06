@@ -10,4 +10,3 @@
 
 #include <wincodec.h>
 #include <wincodecsdk.h>
-

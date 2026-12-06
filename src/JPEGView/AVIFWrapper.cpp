@@ -7,182 +7,222 @@
 #include "ICCProfileTransform.h"
 #include <mutex>
 
-struct AvifReader::avif_cache {
-	avifDecoder* decoder;
-	avifRGBImage rgb;
-	uint8_t* data;
-	size_t data_size;
-	void* transform;
+struct AvifReader::avif_cache
+{
+    avifDecoder* decoder;
+    avifRGBImage rgb;
+    uint8_t* data;
+    size_t data_size;
+    void* transform;
 };
 
 static std::recursive_mutex s_avifMutex;
 AvifReader::avif_cache AvifReader::cache = {};
 
 void* AvifReader::ReadImage(int& width,
-	int& height,
-	int& nchannels,
-	bool& has_animation,
-	int frame_index,
-	int& frame_count,
-	int& frame_time,
-	void*& exif_chunk,
-	bool& outOfMemory,
-	const void* buffer,
-	int sizebytes)
+                            int& height,
+                            int& nchannels,
+                            bool& has_animation,
+                            int frame_index,
+                            int& frame_count,
+                            int& frame_time,
+                            void*& exif_chunk,
+                            bool& outOfMemory,
+                            const void* buffer,
+                            int sizebytes)
 {
-	std::lock_guard<std::recursive_mutex> lock(s_avifMutex);
-	outOfMemory = false;
-	width = height = 0;
-	nchannels = 4;
-	has_animation = false;
-	exif_chunk = NULL;
+    std::lock_guard<std::recursive_mutex> lock(s_avifMutex);
+    outOfMemory = false;
+    width = height = 0;
+    nchannels = 4;
+    has_animation = false;
+    exif_chunk = NULL;
 
-	avifResult result;
-	int nthreads = 256; // sets maximum number of active threads allowed for libavif, default is 1
+    avifResult result;
+    int nthreads = 256;  // sets maximum number of active threads allowed for
+                         // libavif, default is 1
 
-	// Cache animations
-	if (cache.decoder == NULL) {
-		if (buffer == NULL || sizebytes <= 0) {
-			return NULL;
-		}
-		cache.data = (uint8_t*)malloc((size_t)sizebytes);
-		if (cache.data == NULL) {
-			outOfMemory = true;
-			return NULL;
-		}
-		memcpy(cache.data, buffer, (size_t)sizebytes);
-		cache.decoder = avifDecoderCreate();
-		if (cache.decoder == NULL) {
-			DeleteCache();
-			outOfMemory = true;
-			return NULL;
-		}
-		cache.decoder->maxThreads = nthreads;
-		cache.decoder->strictFlags = AVIF_STRICT_DISABLED;
-		result = avifDecoderSetIOMemory(cache.decoder, cache.data, (size_t)sizebytes);
-		if (result != AVIF_RESULT_OK) {
-			DeleteCache();
-			return NULL;
-		}
-		result = avifDecoderParse(cache.decoder);
-		if (result != AVIF_RESULT_OK) {
-			DeleteCache();
-			return NULL;
-		}
-		cache.rgb = {};
-		
-		cache.data_size = (size_t)sizebytes;
-	}
-	
-	// Decode a frame
-	result = avifDecoderNthImage(cache.decoder, frame_index);
-	if (result != AVIF_RESULT_OK) {
-		DeleteCache();
-		return NULL;
-	}
-	avifRGBImageSetDefaults(&cache.rgb, cache.decoder->image);
-	cache.rgb.depth = 8;
-	cache.rgb.format = AVIF_RGB_FORMAT_BGRA;
-	cache.rgb.maxThreads = nthreads;
+    // Cache animations
+    if (cache.decoder == NULL)
+    {
+        if (buffer == NULL || sizebytes <= 0)
+        {
+            return NULL;
+        }
+        cache.data = (uint8_t*)malloc((size_t)sizebytes);
+        if (cache.data == NULL)
+        {
+            outOfMemory = true;
+            return NULL;
+        }
+        memcpy(cache.data, buffer, (size_t)sizebytes);
+        cache.decoder = avifDecoderCreate();
+        if (cache.decoder == NULL)
+        {
+            DeleteCache();
+            outOfMemory = true;
+            return NULL;
+        }
+        cache.decoder->maxThreads = nthreads;
+        cache.decoder->strictFlags = AVIF_STRICT_DISABLED;
+        result = avifDecoderSetIOMemory(cache.decoder, cache.data,
+                                        (size_t)sizebytes);
+        if (result != AVIF_RESULT_OK)
+        {
+            DeleteCache();
+            return NULL;
+        }
+        result = avifDecoderParse(cache.decoder);
+        if (result != AVIF_RESULT_OK)
+        {
+            DeleteCache();
+            return NULL;
+        }
+        cache.rgb = {};
 
-	if (cache.rgb.width == 0 || cache.rgb.height == 0 ||
-		cache.rgb.width > MAX_IMAGE_DIMENSION || cache.rgb.height > MAX_IMAGE_DIMENSION) {
-		DeleteCache();
-		return NULL;
-	}
-	if ((double)cache.rgb.width * cache.rgb.height > MAX_IMAGE_PIXELS) {
-		DeleteCache();
-		outOfMemory = true;
-		return NULL;
-	}
+        cache.data_size = (size_t)sizebytes;
+    }
 
-	width = (int)cache.rgb.width;
-	height = (int)cache.rgb.height;
-	has_animation = cache.decoder->imageCount > 1;
-	frame_count = cache.decoder->imageCount;
-	frame_time = (int)(cache.decoder->imageTiming.duration * 1000.0);
+    // Decode a frame
+    result = avifDecoderNthImage(cache.decoder, frame_index);
+    if (result != AVIF_RESULT_OK)
+    {
+        DeleteCache();
+        return NULL;
+    }
+    avifRGBImageSetDefaults(&cache.rgb, cache.decoder->image);
+    cache.rgb.depth = 8;
+    cache.rgb.format = AVIF_RGB_FORMAT_BGRA;
+    cache.rgb.maxThreads = nthreads;
 
-	size_t size = (size_t)width * (size_t)nchannels * (size_t)height;
-	cache.rgb.pixels = new(std::nothrow) unsigned char[size];
-	if (cache.rgb.pixels == NULL) {
-		DeleteCache();
-		outOfMemory = true;
-		return NULL;
-	}
-	cache.rgb.rowBytes = (uint32_t)width * (uint32_t)nchannels;
-	result = avifImageYUVToRGB(cache.decoder->image, &cache.rgb);
-	if (result != AVIF_RESULT_OK) {
-		delete[] cache.rgb.pixels;
-		DeleteCache();
-		return NULL;
-	}
+    if (cache.rgb.width == 0 || cache.rgb.height == 0 ||
+        cache.rgb.width > MAX_IMAGE_DIMENSION ||
+        cache.rgb.height > MAX_IMAGE_DIMENSION)
+    {
+        DeleteCache();
+        return NULL;
+    }
+    if ((double)cache.rgb.width * cache.rgb.height > MAX_IMAGE_PIXELS)
+    {
+        DeleteCache();
+        outOfMemory = true;
+        return NULL;
+    }
 
-	// Handle clap, irot and imir boxes
-	avifTransformFlags flags = cache.decoder->image->transformFlags;
-	if (flags & AVIF_TRANSFORM_CLAP) {
-		avifCleanApertureBox* clap = &cache.decoder->image->clap;
-		avifCropRect crop;
-		avifDiagnostics diag;
-		if (avifCropRectConvertCleanApertureBox(&crop, clap, width, height, cache.decoder->image->yuvFormat, &diag)) {
-			POINT point = { (LONG)crop.x, (LONG)crop.y };
-			SIZE sz = { (LONG)crop.width, (LONG)crop.height };
-			void* pixels = CBasicProcessing::Crop32bpp(width, height, cache.rgb.pixels, CRect(point, sz));
-			if (pixels != NULL) {
-				delete[] cache.rgb.pixels;
-				cache.rgb.pixels = (uint8_t*)pixels;
-				width = crop.width;
-				height = crop.height;
-			}
-		}
-	}
-	if (flags & AVIF_TRANSFORM_IROT) {
-		int angle = 360 - cache.decoder->image->irot.angle * 90;
-		void* pixels = CBasicProcessing::Rotate32bpp(width, height, cache.rgb.pixels, angle);
-		if (pixels != NULL) {
-			delete[] cache.rgb.pixels;
-			cache.rgb.pixels = (uint8_t*)pixels;
-			if (angle != 180) {
-				int temp = width;
-				width = height;
-				height = temp;
-			}
-		}
-	}
-	if (flags & AVIF_TRANSFORM_IMIR) {
-		void* pixels = CBasicProcessing::Mirror32bpp(width, height, cache.rgb.pixels, cache.decoder->image->imir.axis);
-		if (pixels != NULL) {
-			delete[] cache.rgb.pixels;
-			cache.rgb.pixels = (uint8_t*)pixels;
-		}
-	}
+    width = (int)cache.rgb.width;
+    height = (int)cache.rgb.height;
+    has_animation = cache.decoder->imageCount > 1;
+    frame_count = cache.decoder->imageCount;
+    frame_time = (int)(cache.decoder->imageTiming.duration * 1000.0);
 
-	avifRWData icc = cache.decoder->image->icc;
-	if (cache.transform == NULL)
-		cache.transform = ICCProfileTransform::CreateTransform(icc.data, (unsigned int)icc.size, ICCProfileTransform::FORMAT_BGRA);
-	ICCProfileTransform::DoTransform(cache.transform, cache.rgb.pixels, cache.rgb.pixels, width, height);
+    size_t size = (size_t)width * (size_t)nchannels * (size_t)height;
+    cache.rgb.pixels = new (std::nothrow) unsigned char[size];
+    if (cache.rgb.pixels == NULL)
+    {
+        DeleteCache();
+        outOfMemory = true;
+        return NULL;
+    }
+    cache.rgb.rowBytes = (uint32_t)width * (uint32_t)nchannels;
+    result = avifImageYUVToRGB(cache.decoder->image, &cache.rgb);
+    if (result != AVIF_RESULT_OK)
+    {
+        delete[] cache.rgb.pixels;
+        DeleteCache();
+        return NULL;
+    }
 
-	avifRWData exif = cache.decoder->image->exif;
-	if (exif.size > 8 && exif.size < 65528 && exif.data != NULL) {
-		exif_chunk = malloc(exif.size + 10);
-		if (exif_chunk != NULL) {
-			memcpy(exif_chunk, "\xFF\xE1\0\0Exif\0\0", 10);
-			*((unsigned short*)exif_chunk + 1) = _byteswap_ushort((unsigned short)(exif.size + 8));
-			memcpy((uint8_t*)exif_chunk + 10, exif.data, exif.size);
-		}
-	}
+    // Handle clap, irot and imir boxes
+    avifTransformFlags flags = cache.decoder->image->transformFlags;
+    if (flags & AVIF_TRANSFORM_CLAP)
+    {
+        avifCleanApertureBox* clap = &cache.decoder->image->clap;
+        avifCropRect crop;
+        avifDiagnostics diag;
+        if (avifCropRectConvertCleanApertureBox(&crop, clap, width, height,
+                                                cache.decoder->image->yuvFormat,
+                                                &diag))
+        {
+            POINT point = {(LONG)crop.x, (LONG)crop.y};
+            SIZE sz = {(LONG)crop.width, (LONG)crop.height};
+            void* pixels = CBasicProcessing::Crop32bpp(
+                width, height, cache.rgb.pixels, CRect(point, sz));
+            if (pixels != NULL)
+            {
+                delete[] cache.rgb.pixels;
+                cache.rgb.pixels = (uint8_t*)pixels;
+                width = crop.width;
+                height = crop.height;
+            }
+        }
+    }
+    if (flags & AVIF_TRANSFORM_IROT)
+    {
+        int angle = 360 - cache.decoder->image->irot.angle * 90;
+        void* pixels = CBasicProcessing::Rotate32bpp(width, height,
+                                                     cache.rgb.pixels, angle);
+        if (pixels != NULL)
+        {
+            delete[] cache.rgb.pixels;
+            cache.rgb.pixels = (uint8_t*)pixels;
+            if (angle != 180)
+            {
+                int temp = width;
+                width = height;
+                height = temp;
+            }
+        }
+    }
+    if (flags & AVIF_TRANSFORM_IMIR)
+    {
+        void* pixels = CBasicProcessing::Mirror32bpp(
+            width, height, cache.rgb.pixels, cache.decoder->image->imir.axis);
+        if (pixels != NULL)
+        {
+            delete[] cache.rgb.pixels;
+            cache.rgb.pixels = (uint8_t*)pixels;
+        }
+    }
 
-	void* pPixelData = cache.rgb.pixels;
-	if (!has_animation)
-		DeleteCache();
+    avifRWData icc = cache.decoder->image->icc;
+    if (cache.transform == NULL)
+    {
+        cache.transform = ICCProfileTransform::CreateTransform(
+            icc.data, (unsigned int)icc.size, ICCProfileTransform::FORMAT_BGRA);
+    }
+    ICCProfileTransform::DoTransform(cache.transform, cache.rgb.pixels,
+                                     cache.rgb.pixels, width, height);
 
-	return pPixelData;
+    avifRWData exif = cache.decoder->image->exif;
+    if (exif.size > 8 && exif.size < 65528 && exif.data != NULL)
+    {
+        exif_chunk = malloc(exif.size + 10);
+        if (exif_chunk != NULL)
+        {
+            memcpy(exif_chunk, "\xFF\xE1\0\0Exif\0\0", 10);
+            *((unsigned short*)exif_chunk + 1) =
+                _byteswap_ushort((unsigned short)(exif.size + 8));
+            memcpy((uint8_t*)exif_chunk + 10, exif.data, exif.size);
+        }
+    }
+
+    void* pPixelData = cache.rgb.pixels;
+    if (!has_animation)
+    {
+        DeleteCache();
+    }
+
+    return pPixelData;
 }
 
-void AvifReader::DeleteCache() {
-	std::lock_guard<std::recursive_mutex> lock(s_avifMutex);
-	if (cache.decoder)
-		avifDecoderDestroy(cache.decoder);
-	free(cache.data);
-	ICCProfileTransform::DeleteTransform(cache.transform);
-	cache = {};
+void AvifReader::DeleteCache()
+{
+    std::lock_guard<std::recursive_mutex> lock(s_avifMutex);
+    if (cache.decoder)
+    {
+        avifDecoderDestroy(cache.decoder);
+    }
+    free(cache.data);
+    ICCProfileTransform::DeleteTransform(cache.transform);
+    cache = {};
 }

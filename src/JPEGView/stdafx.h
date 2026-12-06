@@ -5,19 +5,19 @@
 #pragma once
 
 // Change these values to use different versions
-#define WINVER		0x0501
-#define _WIN32_WINNT	0x0501
-#define _WIN32_IE	0x0600
-#define _RICHEDIT_VER	0x0300
+#define WINVER 0x0501
+#define _WIN32_WINNT 0x0501
+#define _WIN32_IE 0x0600
+#define _RICHEDIT_VER 0x0300
 
 #define _CRT_SECURE_NO_DEPRECATE
 
 #include <wchar.h>
 #include <atlbase.h>
 #pragma warning(push)
-#pragma warning(disable:4996)
-#pragma warning(disable:4838)
-#pragma warning(disable:4302)
+#pragma warning(disable : 4996)
+#pragma warning(disable : 4838)
+#pragma warning(disable : 4302)
 #include <atlapp.h>
 #include <assert.h>
 
@@ -44,7 +44,8 @@ extern CAppModule _Module;
 #define VK_PLUS 0x6b
 #define VK_MINUS 0x6d
 
-// a type that has enough bits to hold a pointer and allowing arithmetic operations
+// a type that has enough bits to hold a pointer and allowing arithmetic
+// operations
 #ifdef _WIN64
 #define PTR_INTEGRAL_TYPE unsigned long long
 #else

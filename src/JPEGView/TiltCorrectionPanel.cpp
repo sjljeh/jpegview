@@ -6,7 +6,15 @@
 // CTiltCorrectionPanel
 /////////////////////////////////////////////////////////////////////////////////////////////
 
-CTiltCorrectionPanel::CTiltCorrectionPanel(HWND hWnd, INotifiyMouseCapture* pNotifyMouseCapture, CPanel* pImageProcPanel) 
-: CTransformPanel(hWnd, pNotifyMouseCapture, pImageProcPanel, CNLS::GetString(L"Perspective Correction"),
-				  CNLS::GetString(L"Auto crop corrected image (avoids black border)")) {
+CTiltCorrectionPanel::CTiltCorrectionPanel(
+    HWND hWnd,
+    INotifiyMouseCapture* pNotifyMouseCapture,
+    CPanel* pImageProcPanel)
+    : CTransformPanel(
+          hWnd,
+          pNotifyMouseCapture,
+          pImageProcPanel,
+          CNLS::GetString(L"Perspective Correction"),
+          CNLS::GetString(L"Auto crop corrected image (avoids black border)"))
+{
 }

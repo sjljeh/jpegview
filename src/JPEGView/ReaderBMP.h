@@ -6,8 +6,9 @@ class CJPEGImage;
 class CReaderBMP
 {
 public:
-	// Returns NULL in case of errors
-	static CJPEGImage* ReadBmpImage(LPCWSTR strFileName, bool& bOutOfMemory);
+    // Returns NULL in case of errors
+    static CJPEGImage* ReadBmpImage(LPCWSTR strFileName, bool& bOutOfMemory);
+
 private:
-	CReaderBMP(void);
+    CReaderBMP(void);
 };

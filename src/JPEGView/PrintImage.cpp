@@ -8,174 +8,265 @@
 #include "PrintParameters.h"
 
 // Converts 1/10 mm to inch
-static double Mm10ToInch(double value) {
-	return value * 0.01 / 2.54;
+static double Mm10ToInch(double value)
+{
+    return value * 0.01 / 2.54;
 }
 
-static void FreePrinterSelectionDlg(CPrintDialogEx*& pDlg) {
-	if (pDlg != NULL) {
-		if (pDlg->m_pdex.hDevMode != NULL) {
-			::GlobalFree(pDlg->m_pdex.hDevMode);
-			pDlg->m_pdex.hDevMode = NULL;
-		}
-		if (pDlg->m_pdex.hDevNames != NULL) {
-			::GlobalFree(pDlg->m_pdex.hDevNames);
-			pDlg->m_pdex.hDevNames = NULL;
-		}
-		delete pDlg;
-		pDlg = NULL;
-	}
+static void FreePrinterSelectionDlg(CPrintDialogEx*& pDlg)
+{
+    if (pDlg != NULL)
+    {
+        if (pDlg->m_pdex.hDevMode != NULL)
+        {
+            ::GlobalFree(pDlg->m_pdex.hDevMode);
+            pDlg->m_pdex.hDevMode = NULL;
+        }
+        if (pDlg->m_pdex.hDevNames != NULL)
+        {
+            ::GlobalFree(pDlg->m_pdex.hDevNames);
+            pDlg->m_pdex.hDevNames = NULL;
+        }
+        delete pDlg;
+        pDlg = NULL;
+    }
 }
 
-CPrintImage::~CPrintImage() {
-	FreePrinterSelectionDlg(m_pPrinterSelectionDlg);
-	delete m_pPrintParameters;
-	m_pPrintParameters = NULL;
+CPrintImage::~CPrintImage()
+{
+    FreePrinterSelectionDlg(m_pPrinterSelectionDlg);
+    delete m_pPrintParameters;
+    m_pPrintParameters = NULL;
 }
 
-void CPrintImage::ClearOffsets() {
-	if (m_pPrintParameters != NULL) {
-		m_pPrintParameters->OffsetX = m_pPrintParameters->OffsetY = 0;
-	}
+void CPrintImage::ClearOffsets()
+{
+    if (m_pPrintParameters != NULL)
+    {
+        m_pPrintParameters->OffsetX = m_pPrintParameters->OffsetY = 0;
+    }
 }
 
-bool CPrintImage::Print(HWND hWnd, CJPEGImage * pImage, const CImageProcessingParams& procParams,
-	EProcessingFlags eFlags, LPCWSTR fileName) {
-	if (pImage == NULL) {
-		return false;
-	}
+bool CPrintImage::Print(HWND hWnd,
+                        CJPEGImage* pImage,
+                        const CImageProcessingParams& procParams,
+                        EProcessingFlags eFlags,
+                        LPCWSTR fileName)
+{
+    if (pImage == NULL)
+    {
+        return false;
+    }
 
-	if (m_pPrintParameters == NULL) {
-		m_pPrintParameters = new CPrintParameters(m_defaultMargin, m_defaultPrintWidth);
-	}
+    if (m_pPrintParameters == NULL)
+    {
+        m_pPrintParameters =
+            new CPrintParameters(m_defaultMargin, m_defaultPrintWidth);
+    }
 
-	if (m_pPrinterSelectionDlg == NULL) {
-		m_pPrinterSelectionDlg = new CPrintDialogEx(PD_ALLPAGES | PD_USEDEVMODECOPIES | PD_NOPAGENUMS | PD_NOSELECTION | PD_NOCURRENTPAGE, hWnd);
-		HCURSOR hOldCursor = ::SetCursor(::LoadCursor(NULL, IDC_WAIT));
-		HRESULT res = m_pPrinterSelectionDlg->GetDefaults();
-		::SetCursor(hOldCursor);
-		m_pPrinterSelectionDlg->m_pdex.Flags &= ~PD_RETURNDEFAULT;
-		if (res != S_OK) {
-			FreePrinterSelectionDlg(m_pPrinterSelectionDlg);
-			return false;
-		}
-	}
+    if (m_pPrinterSelectionDlg == NULL)
+    {
+        m_pPrinterSelectionDlg = new CPrintDialogEx(
+            PD_ALLPAGES | PD_USEDEVMODECOPIES | PD_NOPAGENUMS | PD_NOSELECTION |
+                PD_NOCURRENTPAGE,
+            hWnd);
+        HCURSOR hOldCursor = ::SetCursor(::LoadCursor(NULL, IDC_WAIT));
+        HRESULT res = m_pPrinterSelectionDlg->GetDefaults();
+        ::SetCursor(hOldCursor);
+        m_pPrinterSelectionDlg->m_pdex.Flags &= ~PD_RETURNDEFAULT;
+        if (res != S_OK)
+        {
+            FreePrinterSelectionDlg(m_pPrinterSelectionDlg);
+            return false;
+        }
+    }
 
-	CPrintDlg printDlg(m_pPrintParameters, m_pPrinterSelectionDlg, m_pPrinterSelectionDlg->GetDevMode(), m_pPrinterSelectionDlg->GetDeviceName(),
-		m_pPrinterSelectionDlg->GetPortName(), pImage, procParams, eFlags);
-	bool bPrinted = false;
-	if (printDlg.DoModal(hWnd) == IDOK) {
-		bPrinted = DoPrint(printDlg.GetPrinterDC(), m_pPrintParameters, pImage, procParams, eFlags, fileName);
-	}
+    CPrintDlg printDlg(m_pPrintParameters, m_pPrinterSelectionDlg,
+                       m_pPrinterSelectionDlg->GetDevMode(),
+                       m_pPrinterSelectionDlg->GetDeviceName(),
+                       m_pPrinterSelectionDlg->GetPortName(), pImage,
+                       procParams, eFlags);
+    bool bPrinted = false;
+    if (printDlg.DoModal(hWnd) == IDOK)
+    {
+        bPrinted = DoPrint(printDlg.GetPrinterDC(), m_pPrintParameters, pImage,
+                           procParams, eFlags, fileName);
+    }
 
-	if (printDlg.GetPrinterDC() != NULL) {
-		::DeleteDC(printDlg.GetPrinterDC());
-	}
-	return bPrinted;
+    if (printDlg.GetPrinterDC() != NULL)
+    {
+        ::DeleteDC(printDlg.GetPrinterDC());
+    }
+    return bPrinted;
 }
 
-bool CPrintImage::DoPrint(HDC hPrinterDC, CPrintParameters* pPrintParameters, CJPEGImage * pImage, const CImageProcessingParams& procParams,
-	EProcessingFlags eFlags, LPCWSTR fileName) {
-	if (hPrinterDC == NULL || pImage == NULL || pImage->OrigWidth() <= 0 || pImage->OrigHeight() <= 0) {
-		return false;
-	}
+bool CPrintImage::DoPrint(HDC hPrinterDC,
+                          CPrintParameters* pPrintParameters,
+                          CJPEGImage* pImage,
+                          const CImageProcessingParams& procParams,
+                          EProcessingFlags eFlags,
+                          LPCWSTR fileName)
+{
+    if (hPrinterDC == NULL || pImage == NULL || pImage->OrigWidth() <= 0 ||
+        pImage->OrigHeight() <= 0)
+    {
+        return false;
+    }
 
-	bool bSuccess = false;
-	DOCINFO docInfo{};
-	docInfo.cbSize = sizeof(DOCINFO);
-	docInfo.lpszDocName = fileName;
+    bool bSuccess = false;
+    DOCINFO docInfo{};
+    docInfo.cbSize = sizeof(DOCINFO);
+    docInfo.lpszDocName = fileName;
 
-	if (::StartDoc(hPrinterDC, &docInfo) > 0) {
-		HCURSOR hOldCursor = ::SetCursor(::LoadCursor(NULL, IDC_WAIT));
-		int dpiX = ::GetDeviceCaps(hPrinterDC, LOGPIXELSX);
-		int dpiY = ::GetDeviceCaps(hPrinterDC, LOGPIXELSY);
-		int pixelsX = ::GetDeviceCaps(hPrinterDC, HORZRES);
-		int pixelsY = ::GetDeviceCaps(hPrinterDC, VERTRES);
-		if (dpiX <= 0 || dpiY <= 0) {
-			::AbortDoc(hPrinterDC);
-			::SetCursor(hOldCursor);
-			return false;
-		}
-		double dpiRatio = (double)dpiY / dpiX;
+    if (::StartDoc(hPrinterDC, &docInfo) > 0)
+    {
+        HCURSOR hOldCursor = ::SetCursor(::LoadCursor(NULL, IDC_WAIT));
+        int dpiX = ::GetDeviceCaps(hPrinterDC, LOGPIXELSX);
+        int dpiY = ::GetDeviceCaps(hPrinterDC, LOGPIXELSY);
+        int pixelsX = ::GetDeviceCaps(hPrinterDC, HORZRES);
+        int pixelsY = ::GetDeviceCaps(hPrinterDC, VERTRES);
+        if (dpiX <= 0 || dpiY <= 0)
+        {
+            ::AbortDoc(hPrinterDC);
+            ::SetCursor(hOldCursor);
+            return false;
+        }
+        double dpiRatio = (double)dpiY / dpiX;
 
-		int physicalWidth = ::GetDeviceCaps(hPrinterDC, PHYSICALWIDTH);
-		int physicalHeight = ::GetDeviceCaps(hPrinterDC, PHYSICALHEIGHT);
-		int physicalOffsetX = ::GetDeviceCaps(hPrinterDC, PHYSICALOFFSETX);
-		int physicalOffsetY = ::GetDeviceCaps(hPrinterDC, PHYSICALOFFSETY);
+        int physicalWidth = ::GetDeviceCaps(hPrinterDC, PHYSICALWIDTH);
+        int physicalHeight = ::GetDeviceCaps(hPrinterDC, PHYSICALHEIGHT);
+        int physicalOffsetX = ::GetDeviceCaps(hPrinterDC, PHYSICALOFFSETX);
+        int physicalOffsetY = ::GetDeviceCaps(hPrinterDC, PHYSICALOFFSETY);
 
-		CRect margins(Helpers::RoundToInt(dpiX * Mm10ToInch(pPrintParameters->MarginLeft)),
-			Helpers::RoundToInt(dpiY * Mm10ToInch(pPrintParameters->MarginTop)),
-			Helpers::RoundToInt(dpiX * Mm10ToInch(pPrintParameters->MarginRight)),
-			Helpers::RoundToInt(dpiY * Mm10ToInch(pPrintParameters->MarginBottom)));
+        CRect margins(
+            Helpers::RoundToInt(dpiX *
+                                Mm10ToInch(pPrintParameters->MarginLeft)),
+            Helpers::RoundToInt(dpiY * Mm10ToInch(pPrintParameters->MarginTop)),
+            Helpers::RoundToInt(dpiX *
+                                Mm10ToInch(pPrintParameters->MarginRight)),
+            Helpers::RoundToInt(dpiY *
+                                Mm10ToInch(pPrintParameters->MarginBottom)));
 
-		CRect paperArea(margins.left - physicalOffsetX, margins.top - physicalOffsetY,
-			pixelsX - (margins.right - (physicalWidth - physicalOffsetX - pixelsX)),
-			pixelsY - (margins.bottom - (physicalHeight - physicalOffsetY - pixelsY)));
+        CRect paperArea(
+            margins.left - physicalOffsetX, margins.top - physicalOffsetY,
+            pixelsX -
+                (margins.right - (physicalWidth - physicalOffsetX - pixelsX)),
+            pixelsY - (margins.bottom -
+                       (physicalHeight - physicalOffsetY - pixelsY)));
 
-		// clip against physical borders
-		paperArea = CRect(max(0, paperArea.left), max(0, paperArea.top), min(pixelsX, paperArea.right), min(pixelsY, paperArea.bottom));
+        // clip against physical borders
+        paperArea = CRect(max(0, paperArea.left), max(0, paperArea.top),
+                          min(pixelsX, paperArea.right),
+                          min(pixelsY, paperArea.bottom));
 
-		if (::StartPage(hPrinterDC) > 0) {
-			CRect printableRect = paperArea;
-			CSize paperSize(physicalWidth, physicalHeight);
-			CSize imageSize;
-			if (pPrintParameters->FitToPaper) {
-				imageSize = Helpers::FitRectIntoRect(CSize(pImage->OrigWidth(), Helpers::RoundToInt(pImage->OrigHeight() * dpiRatio)),
-					printableRect).Size();
-			} else if (pPrintParameters->FillWithCrop) {
-				imageSize = Helpers::FillRectAroundRect(CSize(pImage->OrigWidth(), Helpers::RoundToInt(pImage->OrigHeight() * dpiRatio)),
-					printableRect).Size(); 
-			} else {
-				double imageAR = (double)pImage->OrigHeight() / pImage->OrigWidth();
-				imageSize = CSize(Helpers::RoundToInt(dpiX * Mm10ToInch(pPrintParameters->PrintWidth)),
-					Helpers::RoundToInt(dpiY * Mm10ToInch(pPrintParameters->PrintWidth) * imageAR));
-			}
-			
-			CRect imageRect = CPrintDlg::Align(imageSize, printableRect, pPrintParameters->AlignmentX, pPrintParameters->AlignmentY);
-			CPoint offsets(Helpers::RoundToInt(dpiX * Mm10ToInch(pPrintParameters->OffsetX)), Helpers::RoundToInt(dpiY * Mm10ToInch(pPrintParameters->OffsetY)));
-			imageRect.OffsetRect(CPrintDlg::LimitOffset(imageRect, printableRect, offsets));
+        if (::StartPage(hPrinterDC) > 0)
+        {
+            CRect printableRect = paperArea;
+            CSize paperSize(physicalWidth, physicalHeight);
+            CSize imageSize;
+            if (pPrintParameters->FitToPaper)
+            {
+                imageSize = Helpers::FitRectIntoRect(
+                                CSize(pImage->OrigWidth(),
+                                      Helpers::RoundToInt(pImage->OrigHeight() *
+                                                          dpiRatio)),
+                                printableRect)
+                                .Size();
+            }
+            else if (pPrintParameters->FillWithCrop)
+            {
+                imageSize = Helpers::FillRectAroundRect(
+                                CSize(pImage->OrigWidth(),
+                                      Helpers::RoundToInt(pImage->OrigHeight() *
+                                                          dpiRatio)),
+                                printableRect)
+                                .Size();
+            }
+            else
+            {
+                double imageAR =
+                    (double)pImage->OrigHeight() / pImage->OrigWidth();
+                imageSize =
+                    CSize(Helpers::RoundToInt(
+                              dpiX * Mm10ToInch(pPrintParameters->PrintWidth)),
+                          Helpers::RoundToInt(
+                              dpiY * Mm10ToInch(pPrintParameters->PrintWidth) *
+                              imageAR));
+            }
 
-			CRect clippedRect;
-			clippedRect.IntersectRect(imageRect, printableRect);
-			CSize clippedImageSize = clippedRect.Size();
+            CRect imageRect = CPrintDlg::Align(imageSize, printableRect,
+                                               pPrintParameters->AlignmentX,
+                                               pPrintParameters->AlignmentY);
+            CPoint offsets(Helpers::RoundToInt(
+                               dpiX * Mm10ToInch(pPrintParameters->OffsetX)),
+                           Helpers::RoundToInt(
+                               dpiY * Mm10ToInch(pPrintParameters->OffsetY)));
+            imageRect.OffsetRect(
+                CPrintDlg::LimitOffset(imageRect, printableRect, offsets));
 
-			CSize dibSize = pPrintParameters->ScaleByPrinterDriver ? pImage->OrigSize() : clippedImageSize;
-			CSize fullTargetSize = pPrintParameters->ScaleByPrinterDriver ? dibSize : imageSize;
-			CPoint offset = pPrintParameters->ScaleByPrinterDriver ? CPoint(0, 0) : CPoint(max(0, printableRect.left - imageRect.left), max(0, printableRect.top - imageRect.top));
+            CRect clippedRect;
+            clippedRect.IntersectRect(imageRect, printableRect);
+            CSize clippedImageSize = clippedRect.Size();
 
-			pImage->EnableDimming(false);
-			void* pDIBData = pImage->GetDIB(fullTargetSize, dibSize, offset, procParams, eFlags);
-			pImage->EnableDimming(true);
+            CSize dibSize = pPrintParameters->ScaleByPrinterDriver
+                                ? pImage->OrigSize()
+                                : clippedImageSize;
+            CSize fullTargetSize =
+                pPrintParameters->ScaleByPrinterDriver ? dibSize : imageSize;
+            CPoint offset =
+                pPrintParameters->ScaleByPrinterDriver
+                    ? CPoint(0, 0)
+                    : CPoint(max(0, printableRect.left - imageRect.left),
+                             max(0, printableRect.top - imageRect.top));
 
-			if (pDIBData != NULL) {
-				BITMAPINFO bmInfo{};
-				bmInfo.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
-				bmInfo.bmiHeader.biWidth = dibSize.cx;
-				bmInfo.bmiHeader.biHeight = -dibSize.cy;
-				bmInfo.bmiHeader.biPlanes = 1;
-				bmInfo.bmiHeader.biBitCount = 32;
-				bmInfo.bmiHeader.biCompression = BI_RGB;
-				::IntersectClipRect(hPrinterDC, printableRect.left, printableRect.top, printableRect.right, printableRect.bottom);
-				if (pPrintParameters->ScaleByPrinterDriver) {
-					::StretchDIBits(hPrinterDC, imageRect.left, imageRect.top, imageRect.Width(), imageRect.Height(),
-						0, 0, pImage->OrigWidth(), pImage->OrigHeight(), pDIBData, &bmInfo, DIB_RGB_COLORS, SRCCOPY);
-				} else {
-					::SetDIBitsToDevice(hPrinterDC, clippedRect.left, clippedRect.top, clippedRect.Width(), clippedRect.Height(), 0, 0, 0,
-						clippedRect.Height(), pDIBData, &bmInfo, DIB_RGB_COLORS);
-				}
-				bSuccess = true;
-			}
+            pImage->EnableDimming(false);
+            void* pDIBData = pImage->GetDIB(fullTargetSize, dibSize, offset,
+                                            procParams, eFlags);
+            pImage->EnableDimming(true);
 
-			::EndPage(hPrinterDC);
-		}
+            if (pDIBData != NULL)
+            {
+                BITMAPINFO bmInfo{};
+                bmInfo.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+                bmInfo.bmiHeader.biWidth = dibSize.cx;
+                bmInfo.bmiHeader.biHeight = -dibSize.cy;
+                bmInfo.bmiHeader.biPlanes = 1;
+                bmInfo.bmiHeader.biBitCount = 32;
+                bmInfo.bmiHeader.biCompression = BI_RGB;
+                ::IntersectClipRect(hPrinterDC, printableRect.left,
+                                    printableRect.top, printableRect.right,
+                                    printableRect.bottom);
+                if (pPrintParameters->ScaleByPrinterDriver)
+                {
+                    ::StretchDIBits(hPrinterDC, imageRect.left, imageRect.top,
+                                    imageRect.Width(), imageRect.Height(), 0, 0,
+                                    pImage->OrigWidth(), pImage->OrigHeight(),
+                                    pDIBData, &bmInfo, DIB_RGB_COLORS, SRCCOPY);
+                }
+                else
+                {
+                    ::SetDIBitsToDevice(hPrinterDC, clippedRect.left,
+                                        clippedRect.top, clippedRect.Width(),
+                                        clippedRect.Height(), 0, 0, 0,
+                                        clippedRect.Height(), pDIBData, &bmInfo,
+                                        DIB_RGB_COLORS);
+                }
+                bSuccess = true;
+            }
 
-		if (bSuccess) {
-			::EndDoc(hPrinterDC);
-		} else {
-			::AbortDoc(hPrinterDC);
-		}
+            ::EndPage(hPrinterDC);
+        }
 
-		::SetCursor(hOldCursor);
-	}
-	return bSuccess;
+        if (bSuccess)
+        {
+            ::EndDoc(hPrinterDC);
+        }
+        else
+        {
+            ::AbortDoc(hPrinterDC);
+        }
+
+        ::SetCursor(hOldCursor);
+    }
+    return bSuccess;
 }
