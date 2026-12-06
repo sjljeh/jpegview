@@ -11,8 +11,6 @@ static const WCHAR* SECTION_NAME = L"JPEGView";
 static float COLOR_CORR_DEFAULT_FACTORS[6] = {0.2f, 0.1f, 0.3f,
                                               0.3f, 0.3f, 0.15f};
 
-CSettingsProvider* CSettingsProvider::sm_instance;
-
 static CString ParseCommandLineForIniName(LPCWSTR sCommandLine)
 {
     if (sCommandLine == NULL)
@@ -80,6 +78,12 @@ static CString GetKnownFolderPath(int csidl)
 
 static Helpers::CPUType ParseCPUType(const CString& sCPU)
 {
+#if !defined(_M_AMD64) && !defined(_M_X64) && !defined(_M_IX86)
+    // Non-x86 architectures (ARM32/ARM64) do not support x86 MMX/SSE/AVX2
+    // paths even if a migrated INI file specifies them.
+    (void)sCPU;
+    return Helpers::CPU_Generic;
+#else
     if (sCPU.CompareNoCase(L"Generic") == 0)
     {
         return Helpers::CPU_Generic;
@@ -97,6 +101,7 @@ static Helpers::CPUType ParseCPUType(const CString& sCPU)
         return Helpers::CPU_AVX2;
     }
     return Helpers::ProbeCPU();
+#endif
 }
 
 static EFilterType ParseDownsamplingFilter(const CString& sDownSampling)
@@ -195,11 +200,8 @@ static CString ExpandWallpaperPath(const CString& sRawPath)
 
 CSettingsProvider& CSettingsProvider::This()
 {
-    if (sm_instance == NULL)
-    {
-        sm_instance = new CSettingsProvider();
-    }
-    return *sm_instance;
+    static CSettingsProvider* pInstance = new CSettingsProvider();
+    return *pInstance;
 }
 
 float* CSettingsProvider::ColorCorrectionAmounts()

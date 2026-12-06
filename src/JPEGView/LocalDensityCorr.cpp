@@ -20,8 +20,10 @@ static void CalculateLDCResponseLUT(uint8* pLUT)
     for (int i = 0; i < 128; i++)
     {
         float fVal = powf(i + 0.5f, fExp) / fDivisor;
-        pLUT[127 - i] = (uint8)(127.0f + fVal + 0.49f);
-        pLUT[128 + i] = (uint8)(127.0f - fVal + 0.49f);
+        float fHi = min(255.0f, max(0.0f, 127.0f + fVal + 0.49f));
+        float fLo = min(255.0f, max(0.0f, 127.0f - fVal + 0.49f));
+        pLUT[127 - i] = (uint8)fHi;
+        pLUT[128 + i] = (uint8)fLo;
     }
 }
 

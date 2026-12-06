@@ -28,10 +28,17 @@ set(_ljt_lib "${_ljt_install}/lib/turbojpeg-static.lib")
 set(_ljt_inc "${_ljt_install}/include")
 file(MAKE_DIRECTORY "${_ljt_inc}")
 
-find_program(_nasm_exe nasm)
-if(_nasm_exe)
+if(JPEGVIEW_TARGET_ARCH MATCHES "^(AMD64|X86)$")
+    find_program(_nasm_exe nasm)
+    if(_nasm_exe)
+        set(_ljt_simd ON)
+    else()
+        set(_ljt_simd OFF)
+    endif()
+elseif(JPEGVIEW_TARGET_ARCH STREQUAL "ARM64")
     set(_ljt_simd ON)
 else()
+    # MSVC ARM32 does not support GCC-style -mfpu=neon / vector indexing
     set(_ljt_simd OFF)
 endif()
 
@@ -49,6 +56,8 @@ else()
 endif()
 
 set(_ljt_cmake_args
+    "-DCMAKE_SYSTEM_NAME=${CMAKE_SYSTEM_NAME}"
+    "-DCMAKE_SYSTEM_PROCESSOR=${JPEGVIEW_TARGET_ARCH}"
     "-DCMAKE_BUILD_TYPE=${CMAKE_BUILD_TYPE}"
     "-DCMAKE_INSTALL_PREFIX=${_ljt_install}"
     "-DCMAKE_INSTALL_LIBDIR=lib"

@@ -6,6 +6,34 @@ if(NOT WIN32)
     message(FATAL_ERROR "JPEGView is a Windows application (Win32/WTL).")
 endif()
 
+# Detect actual target architecture (supports native builds, VS -A ARM/ARM64,
+# and Ninja cross-compilation from x64 host with vcvarsamd64_arm/arm64).
+if(CMAKE_C_COMPILER_ARCHITECTURE_ID)
+    string(TOUPPER "${CMAKE_C_COMPILER_ARCHITECTURE_ID}" _raw_arch)
+elseif(CMAKE_GENERATOR_PLATFORM)
+    string(TOUPPER "${CMAKE_GENERATOR_PLATFORM}" _raw_arch)
+else()
+    string(TOUPPER "${CMAKE_SYSTEM_PROCESSOR}" _raw_arch)
+endif()
+if(_raw_arch MATCHES "^(ARM64|AARCH64)$")
+    set(JPEGVIEW_TARGET_ARCH "ARM64")
+elseif(_raw_arch MATCHES "^(ARM|ARMV7|ARM32)$")
+    set(JPEGVIEW_TARGET_ARCH "ARM")
+elseif(_raw_arch MATCHES "^(X64|AMD64|X86_64)$")
+    set(JPEGVIEW_TARGET_ARCH "AMD64")
+elseif(_raw_arch MATCHES "^(X86|WIN32|I[3-6]86)$")
+    set(JPEGVIEW_TARGET_ARCH "X86")
+else()
+    set(JPEGVIEW_TARGET_ARCH "${_raw_arch}")
+endif()
+# Normalize CMAKE_SYSTEM_PROCESSOR when cross-compiling via vcvars without
+# explicitly passing -DCMAKE_SYSTEM_PROCESSOR so vendored subdirectories
+# detect the target CPU instead of the x64 host.
+if(NOT CMAKE_SYSTEM_PROCESSOR STREQUAL "${JPEGVIEW_TARGET_ARCH}")
+    set(CMAKE_SYSTEM_PROCESSOR "${JPEGVIEW_TARGET_ARCH}")
+endif()
+message(STATUS "JPEGView: Target architecture = ${JPEGVIEW_TARGET_ARCH}")
+
 # Ensure CMAKE_MSVC_RUNTIME_LIBRARY applies consistently to all targets and
 # vendored subdirectories (static CRT /MT or /MTd).
 cmake_policy(SET CMP0091 NEW)
@@ -195,7 +223,7 @@ target_compile_options(JPEGView PRIVATE
 )
 
 # ApplyFilterAVX.cpp uses AVX2 integer intrinsics and does not use the PCH.
-if(JPEGVIEW_USE_HANDWRITTEN_SIMD)
+if(JPEGVIEW_USE_HANDWRITTEN_SIMD AND JPEGVIEW_TARGET_ARCH MATCHES "^(AMD64|X86)$")
     set_source_files_properties("${JPEGVIEW_SRC_DIR}/ApplyFilterAVX.cpp" PROPERTIES
         SKIP_PRECOMPILE_HEADERS ON
         COMPILE_OPTIONS "/arch:AVX2"

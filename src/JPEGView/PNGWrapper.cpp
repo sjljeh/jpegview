@@ -546,6 +546,13 @@ void PngReader::DeleteCache()
     DeleteCacheInternal(true);
 }
 
+static unsigned int ReadBEUInt32(const void* ptr)
+{
+    unsigned int val = 0;
+    memcpy(&val, ptr, sizeof(val));
+    return _byteswap_ulong(val);
+}
+
 bool PngReader::MustUseLibpng(const void* bufferIn, size_t sizebytes)
 {
     const char* buffer = (const char*)bufferIn;
@@ -555,8 +562,8 @@ bool PngReader::MustUseLibpng(const void* bufferIn, size_t sizebytes)
     {
         return false;
     }
-    unsigned int width = _byteswap_ulong(*(unsigned int*)(buffer + 16));
-    unsigned int height = _byteswap_ulong(*(unsigned int*)(buffer + 20));
+    unsigned int width = ReadBEUInt32(buffer + 16);
+    unsigned int height = ReadBEUInt32(buffer + 20);
     if (4.0 * width * height > INT_MAX)
     {
         return true;
@@ -576,10 +583,8 @@ bool PngReader::MustUseLibpng(const void* bufferIn, size_t sizebytes)
         {
             return false;
         }
-        unsigned int chunksize = *(unsigned int*)(buffer + offset);
-
         // PNG chunk sizes are big-endian and must be converted to little-endian
-        chunksize = _byteswap_ulong(chunksize);
+        unsigned int chunksize = ReadBEUInt32(buffer + offset);
 
         // Prevent infinite loop / wraparound
         if (chunksize > PNG_UINT_31_MAX ||
@@ -604,9 +609,8 @@ void* PngReader::GetEXIFBlock(void* buffer, size_t sizebytes)
     size_t offset = 8;  // skip PNG signature
     while (sizebytes - offset >= 8)
     {
-        unsigned int chunksize = *(unsigned int*)((char*)buffer + offset);
         // PNG chunk sizes are big-endian and must be converted to little-endian
-        chunksize = _byteswap_ulong(chunksize);
+        unsigned int chunksize = ReadBEUInt32((const char*)buffer + offset);
 
         // Prevent infinite loop / wraparound
         if (chunksize > PNG_UINT_31_MAX)

@@ -556,7 +556,6 @@ public:
     }
 
 private:
-    static CSettingsProvider* sm_instance;
     CString m_sEXEPath;
     CString m_sIniNameGlobal;
     CString m_sIniNameUser;

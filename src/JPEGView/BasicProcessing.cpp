@@ -6,7 +6,7 @@
 #include "WorkThread.h"
 #include "ProcessingThreadPool.h"
 #if defined(JPEGVIEW_USE_HANDWRITTEN_SIMD) && JPEGVIEW_USE_HANDWRITTEN_SIMD && \
-    defined(_WIN64)
+    (defined(_M_AMD64) || defined(_M_X64))
 #include "ApplyFilterAVX.h"
 #include <emmintrin.h>
 #endif
@@ -186,7 +186,8 @@ public:
                            int nChannels,
                            double dSharpen,
                            EFilterType eFilter,
-                           CBasicProcessing::SIMDArchitecture simd)
+                           CBasicProcessing::SIMDArchitecture simd,
+                           bool bForceGeneric = false)
         : CProcessingRequest(pSourcePixels,
                              sourceSize,
                              pTargetPixels,
@@ -198,8 +199,9 @@ public:
         Sharpen = dSharpen;
         Filter = eFilter;
         SIMD = simd;
+        ForceGeneric = bForceGeneric;
 #if defined(JPEGVIEW_USE_HANDWRITTEN_SIMD) && JPEGVIEW_USE_HANDWRITTEN_SIMD
-        StripPadding = (simd == CBasicProcessing::AVX2)
+        StripPadding = (!bForceGeneric && simd == CBasicProcessing::AVX2)
                            ? 16
                            : 8;  // important to set for AVX
 #else
@@ -213,49 +215,55 @@ public:
             (uint8*)TargetPixels +
             (size_t)ClippedTargetSize.cx * 4 * (size_t)offsetY;
 #if defined(JPEGVIEW_USE_HANDWRITTEN_SIMD) && JPEGVIEW_USE_HANDWRITTEN_SIMD
-        if (Filter == Filter_Upsampling_Bicubic)
+        if (!ForceGeneric)
         {
-            if (SIMD == CBasicProcessing::AVX2)
+            if (Filter == Filter_Upsampling_Bicubic)
             {
-                return NULL != SampleUp_HQ_AVX_Core(
+                if (SIMD == CBasicProcessing::AVX2)
+                {
+                    return NULL != SampleUp_HQ_AVX_Core(
+                                       FullTargetSize,
+                                       CPoint(FullTargetOffset.x,
+                                              FullTargetOffset.y + offsetY),
+                                       CSize(ClippedTargetSize.cx, sizeY),
+                                       SourceSize, SourcePixels, Channels,
+                                       pStripTarget);
+                }
+                else
+                {
+                    return NULL != SampleUp_HQ_MMX_SSE_Core(
+                                       FullTargetSize,
+                                       CPoint(FullTargetOffset.x,
+                                              FullTargetOffset.y + offsetY),
+                                       CSize(ClippedTargetSize.cx, sizeY),
+                                       SourceSize, SourcePixels, Channels,
+                                       SIMD == CBasicProcessing::SSE,
+                                       pStripTarget);
+                }
+            }
+            else if (SIMD == CBasicProcessing::AVX2)
+            {
+                return NULL != SampleDown_HQ_AVX_Core(
                                    FullTargetSize,
                                    CPoint(FullTargetOffset.x,
                                           FullTargetOffset.y + offsetY),
                                    CSize(ClippedTargetSize.cx, sizeY),
-                                   SourceSize, SourcePixels, Channels,
-                                   pStripTarget);
+                                   SourceSize, SourcePixels, Channels, Sharpen,
+                                   Filter, pStripTarget);
             }
             else
             {
-                return NULL != SampleUp_HQ_MMX_SSE_Core(
+                return NULL != SampleDown_HQ_MMX_SSE_Core(
                                    FullTargetSize,
                                    CPoint(FullTargetOffset.x,
                                           FullTargetOffset.y + offsetY),
                                    CSize(ClippedTargetSize.cx, sizeY),
-                                   SourceSize, SourcePixels, Channels,
-                                   SIMD == CBasicProcessing::SSE, pStripTarget);
+                                   SourceSize, SourcePixels, Channels, Sharpen,
+                                   Filter, SIMD == CBasicProcessing::SSE,
+                                   pStripTarget);
             }
         }
-        else if (SIMD == CBasicProcessing::AVX2)
-        {
-            return NULL !=
-                   SampleDown_HQ_AVX_Core(
-                       FullTargetSize,
-                       CPoint(FullTargetOffset.x, FullTargetOffset.y + offsetY),
-                       CSize(ClippedTargetSize.cx, sizeY), SourceSize,
-                       SourcePixels, Channels, Sharpen, Filter, pStripTarget);
-        }
-        else
-        {
-            return NULL !=
-                   SampleDown_HQ_MMX_SSE_Core(
-                       FullTargetSize,
-                       CPoint(FullTargetOffset.x, FullTargetOffset.y + offsetY),
-                       CSize(ClippedTargetSize.cx, sizeY), SourceSize,
-                       SourcePixels, Channels, Sharpen, Filter,
-                       SIMD == CBasicProcessing::SSE, pStripTarget);
-        }
-#else
+#endif
         if (Filter == Filter_Upsampling_Bicubic)
         {
             return NULL !=
@@ -271,13 +279,13 @@ public:
                    CPoint(FullTargetOffset.x, FullTargetOffset.y + offsetY),
                    CSize(ClippedTargetSize.cx, sizeY), SourceSize, SourcePixels,
                    Channels, Sharpen, Filter, pStripTarget);
-#endif
     }
 
     int Channels;
     double Sharpen;
     EFilterType Filter;
     CBasicProcessing::SIMDArchitecture SIMD;
+    bool ForceGeneric;
 };
 
 class CRequestLDC : public CProcessingRequest
@@ -831,7 +839,7 @@ static void ApplyLDCTileNoSat(const uint32* __restrict pSrc,
 {
     int k = 0;
 #if defined(JPEGVIEW_USE_HANDWRITTEN_SIMD) && JPEGVIEW_USE_HANDWRITTEN_SIMD && \
-    defined(_WIN64)
+    (defined(_M_AMD64) || defined(_M_X64))
     const __m128i alphaMask = _mm_set1_epi32((int)ALPHA_OPAQUE);
     for (; k + 4 <= nCount; k += 4)
     {
@@ -2782,7 +2790,7 @@ static void GaussConvolveTile16bpp(const int16* const* pTapPtrs,
                                    int nCount)
 {
 #if defined(JPEGVIEW_USE_HANDWRITTEN_SIMD) && JPEGVIEW_USE_HANDWRITTEN_SIMD && \
-    defined(_WIN64)
+    (defined(_M_AMD64) || defined(_M_X64))
     int x = 0;
     for (; x + 8 <= nCount; x += 8)
     {
@@ -3438,10 +3446,12 @@ void* CBasicProcessing::SampleUp_HQ(CSize fullTargetSize,
         return NULL;
     }
 
-    void* pResult = SampleUp_HQ_Generic_Core(fullTargetSize, fullTargetOffset,
-                                             clippedTargetSize, sourceSize,
-                                             pPixels, nChannels, pDIB);
-    if (pResult == NULL)
+    CProcessingThreadPool& threadPool = CProcessingThreadPool::This();
+    CRequestUpDownSampling request(pPixels, sourceSize, pDIB, fullTargetSize,
+                                   fullTargetOffset, clippedTargetSize,
+                                   nChannels, 0.0, Filter_Upsampling_Bicubic,
+                                   SSE, true);
+    if (!threadPool.Process(&request))
     {
         delete[] pDIB;
         return NULL;
@@ -3483,10 +3493,11 @@ void* CBasicProcessing::SampleDown_HQ(CSize fullTargetSize,
         return NULL;
     }
 
-    void* pResult = SampleDown_HQ_Generic_Core(
-        fullTargetSize, fullTargetOffset, clippedTargetSize, sourceSize,
-        pPixels, nChannels, dSharpen, eFilter, pDIB);
-    if (pResult == NULL)
+    CProcessingThreadPool& threadPool = CProcessingThreadPool::This();
+    CRequestUpDownSampling request(pPixels, sourceSize, pDIB, fullTargetSize,
+                                   fullTargetOffset, clippedTargetSize,
+                                   nChannels, dSharpen, eFilter, SSE, true);
+    if (!threadPool.Process(&request))
     {
         delete[] pDIB;
         return NULL;
@@ -3735,7 +3746,7 @@ static void* RotateToDIB(const CXMMImage* pSourceImg,
 // High quality filtering (SSE implementation)
 /////////////////////////////////////////////////////////////////////////////////////////////
 
-#ifdef _WIN64
+#if defined(_M_AMD64) || defined(_M_X64)
 // Apply filter in y direction in SSE
 // No inline assembly is supported in 64 bit mode, thus intrinsics are used
 // instead. nSourceHeight: Height of source image, only here to match interface
@@ -3878,7 +3889,7 @@ static CXMMImage* ApplyFilter_SSE(int /*nSourceHeight*/,
     return tempImage;
 }
 
-#else
+#elif defined(_M_IX86)
 // Apply filter in y direction in SSE
 // nSourceHeight: Height of source image, only here to match interface of C++
 // implementation nTargetHeight: Height of target image after resampling nWidth:
@@ -4051,14 +4062,40 @@ CXMMImage* ApplyFilter_AVX(int /*nSourceHeight*/,
     return NULL;
 }
 
+#else
+static CXMMImage* ApplyFilter_SSE(int /*nSourceHeight*/,
+                                  int /*nTargetHeight*/,
+                                  int /*nWidth*/,
+                                  uint32 /*nStartY_FP*/,
+                                  int /*nStartX*/,
+                                  uint32 /*nIncrementY_FP*/,
+                                  const XMMFilterKernelBlock& /*filter*/,
+                                  int /*nFilterOffset*/,
+                                  const CXMMImage* /*pSourceImg*/)
+{
+    return NULL;
+}
+
+CXMMImage* ApplyFilter_AVX(int /*nSourceHeight*/,
+                           int /*nTargetHeight*/,
+                           int /*nWidth*/,
+                           uint32 /*nStartY_FP*/,
+                           int /*nStartX*/,
+                           uint32 /*nIncrementY_FP*/,
+                           const AVXFilterKernelBlock& /*filter*/,
+                           int /*nFilterOffset*/,
+                           const CXMMImage* /*pSourceImg*/)
+{
+    return NULL;
+}
 #endif
 
 /////////////////////////////////////////////////////////////////////////////////////////////
 // High quality filtering (MMX implementation)
 /////////////////////////////////////////////////////////////////////////////////////////////
 
-#ifdef _WIN64
-// Not used in 64 bit - uses always SSE version for 64 bit
+#if !defined(_M_IX86)
+// Not used on non-x86 or 64-bit targets
 static CXMMImage* ApplyFilter_MMX(int /*nSourceHeight*/,
                                   int /*nTargetHeight*/,
                                   int /*nWidth*/,
@@ -4945,7 +4982,7 @@ static void UnsharpApply4bppOutOfPlace(const uint32* __restrict pSrc,
 }
 
 #if defined(JPEGVIEW_USE_HANDWRITTEN_SIMD) && JPEGVIEW_USE_HANDWRITTEN_SIMD && \
-    defined(_WIN64)
+    (defined(_M_AMD64) || defined(_M_X64))
 static void UnsharpApply4bppSSE2(const uint32* pSrc,
                                  uint32* pDst,
                                  const int32* pSharpen,
@@ -5050,7 +5087,7 @@ void* UnsharpMask_Core(CSize fullSize,
                 const uint32* pSrc4 = (const uint32*)pSourcePixelLine + x;
                 uint32* pDst4 = (uint32*)pTargetPixelLine + x;
 #if defined(JPEGVIEW_USE_HANDWRITTEN_SIMD) && JPEGVIEW_USE_HANDWRITTEN_SIMD && \
-    defined(_WIN64)
+    (defined(_M_AMD64) || defined(_M_X64))
                 if (bFitsInt16)
                 {
                     UnsharpApply4bppSSE2(pSrc4, pDst4, sharpenBuf, nCount);

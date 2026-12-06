@@ -150,7 +150,7 @@ bool CProcessingThreadPool::Process(CProcessingRequest* pRequest)
             delete[] pAllWrappedRequests;
         }
     }
-    return pRequest->Success != 0;
+    return pRequest->Success.load(std::memory_order_acquire) != 0;
 }
 
 CProcessingThreadPool::CProcessingThreadPool(void)
@@ -197,7 +197,7 @@ void CProcessingThread::DoProcess(CProcessingRequest* pRequest,
         int nCurrentOffsetY = nOffsetY + nSizeProcessed;
         if (!pRequest->ProcessStrip(nCurrentOffsetY, nCurrentSizeY))
         {
-            ::InterlockedExchange(&pRequest->Success, 0);
+            pRequest->Success.store(0, std::memory_order_release);
             break;
         }
         nSizeProcessed += nCurrentSizeY;

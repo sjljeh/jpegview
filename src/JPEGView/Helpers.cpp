@@ -1,12 +1,15 @@
 #include "stdafx.h"
 #include "Helpers.h"
-#include "immintrin.h"
+#if defined(_M_AMD64) || defined(_M_X64)
+#include <immintrin.h>
+#endif
 #include "NLS.h"
 #include "MultiMonitorSupport.h"
 #include "JPEGImage.h"
 #include "FileList.h"
 #include "SettingsProvider.h"
 #include <math.h>
+#include <mutex>
 #include <string>
 #include <vector>
 
@@ -32,12 +35,16 @@ CReplacePipe::CReplacePipe(LPCWSTR sText)
     }
 }
 
+static std::mutex s_appPathMutex;
+static bool s_appPathInitialized = false;
 static WCHAR buffAppPath[MAX_PATH + 32] = L"";
 
 LPCWSTR JPEGViewAppDataPath()
 {
-    if (buffAppPath[0] == 0)
+    std::lock_guard<std::mutex> lock(s_appPathMutex);
+    if (!s_appPathInitialized)
     {
+        s_appPathInitialized = true;
         if (SUCCEEDED(::SHGetFolderPath(NULL, CSIDL_APPDATA, NULL,
                                         SHGFP_TYPE_CURRENT, buffAppPath)))
         {
@@ -53,7 +60,9 @@ LPCWSTR JPEGViewAppDataPath()
 
 void SetJPEGViewAppDataPath(LPCWSTR sPath)
 {
+    std::lock_guard<std::mutex> lock(s_appPathMutex);
     wcscpy_s(buffAppPath, MAX_PATH + 32, sPath);
+    s_appPathInitialized = true;
 }
 
 CSize GetImageRect(int nWidth,
@@ -162,8 +171,11 @@ CSize GetVirtualImageSize(CSize originalImageSize,
     {
         // zoom set, use this value for the new size
         // ---------------------------------------------
-        newSize = CSize((int)(originalImageSize.cx * dZoom + 0.5),
-                        (int)(originalImageSize.cy * dZoom + 0.5));
+        double dW =
+            min(65535.0, max(1.0, (double)originalImageSize.cx * dZoom + 0.5));
+        double dH =
+            min(65535.0, max(1.0, (double)originalImageSize.cy * dZoom + 0.5));
+        newSize = CSize((int)dW, (int)dH);
     }
     newSize.cx = max(1, min(65535, newSize.cx));
     newSize.cy = max(1, min(65535, newSize.cy));
@@ -272,7 +284,7 @@ void GetZoomParameters(float& fZoom,
     offsets = CPoint(nOffsetX, nOffsetY);
 }
 
-#ifdef _WIN64
+#if defined(_M_AMD64) || defined(_M_X64)
 static CPUType ProbeSSEorAVX2()
 {
     __try
@@ -322,11 +334,11 @@ static CPUType ProbeSSEorAVX2()
 
 CPUType ProbeCPU(void)
 {
-#ifdef _WIN64
+#if defined(_M_AMD64) || defined(_M_X64)
     static const CPUType cpuType =
-        ProbeSSEorAVX2();  // 64 bit always supports at least SSE
+        ProbeSSEorAVX2();  // 64 bit x86 always supports at least SSE2
     return cpuType;
-#else
+#elif defined(_M_IX86)
     static CPUType cpuType = CPU_Unknown;
     if (cpuType != CPU_Unknown)
     {
@@ -382,6 +394,10 @@ Done:
         return cpuType;
     }
     return cpuType;
+#else
+    // Non-x86 architectures (ARM32, ARM64) use the compiler-optimizable
+    // generic C++ processing paths.
+    return CPU_Generic;
 #endif
 }
 
@@ -392,9 +408,11 @@ int NumCoresPerPhysicalProc(void)
     if (dwReturnLength >= sizeof(SYSTEM_LOGICAL_PROCESSOR_INFORMATION) &&
         ::GetLastError() == ERROR_INSUFFICIENT_BUFFER)
     {
-        std::vector<BYTE> buffer(dwReturnLength);
-        SYSTEM_LOGICAL_PROCESSOR_INFORMATION* pInfo =
-            (SYSTEM_LOGICAL_PROCESSOR_INFORMATION*)buffer.data();
+        size_t nElems = (dwReturnLength +
+                         sizeof(SYSTEM_LOGICAL_PROCESSOR_INFORMATION) - 1) /
+                        sizeof(SYSTEM_LOGICAL_PROCESSOR_INFORMATION);
+        std::vector<SYSTEM_LOGICAL_PROCESSOR_INFORMATION> buffer(nElems);
+        SYSTEM_LOGICAL_PROCESSOR_INFORMATION* pInfo = buffer.data();
         if (::GetLogicalProcessorInformation(pInfo, &dwReturnLength))
         {
             DWORD nCount = dwReturnLength /
@@ -753,8 +771,20 @@ CString GetJPEGComment(void* pJPEGStream, int nStreamLength)
     {
         if (pComment[0] == 0xFF && pComment[1] == 0xFE)
         {
-            // UTF16 little endian
-            return CString((LPCWSTR) & (pComment[2]), (nCommentLen - 2) / 2);
+            // UTF16 little endian (copy into aligned WCHAR buffer)
+            int nChars = (nCommentLen - 2) / 2;
+            CString sResult;
+            if (nChars > 0)
+            {
+                WCHAR* pBuf = sResult.GetBuffer(nChars);
+                if (pBuf != NULL)
+                {
+                    memcpy(pBuf, &(pComment[2]),
+                           (size_t)nChars * sizeof(WCHAR));
+                    sResult.ReleaseBuffer(nChars);
+                }
+            }
+            return sResult;
         }
         else if (pComment[0] == 0xFE && pComment[1] == 0xFF)
         {
@@ -829,25 +859,24 @@ void ClearJPEGComment(void* pJPEGStream, int nStreamLength)
     }
 }
 
+static __int64 QueryPerfFrequencyOnce()
+{
+    LARGE_INTEGER li{};
+    return ::QueryPerformanceFrequency(&li) ? li.QuadPart : 0;
+}
+
 double GetExactTickCount()
 {
-    static __int64 nFrequency = -1;
-    if (nFrequency == -1)
-    {
-        if (!::QueryPerformanceFrequency((LARGE_INTEGER*)&nFrequency))
-        {
-            nFrequency = 0;
-        }
-    }
+    static const __int64 nFrequency = QueryPerfFrequencyOnce();
     if (nFrequency == 0)
     {
         return ::GetTickCount();
     }
     else
     {
-        __int64 nCounter;
-        ::QueryPerformanceCounter((LARGE_INTEGER*)&nCounter);
-        return (1000 * (double)nCounter) / nFrequency;
+        LARGE_INTEGER nCounter{};
+        ::QueryPerformanceCounter(&nCounter);
+        return (1000.0 * (double)nCounter.QuadPart) / (double)nFrequency;
     }
 }
 
@@ -920,8 +949,12 @@ CRect GetWindowRectMatchingImageSize(HWND hWnd,
     }
     else if (dZoom > 0)
     {
-        nOrigWidth = (int)(nOrigWidth * dZoom + 0.5);
-        nOrigHeight = (int)(nOrigHeight * dZoom + 0.5);
+        double dW =
+            min((double)INT_MAX, max(1.0, (double)nOrigWidth * dZoom + 0.5));
+        double dH =
+            min((double)INT_MAX, max(1.0, (double)nOrigHeight * dZoom + 0.5));
+        nOrigWidth = (int)dW;
+        nOrigHeight = (int)dH;
     }
 
     CSize borderSize;
@@ -1480,7 +1513,8 @@ CString GetFileInfoString(LPCWSTR sFormat,
     if (wcsstr(sFormat, L"<z>") != NULL)
     {
         WCHAR buff[32];
-        swprintf_s(buff, 32, L"%d %%", int(dZoom * 100 + 0.5));
+        double dPercent = min((double)INT_MAX, max(0.0, dZoom * 100.0 + 0.5));
+        swprintf_s(buff, 32, L"%d %%", (int)dPercent);
         sFileInfo.Replace(L"<z>", buff);
     }
     if (wcsstr(sFormat, L"<s>") != NULL)

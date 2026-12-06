@@ -222,8 +222,9 @@ void CParameterDBEntry::InitFromProcessParams(
     {
         flags |= 128;
     }
-    freeRotation =
-        (uint16)(fmod(rotationParams.FreeRotation + 360, 360) * 100 + 0.5);
+    double dNormRot =
+        fmod(fmod(rotationParams.FreeRotation, 360.0) + 360.0, 360.0);
+    freeRotation = (uint16)(dNormRot * 100.0 + 0.5);
 
     float* pCorrections = CSettingsProvider::This().ColorCorrectionAmounts();
     for (int i = 0; i < 6; i++)

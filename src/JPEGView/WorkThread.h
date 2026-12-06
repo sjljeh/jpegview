@@ -8,21 +8,21 @@ class CRequestBase
 {
 public:
     CRequestBase(HANDLE eventFinished)
+        : Type(0),
+          EventFinished(eventFinished),
+          EventFinishedCounter(NULL),
+          Processed(false),
+          Deleted(false)
     {
-        EventFinished = eventFinished;
-        EventFinishedCounter = NULL;
-        Processed = false;
-        Deleted = false;
-        Type = 0;
     }
 
     CRequestBase()
+        : Type(0),
+          EventFinished(NULL),
+          EventFinishedCounter(NULL),
+          Processed(false),
+          Deleted(false)
     {
-        EventFinished = NULL;
-        EventFinishedCounter = NULL;
-        Processed = false;
-        Deleted = false;
-        Type = 0;
     }
 
     virtual ~CRequestBase()
@@ -35,8 +35,8 @@ public:
         EventFinishedCounter;  // if not NULL, this counter is decremented after
                                // having handled the request and the event is
                                // not fired until it gets zero
-    volatile bool Processed;   // Set to true when processing is finished
-    volatile bool
+    std::atomic<bool> Processed;  // Set to true when processing is finished
+    std::atomic<bool>
         Deleted;  // Marks requests for deletion from the request queue
 };
 

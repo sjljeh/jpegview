@@ -49,21 +49,68 @@ if(NOT EXISTS "${_dav1d_lib_a}" AND NOT EXISTS "${_dav1d_lib_lib}")
         set(_dav1d_vscrt "mt")
     endif()
 
-    # Check whether NASM is available for dav1d x86/x64 assembly
-    find_program(_nasm_exe nasm)
-    if(_nasm_exe)
-        set(_dav1d_asm "true")
+    # Check whether NASM is available for dav1d x86/x64 assembly.
+    # On ARM/ARM64 MSVC builds, disable assembly (no gas-preprocessor).
+    if(JPEGVIEW_TARGET_ARCH MATCHES "^(AMD64|X86)$")
+        find_program(_nasm_exe nasm)
+        if(_nasm_exe)
+            set(_dav1d_asm "true")
+        else()
+            set(_dav1d_asm "false")
+        endif()
     else()
         set(_dav1d_asm "false")
     endif()
 
-    message(STATUS "JPEGView: Building vendored static dav1d via Meson (${_dav1d_buildtype}, ${_dav1d_vscrt}, asm=${_dav1d_asm})...")
+    set(_dav1d_cross_args)
+    string(TOUPPER "${CMAKE_HOST_SYSTEM_PROCESSOR}" _host_arch)
+    if(_host_arch MATCHES "^(X64|AMD64|X86_64)$")
+        set(_host_arch "AMD64")
+    elseif(_host_arch MATCHES "^(ARM64|AARCH64)$")
+        set(_host_arch "ARM64")
+    endif()
+    if(NOT JPEGVIEW_TARGET_ARCH STREQUAL "${_host_arch}")
+        if(JPEGVIEW_TARGET_ARCH STREQUAL "ARM64")
+            set(_meson_cpu_family "aarch64")
+            set(_meson_cpu "aarch64")
+        elseif(JPEGVIEW_TARGET_ARCH STREQUAL "ARM")
+            set(_meson_cpu_family "arm")
+            set(_meson_cpu "armv7")
+        elseif(JPEGVIEW_TARGET_ARCH STREQUAL "X86")
+            set(_meson_cpu_family "x86")
+            set(_meson_cpu "i686")
+        else()
+            set(_meson_cpu_family "x86_64")
+            set(_meson_cpu "x86_64")
+        endif()
+        set(_dav1d_cross_file "${CMAKE_BINARY_DIR}/deps/dav1d-cross.txt")
+        set(_meson_ar_line "")
+        if(CMAKE_AR)
+            set(_meson_ar_line "ar = '${CMAKE_AR}'\n")
+        endif()
+        file(WRITE "${_dav1d_cross_file}"
+            "[binaries]\n"
+            "c = '${CMAKE_C_COMPILER}'\n"
+            "cpp = '${CMAKE_CXX_COMPILER}'\n"
+            "${_meson_ar_line}"
+            "\n"
+            "[host_machine]\n"
+            "system = 'windows'\n"
+            "cpu_family = '${_meson_cpu_family}'\n"
+            "cpu = '${_meson_cpu}'\n"
+            "endian = 'little'\n"
+        )
+        list(APPEND _dav1d_cross_args --cross-file "${_dav1d_cross_file}")
+    endif()
+
+    message(STATUS "JPEGView: Building vendored static dav1d via Meson (${JPEGVIEW_TARGET_ARCH}, ${_dav1d_buildtype}, ${_dav1d_vscrt}, asm=${_dav1d_asm})...")
     file(REMOVE_RECURSE "${_dav1d_build}")
     execute_process(
         COMMAND "${CMAKE_COMMAND}" -E env
             "CC=${CMAKE_C_COMPILER}"
             "CXX=${CMAKE_CXX_COMPILER}"
             "${_meson_exe}" setup "${_dav1d_build}" "${_dav1d_src}"
+            ${_dav1d_cross_args}
             --prefix "${_dav1d_install}"
             --libdir lib
             --default-library=static

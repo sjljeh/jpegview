@@ -5,9 +5,10 @@
 
 double CEXIFReader::UNKNOWN_DOUBLE_VALUE = 283740261.192864;
 
-static uint32 ReadUInt(void* ptr, bool bLittleEndian)
+static uint32 ReadUInt(const void* ptr, bool bLittleEndian)
 {
-    uint32 nValue = *((uint32*)ptr);
+    uint32 nValue = 0;
+    memcpy(&nValue, ptr, sizeof(nValue));
     if (!bLittleEndian)
     {
         return _byteswap_ulong(nValue);
@@ -25,12 +26,13 @@ static void WriteUInt(void* ptr, uint32 nValue, bool bLittleEndian)
     {
         nVal = _byteswap_ulong(nVal);
     }
-    *((uint32*)ptr) = nVal;
+    memcpy(ptr, &nVal, sizeof(nVal));
 }
 
-static uint16 ReadUShort(void* ptr, bool bLittleEndian)
+static uint16 ReadUShort(const void* ptr, bool bLittleEndian)
 {
-    uint16 nValue = *((uint16*)ptr);
+    uint16 nValue = 0;
+    memcpy(&nValue, ptr, sizeof(nValue));
     if (!bLittleEndian)
     {
         return _byteswap_ushort(nValue);
@@ -48,7 +50,7 @@ static void WriteUShort(void* ptr, uint16 nValue, bool bLittleEndian)
     {
         nVal = _byteswap_ushort(nVal);
     }
-    *((uint16*)ptr) = nVal;
+    memcpy(ptr, &nVal, sizeof(nVal));
 }
 
 static bool IsTIFFRangeValid(uint64_t nOffset,
@@ -220,25 +222,24 @@ static void ReadUserCommentTag(CString& strOut,
                         nSize -= 2;
                         sCodeDesc += 2;
                     }
-                    if (bLE)
+                    int nChars = nSize / 2;
+                    if (nChars > 0)
                     {
-                        strOut = CString((LPCWSTR)sCodeDesc, nSize / 2);
-                    }
-                    else
-                    {
-                        // swap 16 bit characters to little endian
-                        char* pString = new char[nSize];
-                        char* pSwap = pString;
-                        memcpy(pString, sCodeDesc, nSize);
-                        for (int i = 0; i < nSize / 2; i++)
+                        WCHAR* pBuf = strOut.GetBuffer(nChars);
+                        if (pBuf != NULL)
                         {
-                            char t = *pSwap;
-                            *pSwap = pSwap[1];
-                            pSwap[1] = t;
-                            pSwap += 2;
+                            memcpy(pBuf, sCodeDesc,
+                                   (size_t)nChars * sizeof(WCHAR));
+                            if (!bLE)
+                            {
+                                // swap 16 bit characters to little endian
+                                for (int i = 0; i < nChars; i++)
+                                {
+                                    pBuf[i] = _byteswap_ushort(pBuf[i]);
+                                }
+                            }
+                            strOut.ReleaseBuffer(nChars);
                         }
-                        strOut = CString((LPCWSTR)pString, nSize / 2);
-                        delete[] pString;
                     }
                 }
             }  // else comment is corrupt or too big
@@ -479,12 +480,14 @@ CEXIFReader::CEXIFReader(void* pApp1Block,
     // Read TIFF header
     uint8* pTIFFHeader = m_pApp1 + 10;
     size_t nTIFFSize = (size_t)(nApp1Size - 10);
+    uint16 nByteOrder = 0;
+    memcpy(&nByteOrder, pTIFFHeader, sizeof(nByteOrder));
     bool bLittleEndian;
-    if (*(short*)pTIFFHeader == 0x4949)
+    if (nByteOrder == 0x4949)
     {
         bLittleEndian = true;
     }
-    else if (*(short*)pTIFFHeader == 0x4D4D)
+    else if (nByteOrder == 0x4D4D)
     {
         bLittleEndian = false;
     }

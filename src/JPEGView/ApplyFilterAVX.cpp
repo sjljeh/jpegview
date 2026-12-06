@@ -16,7 +16,7 @@
         name[7] = name[8] = name[9] = name[10] = name[11] = name[12] =    \
             name[13] = name[14] = name[15] = initializer;
 
-#ifdef _WIN64
+#if defined(_M_AMD64) || defined(_M_X64)
 
 CXMMImage* ApplyFilter_AVX(int /*nSourceHeight*/,
                            int nTargetHeight,

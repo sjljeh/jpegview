@@ -24,7 +24,7 @@ public:
         FullTargetOffset = fullTargetOffset;
         ClippedTargetSize = clippedTargetSize;
         StripPadding = 8;
-        Success = 1;
+        Success.store(1, std::memory_order_relaxed);
     }
 
     // Process one strip of the image, starting at row offsetY and having the
@@ -44,7 +44,7 @@ public:
 
     // Processing thread can signal failure by setting this flag to 0. Must not
     // be set to 1 by processing threads!
-    volatile LONG Success;
+    std::atomic<LONG> Success;
 };
 
 // Thread pool for executing processing requests on multiple threads in

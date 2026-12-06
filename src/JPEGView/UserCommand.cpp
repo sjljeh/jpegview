@@ -407,7 +407,7 @@ bool CUserCommand::Execute(HWND hWnd,
         CString sEXE, sParameters, sStartupPath;
         _ParseCommandline(sCommandLine, !hasSpaces, sEXE, sParameters,
                           sStartupPath);
-        __int64 nRetVal = (__int64)::ShellExecute(
+        UINT_PTR nRetVal = (UINT_PTR)::ShellExecute(
             hWnd, L"open", sEXE, sParameters, sStartupPath, SW_SHOW);
         bSuccess = nRetVal > 32;
     }

@@ -28,6 +28,8 @@ set(_de265_inc "${_de265_install}/include")
 file(MAKE_DIRECTORY "${_de265_inc}")
 
 set(_de265_cmake_args
+    "-DCMAKE_SYSTEM_NAME=${CMAKE_SYSTEM_NAME}"
+    "-DCMAKE_SYSTEM_PROCESSOR=${JPEGVIEW_TARGET_ARCH}"
     "-DCMAKE_BUILD_TYPE=${CMAKE_BUILD_TYPE}"
     "-DCMAKE_INSTALL_PREFIX=${_de265_install}"
     "-DCMAKE_C_COMPILER=${CMAKE_C_COMPILER}"
@@ -39,10 +41,17 @@ set(_de265_cmake_args
     "-DENABLE_ENCODER=OFF"
 )
 if(JPEGVIEW_USING_CLANG_CL)
-    list(APPEND _de265_cmake_args
-        "-DCMAKE_C_FLAGS=-msse4.1 -Wno-everything"
-        "-DCMAKE_CXX_FLAGS=/EHsc -msse4.1 -Wno-everything"
-    )
+    if(JPEGVIEW_TARGET_ARCH MATCHES "^(AMD64|X86)$")
+        list(APPEND _de265_cmake_args
+            "-DCMAKE_C_FLAGS=-msse4.1 -Wno-everything"
+            "-DCMAKE_CXX_FLAGS=/EHsc -msse4.1 -Wno-everything"
+        )
+    else()
+        list(APPEND _de265_cmake_args
+            "-DCMAKE_C_FLAGS=-Wno-everything"
+            "-DCMAKE_CXX_FLAGS=/EHsc -Wno-everything"
+        )
+    endif()
 else()
     list(APPEND _de265_cmake_args
         "-DCMAKE_C_FLAGS=/W0"
@@ -71,6 +80,8 @@ set(_heif_inc "${_heif_install}/include")
 file(MAKE_DIRECTORY "${_heif_inc}")
 
 set(_heif_cmake_args
+    "-DCMAKE_SYSTEM_NAME=${CMAKE_SYSTEM_NAME}"
+    "-DCMAKE_SYSTEM_PROCESSOR=${JPEGVIEW_TARGET_ARCH}"
     "-DCMAKE_BUILD_TYPE=${CMAKE_BUILD_TYPE}"
     "-DCMAKE_INSTALL_PREFIX=${_heif_install}"
     "-DCMAKE_INSTALL_LIBDIR=lib"

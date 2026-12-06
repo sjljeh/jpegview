@@ -63,7 +63,7 @@ public:
     // Gets the request handle value used for the last request
     static int GetCurHandleValue()
     {
-        return m_curHandle;
+        return m_curHandle.load(std::memory_order_acquire);
     }
 
 private:
@@ -81,7 +81,7 @@ private:
             FileName = strFileName;
             FrameIndex = nFrameIndex;
             TargetWnd = wndTarget;
-            RequestHandle = ::InterlockedIncrement((LONG*)&m_curHandle);
+            RequestHandle = ++m_curHandle;
             Image = NULL;
             OutOfMemory = false;
             ExceptionError = false;
@@ -115,7 +115,8 @@ private:
         CString FileName;
     };
 
-    static volatile int m_curHandle;  // Request handle returned by AsyncLoad()
+    static std::atomic<int>
+        m_curHandle;  // Request handle returned by AsyncLoad()
 
     Gdiplus::Bitmap* m_pLastBitmap;  // Last read GDI+ bitmap, cached to speed
                                      // up GIF animations

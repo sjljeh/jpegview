@@ -4,7 +4,7 @@
 #include <malloc.h>
 #include <string.h>
 #if defined(JPEGVIEW_USE_HANDWRITTEN_SIMD) && JPEGVIEW_USE_HANDWRITTEN_SIMD && \
-    defined(_WIN64)
+    (defined(_M_AMD64) || defined(_M_X64))
 #include <emmintrin.h>
 #endif
 
@@ -16,7 +16,7 @@ static void ConvertBGR32RowToPlanar16(const uint32* __restrict pSrcRow,
 {
     int i = 0;
 #if defined(JPEGVIEW_USE_HANDWRITTEN_SIMD) && JPEGVIEW_USE_HANDWRITTEN_SIMD && \
-    defined(_WIN64)
+    (defined(_M_AMD64) || defined(_M_X64))
     const __m128i maskFF = _mm_set1_epi32(0xFF);
     for (; i + 8 <= nWidth; i += 8)
     {
@@ -71,7 +71,7 @@ static void ConvertPlanar16RowToBGRA32(const uint16* __restrict pSrcB,
 {
     int i = 0;
 #if defined(JPEGVIEW_USE_HANDWRITTEN_SIMD) && JPEGVIEW_USE_HANDWRITTEN_SIMD && \
-    defined(_WIN64)
+    (defined(_M_AMD64) || defined(_M_X64))
     const __m128i zero = _mm_setzero_si128();
     const __m128i mask00FF = _mm_set1_epi16(0x00FF);
     const __m128i ff8 = _mm_set1_epi8(-1);

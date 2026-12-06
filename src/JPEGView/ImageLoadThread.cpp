@@ -26,7 +26,7 @@
 using namespace Gdiplus;
 
 // static initializers
-volatile int CImageLoadThread::m_curHandle = 0;
+std::atomic<int> CImageLoadThread::m_curHandle(0);
 
 /////////////////////////////////////////////////////////////////////////////////////////////
 // static helpers
@@ -353,6 +353,10 @@ CImageData CImageLoadThread::GetLoadedImage(int nHandle)
     std::list<CRequestBase*>::iterator iter;
     for (iter = m_requestList.begin(); iter != m_requestList.end(); iter++)
     {
+        if ((*iter)->Type != 0)
+        {
+            continue;
+        }
         CRequest* pRequest = (CRequest*)(*iter);
         if (pRequest->Processed && pRequest->Deleted == false &&
             pRequest->RequestHandle == nHandle)
@@ -1725,8 +1729,9 @@ bool CImageLoadThread::ProcessImageAfterLoad(CRequest* request)
     }
     else
     {
-        newSize =
-            CSize((int)(nWidth * dZoom + 0.5), (int)(nHeight * dZoom + 0.5));
+        double dW = min(65535.0, max(1.0, (double)nWidth * dZoom + 0.5));
+        double dH = min(65535.0, max(1.0, (double)nHeight * dZoom + 0.5));
+        newSize = CSize((int)dW, (int)dH);
     }
 
     newSize.cx = max(1, min(65535, newSize.cx));

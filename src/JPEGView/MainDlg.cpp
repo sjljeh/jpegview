@@ -3365,10 +3365,17 @@ bool CMainDlg::ExecutePanelAndToolCommand(int nCommand)
         case IDM_ABOUT:
         {
             MouseOn();
-            HMODULE hMod = ::LoadLibrary(L"RICHED32.DLL");
+            HMODULE hMod = ::LoadLibrary(L"RICHED20.DLL");
+            if (hMod == NULL)
+            {
+                hMod = ::LoadLibrary(L"RICHED32.DLL");
+            }
             CAboutDlg dlgAbout;
             dlgAbout.DoModal();
-            ::FreeLibrary(hMod);
+            if (hMod != NULL)
+            {
+                ::FreeLibrary(hMod);
+            }
         }
             return true;
         case IDM_CONTEXT_MENU:
