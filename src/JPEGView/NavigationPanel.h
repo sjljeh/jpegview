@@ -80,10 +80,10 @@ private:
 	static void PaintKeepParamsBtn(void* pContext, const CRect& rect, CDC& dc);
 	static void PaintLandscapeModeBtn(void* pContext, const CRect& rect, CDC& dc);
 
-	static LPCTSTR WindowModeTooltip(void* pContext);
-	static LPCTSTR ZoomFitToggleTooltip(void* pContext);
+	static LPCWSTR WindowModeTooltip(void* pContext);
+	static LPCWSTR ZoomFitToggleTooltip(void* pContext);
 
-	CString GetTooltip(CKeyMap* keyMap, LPCTSTR tooltip, int command);
+	CString GetTooltip(CKeyMap* keyMap, LPCWSTR tooltip, int command);
 	void AddGap(int nID, int nGap);
 	void SetScaledWidth(float fScale);
 

@@ -2,19 +2,19 @@
 #include "NLS.h"
 #include "SettingsProvider.h"
 
-std::unordered_map<LPCTSTR, LPCTSTR, CHashCompareLPCTSTR, CEqualLPCTSTR> CNLS::sm_texts;
+std::unordered_map<LPCWSTR, LPCWSTR, CHashCompareLPCWSTR, CEqualLPCWSTR> CNLS::sm_texts;
 bool CNLS::sm_bTableRead = false;
 
 
-CString CNLS::GetLocalizedFileName(LPCTSTR sPath, LPCTSTR sPrefixName, LPCTSTR sExtension, LPCTSTR sLanguageCode) {
+CString CNLS::GetLocalizedFileName(LPCWSTR sPath, LPCWSTR sPrefixName, LPCWSTR sExtension, LPCWSTR sLanguageCode) {
 	CString sNLSFile;
-	TCHAR buff[16] = {}, buff2[16] = {};
-	if (_tcscmp(sLanguageCode, _T("auto")) == 0) {
+	WCHAR buff[16] = {}, buff2[16] = {};
+	if (wcscmp(sLanguageCode, L"auto") == 0) {
 		LCID threadLocale = ::GetThreadLocale();
 		if (::GetLocaleInfo(threadLocale, LOCALE_SISO639LANGNAME, buff, _countof(buff)) > 0) {
 			sLanguageCode = buff;
 			if (::GetLocaleInfo(threadLocale, LOCALE_SISO3166CTRYNAME, buff2, _countof(buff2)) > 0) {
-				sNLSFile = CString(sPath) + sPrefixName + _T("_") + sLanguageCode + _T("-") + buff2 + _T(".") + sExtension;
+				sNLSFile = CString(sPath) + sPrefixName + L"_" + sLanguageCode + L"-" + buff2 + L"." + sExtension;
 				if (::GetFileAttributes(sNLSFile) == INVALID_FILE_ATTRIBUTES) {
 					sNLSFile.Empty();
 				}
@@ -22,45 +22,45 @@ CString CNLS::GetLocalizedFileName(LPCTSTR sPath, LPCTSTR sPrefixName, LPCTSTR s
 		}
 	}
 	if (sNLSFile.IsEmpty()) {
-		sNLSFile = CString(sPath) + sPrefixName + _T("_") + sLanguageCode + _T(".") + sExtension;
+		sNLSFile = CString(sPath) + sPrefixName + L"_" + sLanguageCode + L"." + sExtension;
 	}
 	return sNLSFile;
 }
 
-CString CNLS::GetStringTableFileName(LPCTSTR sLanguageCode) {
-	return GetLocalizedFileName(CSettingsProvider::This().GetEXEPath(), _T("strings"), _T("txt"), sLanguageCode);
+CString CNLS::GetStringTableFileName(LPCWSTR sLanguageCode) {
+	return GetLocalizedFileName(CSettingsProvider::This().GetEXEPath(), L"strings", L"txt", sLanguageCode);
 }
 
 // ignores newlines, ignores invalid lines
-void CNLS::ReadStringTable(LPCTSTR sFileName) {
-	FILE *fptr = _tfopen(sFileName, _T("r, ccs=UTF-8"));
+void CNLS::ReadStringTable(LPCWSTR sFileName) {
+	FILE *fptr = _wfopen(sFileName, L"r, ccs=UTF-8");
 	if (fptr == NULL) {
 		return;
 	}
 
 	const size_t FILE_BUFF_SIZE = 32000;
-	TCHAR* pLineBuff = new TCHAR[FILE_BUFF_SIZE + 1];
-	size_t bytesRead = fread(pLineBuff, 1, FILE_BUFF_SIZE * sizeof(TCHAR), fptr);
-	size_t charsRead = bytesRead / sizeof(TCHAR);
+	WCHAR* pLineBuff = new WCHAR[FILE_BUFF_SIZE + 1];
+	size_t bytesRead = fread(pLineBuff, 1, FILE_BUFF_SIZE * sizeof(WCHAR), fptr);
+	size_t charsRead = bytesRead / sizeof(WCHAR);
 	pLineBuff[charsRead] = 0;
 
-	TCHAR* pRunning = pLineBuff;
+	WCHAR* pRunning = pLineBuff;
 	while (*pRunning != 0) {
-		if (pRunning[0] == _T('/') && pRunning[1] == _T('/')) {
+		if (pRunning[0] == L'/' && pRunning[1] == L'/') {
 			// comment line, ignore
-			while (*pRunning != 0 && *pRunning != _T('\n') && *pRunning != _T('\r')) {
+			while (*pRunning != 0 && *pRunning != L'\n' && *pRunning != L'\r') {
 				pRunning++;
 			}
 		} else {
-			TCHAR* pStartLine = pRunning;
-			while (*pRunning != _T('\t') && *pRunning != _T('\n') && *pRunning != 0) {
+			WCHAR* pStartLine = pRunning;
+			while (*pRunning != L'\t' && *pRunning != L'\n' && *pRunning != 0) {
 				pRunning++;
 			}
-			if (*pRunning == _T('\t')) {
+			if (*pRunning == L'\t') {
 				*pRunning = 0;
 				pRunning++;
-				TCHAR* pStartTranslated = pRunning;
-				while (*pRunning != _T('\r') && *pRunning != _T('\n') && *pRunning != 0) {
+				WCHAR* pStartTranslated = pRunning;
+				while (*pRunning != L'\r' && *pRunning != L'\n' && *pRunning != 0) {
 					pRunning++;
 				}
 				bool bIncrement = (*pRunning != 0);
@@ -68,16 +68,16 @@ void CNLS::ReadStringTable(LPCTSTR sFileName) {
 				if (*pStartTranslated != 0) {
 					// copy strings to permanent buffer
 					int nTargetBuffSize = (int)(pRunning - pStartLine + 1);
-					TCHAR* pTargetBuff = new TCHAR[nTargetBuffSize];
-					memcpy(pTargetBuff, pStartLine, nTargetBuffSize*sizeof(TCHAR));
-					TCHAR* pTranslated = pTargetBuff + (pStartTranslated - pStartLine);
+					WCHAR* pTargetBuff = new WCHAR[nTargetBuffSize];
+					memcpy(pTargetBuff, pStartLine, nTargetBuffSize*sizeof(WCHAR));
+					WCHAR* pTranslated = pTargetBuff + (pStartTranslated - pStartLine);
 					sm_texts[pTargetBuff] = pTranslated;
 				}
 				if (bIncrement) pRunning++;
 			}
 		}
 		// go past newline, ingores empty lines
-		while (*pRunning != 0 && (*pRunning == _T('\n') || *pRunning == _T('\r'))) {
+		while (*pRunning != 0 && (*pRunning == L'\n' || *pRunning == L'\r')) {
 			pRunning++;
 		}
 	}
@@ -88,7 +88,7 @@ void CNLS::ReadStringTable(LPCTSTR sFileName) {
 	sm_bTableRead = true;
 }
 
-LPCTSTR CNLS::GetString(LPCTSTR sString) {
+LPCWSTR CNLS::GetString(LPCWSTR sString) {
 	if (!sm_bTableRead) {
 		return sString; // no translation available, use English
 	}

@@ -43,6 +43,6 @@ private:
 	CFileExtensionsRegistry* m_pRegistry;
 
 	void FillFileExtensionsList();
-	void InsertExtension(LPCTSTR sExtension, LPCTSTR sHint);
-	void InsertExtensions(LPCTSTR sExtensionList, LPCTSTR sHint);
+	void InsertExtension(LPCWSTR sExtension, LPCWSTR sHint);
+	void InsertExtensions(LPCWSTR sExtensionList, LPCWSTR sHint);
 };

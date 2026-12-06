@@ -45,7 +45,7 @@ namespace HelpersGUI {
 	void TranslateMenuStrings(HMENU hMenu, CKeyMap* pKeyMap = NULL);
 
 	// Draws a text with a black outline to improve readability. nFormat is according to format in GDI DrawText method.
-	void DrawTextBordered(CDC& dc, LPCTSTR sText, const CRect& rect, UINT nFormat);
+	void DrawTextBordered(CDC& dc, LPCWSTR sText, const CRect& rect, UINT nFormat);
 
 	// Draws a rectangle with line width 1 pixel, respectively 2 pixels for high resolution DPI (> 196 dpi)
 	void DrawRectangle(CDC & dc, const CRect& rect);
@@ -63,13 +63,13 @@ namespace HelpersGUI {
 		Helpers::ETransitionEffect eSlideShowTransitionEffect);
 
 	// Draws an error text for the given file loading error, and detailed load error code (bit combination of EFileLoadError codes)
-	void DrawImageLoadErrorText(CDC& dc, const CRect& clientRect, LPCTSTR sFailedFileName, int nFileLoadError, int nLoadErrorDetail);
+	void DrawImageLoadErrorText(CDC& dc, const CRect& clientRect, LPCWSTR sFailedFileName, int nFileLoadError, int nLoadErrorDetail);
 
 	// Convert a menu item command ID to a transformation enumeration for lossless JPEG transformation
 	CJPEGLosslessTransform::ETransformation CommandIdToLosslessTransformation(int nCommandId);
 
 	// Convert the error result code from lossless JPEG transformation to a string
-	LPCTSTR LosslessTransformationResultToString(CJPEGLosslessTransform::EResult eResult);
+	LPCWSTR LosslessTransformationResultToString(CJPEGLosslessTransform::EResult eResult);
 
 	// Creates the submenu containing the user commands in hMenu, returns if there are any menu items
 	bool CreateUserCommandsMenu(HMENU hMenu);

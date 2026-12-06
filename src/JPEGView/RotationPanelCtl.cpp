@@ -48,8 +48,8 @@ void CRotationPanelCtl::TerminatePanel() {
 
 void CRotationPanelCtl::UpdateAssistedRotationMode() {
 	m_pTransformPanel->GetTextHint()->SetText(m_bRotationModeAssisted ?
-		CNLS::GetString(_T("Use the mouse to draw a line that shall be horizontal or vertical.")) :
-		CNLS::GetString(_T("Rotate the image by dragging with the mouse.")));
+		CNLS::GetString(L"Use the mouse to draw a line that shall be horizontal or vertical.") :
+		CNLS::GetString(L"Rotate the image by dragging with the mouse."));
 	CRect rcHint = m_pTransformPanel->GetTextHint()->GetPosition();
 	m_pMainDlg->InvalidateRect(&rcHint, FALSE);
 	((CRotationPanel*)m_pTransformPanel)->GetBtnAssistMode()->SetActive(m_bRotationModeAssisted);
@@ -133,8 +133,8 @@ void CRotationPanelCtl::ApplyTransformation() {
 		}
 	}
 	if (!CurrentImage()->RotateOriginalPixels(rotation, m_bAutoCrop, m_bKeepAspectRatio)) {
-		::MessageBox(m_pMainDlg->GetHWND(), CNLS::GetString(_T("The operation failed because not enough memory is available!")),
-			_T("JPEGView"), MB_ICONSTOP | MB_OK);
+		::MessageBox(m_pMainDlg->GetHWND(), CNLS::GetString(L"The operation failed because not enough memory is available!"),
+			L"JPEGView", MB_ICONSTOP | MB_OK);
 	}
 }
 
@@ -153,9 +153,9 @@ void CRotationPanelCtl::UpdatePanelTitle() {
 	}
 	const int BUFF_SIZE = 24;
 	double dAngleDeg = CurrentImage()->GetRotationParams().FreeRotation + 360 * m_dRotationLQ / (2 * 3.141592653);
-	TCHAR buff[BUFF_SIZE];
-	_stprintf_s(buff, BUFF_SIZE, _T("  %.1f °"), dAngleDeg);
-	m_pTransformPanel->GetTextTitle()->SetText(CString(CNLS::GetString(_T("Rotate Image"))) + buff);
+	WCHAR buff[BUFF_SIZE];
+	swprintf_s(buff, BUFF_SIZE, L"  %.1f °", dAngleDeg);
+	m_pTransformPanel->GetTextTitle()->SetText(CString(CNLS::GetString(L"Rotate Image")) + buff);
 }
 
 void CRotationPanelCtl::ExchangeTransformationParams() {

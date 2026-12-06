@@ -6,22 +6,22 @@
 #include "KeyMap.h"
 #include "SettingsProvider.h"
 
-static void AddFlagText(CString& sText, LPCTSTR sFlagText, bool bFlag) {
+static void AddFlagText(CString& sText, LPCWSTR sFlagText, bool bFlag) {
 	sText += sFlagText;
-	sText += bFlag ? CNLS::GetString(_T("on")) : CNLS::GetString(_T("off"));
-	sText += _T('\n');
+	sText += bFlag ? CNLS::GetString(L"on") : CNLS::GetString(L"off");
+	sText += L'\n';
 }
 
-static void AddFloatParamText(CString& sText, LPCTSTR sLabel, double dValue) {
+static void AddFloatParamText(CString& sText, LPCWSTR sLabel, double dValue) {
 	CString sLine;
-	sLine.Format(_T("%s: %.2f\n"), sLabel, dValue);
+	sLine.Format(L"%s: %.2f\n", sLabel, dValue);
 	sText += sLine;
 }
 
 // Creates a font from the INI file description:
 // "Font face" fontSizePoints [bold]
 // Returns NULL if default font shall be used
-static HFONT CreateFontFromINIDescription(HDC dc, LPCTSTR sIniFileDescription)
+static HFONT CreateFontFromINIDescription(HDC dc, LPCWSTR sIniFileDescription)
 {
 	CString sIniDesc(sIniFileDescription);
 	sIniDesc.TrimLeft(); sIniDesc.TrimRight();
@@ -29,14 +29,14 @@ static HFONT CreateFontFromINIDescription(HDC dc, LPCTSTR sIniFileDescription)
 	CString sFontName;
 	float fFontSize = 9.0f;
 	bool isBold = false;
-	if (sIniDesc.CompareNoCase(_T("default")) != 0) {
-		if (sIniDesc.Find(_T(' ')) == -1) {
-			sIniDesc.TrimLeft(_T('"')); sIniDesc.TrimRight(_T('"'));
+	if (sIniDesc.CompareNoCase(L"default") != 0) {
+		if (sIniDesc.Find(L' ') == -1) {
+			sIniDesc.TrimLeft(L'"'); sIniDesc.TrimRight(L'"');
 			sFontName = sIniDesc;
 		} else {
-			TCHAR delimiter = (sIniDesc.GetAt(0) == _T('"')) ? _T('"') : _T(' ');
-			sIniDesc.TrimLeft(_T('"'));
-			if (delimiter != _T('"') && sIniDesc.FindOneOf(_T("0123456789")) == -1) {
+			WCHAR delimiter = (sIniDesc.GetAt(0) == L'"') ? L'"' : L' ';
+			sIniDesc.TrimLeft(L'"');
+			if (delimiter != L'"' && sIniDesc.FindOneOf(L"0123456789") == -1) {
 				sFontName = sIniDesc;
 			} else {
 				int indexEndOfFilename = sIniDesc.Find(delimiter);
@@ -49,7 +49,7 @@ static HFONT CreateFontFromINIDescription(HDC dc, LPCTSTR sIniFileDescription)
 					if (fFontSize <= 0.0)
 						fFontSize = 9.0;
 					fFontSize = max(7.0f, min(30.0f, fFontSize));
-					isBold = sIniDesc.Find(_T("bold")) != -1;
+					isBold = sIniDesc.Find(L"bold") != -1;
 				}
 			}
 		}
@@ -69,13 +69,13 @@ static bool CreateCommandsMenu(HMENU hMenu, std::list<CUserCommand*> & commandLi
 	std::list<CUserCommand*>::iterator iter;
 	::DeleteMenu(hMenu, 0, MF_BYPOSITION);
 	for (iter = commandList.begin( ); iter != commandList.end( ); iter++ ) {
-		LPCTSTR menuItemText = (*iter)->MenuItemText();
+		LPCWSTR menuItemText = (*iter)->MenuItemText();
 		if (menuItemText != NULL) {
 			hasItems = true;
 			CString itemText(menuItemText);
 			CString shortcutKey = CKeyMap::GetShortcutKey((*iter)->GetKeyCode());
 			if (!shortcutKey.IsEmpty()) {
-				itemText += _T('\t');
+				itemText += L'\t';
 				itemText += shortcutKey;
 			}
 			::AppendMenu(hMenu, MF_ENABLED | MF_STRING, (UINT_PTR)(firstCommandId + count), itemText);
@@ -89,7 +89,7 @@ CUserCommand* FindCommand(int index, std::list<CUserCommand*> & commandList) {
 	int count = 0;
 	std::list<CUserCommand*>::iterator iter;
 	for (iter = commandList.begin( ); iter != commandList.end( ); iter++ ) {
-		LPCTSTR menuItemText = (*iter)->MenuItemText();
+		LPCWSTR menuItemText = (*iter)->MenuItemText();
 		if (menuItemText != NULL) {
 			if (count == index) {
 				return *iter;
@@ -114,14 +114,14 @@ namespace HelpersGUI {
 	}
 
 	HFONT CreateBoldFontOfSelectedFont(CDC & dc) {
-		TCHAR buff[LF_FACESIZE] = {};
+		WCHAR buff[LF_FACESIZE] = {};
 		if (::GetTextFace(dc, LF_FACESIZE, buff) != 0) {
 			TEXTMETRIC textMetrics{};
 			::GetTextMetrics(dc, &textMetrics);
 			LOGFONT logFont{};
 			logFont.lfHeight = textMetrics.tmHeight;
 			logFont.lfWeight = FW_BOLD;
-			_tcsncpy_s(logFont.lfFaceName, LF_FACESIZE, buff, _TRUNCATE);
+			wcsncpy_s(logFont.lfFaceName, LF_FACESIZE, buff, _TRUNCATE);
 			return ::CreateFontIndirect(&logFont);
 		}
 		return NULL;
@@ -138,7 +138,7 @@ namespace HelpersGUI {
 
 	void SelectDefaultSystemFont(HDC dc) {
 		if (SystemFont == NULL) {
-			SystemFont = CreateFontFromINIDescription(dc, _T("\"Arial\" 12.0 bold"));
+			SystemFont = CreateFontFromINIDescription(dc, L"\"Arial\" 12.0 bold");
 		}
 		::SelectObject(dc, SystemFont);
 	}
@@ -147,7 +147,7 @@ namespace HelpersGUI {
 		if (DefaultFileNameFont == NULL) {
 			DefaultFileNameFont = CreateFontFromINIDescription(dc, CSettingsProvider::This().FileNameFont());
 			if (DefaultFileNameFont == NULL)
-				DefaultFileNameFont = CreateFontFromINIDescription(dc, _T("\"Arial\" 10.0 bold"));
+				DefaultFileNameFont = CreateFontFromINIDescription(dc, L"\"Arial\" 10.0 bold");
 		}
 		::SelectObject(dc, DefaultFileNameFont);
 	}
@@ -156,10 +156,10 @@ namespace HelpersGUI {
 		int nMenuItemCount = ::GetMenuItemCount(hMenu);
 		for (int i = 0; i < nMenuItemCount; i++) {
 			const int TEXT_BUFF_LEN = 128;
-			TCHAR menuText[TEXT_BUFF_LEN] = {};
-			::GetMenuString(hMenu, i, (LPTSTR)&menuText, TEXT_BUFF_LEN, MF_BYPOSITION);
+			WCHAR menuText[TEXT_BUFF_LEN] = {};
+			::GetMenuString(hMenu, i, (LPWSTR)&menuText, TEXT_BUFF_LEN, MF_BYPOSITION);
 			menuText[TEXT_BUFF_LEN-1] = 0;
-			TCHAR* pTab = _tcschr(menuText, _T('\t'));
+			WCHAR* pTab = wcschr(menuText, L'\t');
 			if (pTab != NULL) {
 				*pTab = 0;
 				pTab++;
@@ -172,12 +172,12 @@ namespace HelpersGUI {
 			CString sNewMenuText = CNLS::GetString(menuText);
 			if (sNewMenuText != menuText || !sKeyDesc.IsEmpty() || pTab != NULL) {
 				if (pTab != NULL && pTab[0] != 0) {
-					sNewMenuText += _T('\t');
-					if (pTab[0] == _T('0') && pTab[1] == _T('x')) {
+					sNewMenuText += L'\t';
+					if (pTab[0] == L'0' && pTab[1] == L'x') {
 						// These hexadecimal mappings force to use the shortcut for the given command id
 						// instead of the shortcut of the menu item command id.
 						int nCommand = 0;
-						if (pKeyMap != NULL && _stscanf(pTab, _T("%x"), &nCommand) == 1) {
+						if (pKeyMap != NULL && swscanf(pTab, L"%x", &nCommand) == 1) {
 							if (nCommand == 0xFFFF) {
 								// Exit JPEGView is special
 								CString shortCutExit = pKeyMap->GetKeyStringForCommand(0xFF);
@@ -194,13 +194,13 @@ namespace HelpersGUI {
 						sNewMenuText += CNLS::GetString(pTab);
 					}
 				} else if (!sKeyDesc.IsEmpty()) {
-					sNewMenuText += _T('\t');
+					sNewMenuText += L'\t';
 					sNewMenuText += sKeyDesc;
 				}
 				MENUITEMINFO menuInfo{};
 				menuInfo.cbSize = sizeof(MENUITEMINFO);
 				menuInfo.fMask = MIIM_STRING;
-				menuInfo.dwTypeData = (LPTSTR)(LPCTSTR)sNewMenuText;
+				menuInfo.dwTypeData = (LPWSTR)(LPCWSTR)sNewMenuText;
 				::SetMenuItemInfo(hMenu, i, TRUE, &menuInfo);
 			}
 
@@ -211,7 +211,7 @@ namespace HelpersGUI {
 		}
 	}
 
-	void DrawTextBordered(CDC& dc, LPCTSTR sText, const CRect& rect, UINT nFormat) {
+	void DrawTextBordered(CDC& dc, LPCWSTR sText, const CRect& rect, UINT nFormat) {
 		COLORREF oldColor = dc.SetTextColor(RGB(0, 0, 0));
 		CRect textRect = rect;
 		textRect.InflateRect(-1, -1);
@@ -274,168 +274,168 @@ namespace HelpersGUI {
 		bool bShowNavPanel, bool bShowFileName, bool bShowFileInfo,
 		Helpers::ETransitionEffect eSlideShowTransitionEffect) {
 
-		CString sText = CString(CNLS::GetString(_T("Do you really want to save the following parameters as default to the INI file"))) + _T('\n') +
-			Helpers::JPEGViewAppDataPath() + CSettingsProvider::This().GetINIFileTitle() + _T(" ?\n\n");
-		AddFloatParamText(sText, CNLS::GetString(_T("Contrast")), procParams.Contrast);
-		AddFloatParamText(sText, CNLS::GetString(_T("Brightness")), procParams.Gamma);
-		AddFloatParamText(sText, CNLS::GetString(_T("Saturation")), procParams.Saturation);
-		AddFloatParamText(sText, CNLS::GetString(_T("Sharpen")), procParams.Sharpen);
-		AddFloatParamText(sText, CNLS::GetString(_T("Cyan-Red")), procParams.CyanRed);
-		AddFloatParamText(sText, CNLS::GetString(_T("Magenta-Green")), procParams.MagentaGreen);
-		AddFloatParamText(sText, CNLS::GetString(_T("Yellow-Blue")), procParams.YellowBlue);
+		CString sText = CString(CNLS::GetString(L"Do you really want to save the following parameters as default to the INI file")) + L'\n' +
+			Helpers::JPEGViewAppDataPath() + CSettingsProvider::This().GetINIFileTitle() + L" ?\n\n";
+		AddFloatParamText(sText, CNLS::GetString(L"Contrast"), procParams.Contrast);
+		AddFloatParamText(sText, CNLS::GetString(L"Brightness"), procParams.Gamma);
+		AddFloatParamText(sText, CNLS::GetString(L"Saturation"), procParams.Saturation);
+		AddFloatParamText(sText, CNLS::GetString(L"Sharpen"), procParams.Sharpen);
+		AddFloatParamText(sText, CNLS::GetString(L"Cyan-Red"), procParams.CyanRed);
+		AddFloatParamText(sText, CNLS::GetString(L"Magenta-Green"), procParams.MagentaGreen);
+		AddFloatParamText(sText, CNLS::GetString(L"Yellow-Blue"), procParams.YellowBlue);
 		if (GetProcessingFlag(eProcFlags, PFLAG_LDC)) {
-			AddFloatParamText(sText, CNLS::GetString(_T("Lighten Shadows")), procParams.LightenShadows);
-			AddFloatParamText(sText, CNLS::GetString(_T("Darken Highlights")), procParams.DarkenHighlights);
-			AddFloatParamText(sText, CNLS::GetString(_T("Deep Shadows")), procParams.LightenShadowSteepness);
+			AddFloatParamText(sText, CNLS::GetString(L"Lighten Shadows"), procParams.LightenShadows);
+			AddFloatParamText(sText, CNLS::GetString(L"Darken Highlights"), procParams.DarkenHighlights);
+			AddFloatParamText(sText, CNLS::GetString(L"Deep Shadows"), procParams.LightenShadowSteepness);
 		}
-		AddFlagText(sText, CNLS::GetString(_T("Auto contrast and color correction")) + CString(_T(": ")), GetProcessingFlag(eProcFlags, PFLAG_AutoContrast));
-		AddFlagText(sText, CNLS::GetString(_T("Local density correction")) + CString(_T(": ")), GetProcessingFlag(eProcFlags, PFLAG_LDC));
-		AddFlagText(sText, CNLS::GetString(_T("High quality resampling")) + CString(_T(": ")), GetProcessingFlag(eProcFlags, PFLAG_HighQualityResampling));
-		AddFlagText(sText, CNLS::GetString(_T("Keep parameters")) + CString(_T(": ")), GetProcessingFlag(eProcFlags, PFLAG_KeepParams));
-		sText += CNLS::GetString(_T("Navigation")); sText += _T(": ");
+		AddFlagText(sText, CNLS::GetString(L"Auto contrast and color correction") + CString(L": "), GetProcessingFlag(eProcFlags, PFLAG_AutoContrast));
+		AddFlagText(sText, CNLS::GetString(L"Local density correction") + CString(L": "), GetProcessingFlag(eProcFlags, PFLAG_LDC));
+		AddFlagText(sText, CNLS::GetString(L"High quality resampling") + CString(L": "), GetProcessingFlag(eProcFlags, PFLAG_HighQualityResampling));
+		AddFlagText(sText, CNLS::GetString(L"Keep parameters") + CString(L": "), GetProcessingFlag(eProcFlags, PFLAG_KeepParams));
+		sText += CNLS::GetString(L"Navigation"); sText += L": ";
 		if (eNavigationMode == Helpers::NM_LoopSameDirectoryLevel) {
-			sText += CNLS::GetString(_T("Loop siblings"));
+			sText += CNLS::GetString(L"Loop siblings");
 		}
 		else if (eNavigationMode == Helpers::NM_LoopSubDirectories) {
-			sText += CNLS::GetString(_T("Loop recursively"));
+			sText += CNLS::GetString(L"Loop recursively");
 		}
 		else if (eNavigationMode == Helpers::NM_LoopDirectory) {
-			sText += CNLS::GetString(_T("Loop folder"));
+			sText += CNLS::GetString(L"Loop folder");
 		}
-		sText += _T("\n");
-		sText += CNLS::GetString(_T("Order files by")); sText += _T(": ");
+		sText += L"\n";
+		sText += CNLS::GetString(L"Order files by"); sText += L": ";
 		if (eFileSorting == Helpers::FS_CreationTime) {
-			sText += CNLS::GetString(_T("Creation date/time"));
+			sText += CNLS::GetString(L"Creation date/time");
 		} else if (eFileSorting == Helpers::FS_LastModTime) {
-			sText += CNLS::GetString(_T("Last modification date/time"));
+			sText += CNLS::GetString(L"Last modification date/time");
 		}  else if (eFileSorting == Helpers::FS_FileSize) {
-			sText += CNLS::GetString(_T("File size"));
+			sText += CNLS::GetString(L"File size");
 		}else if (eFileSorting == Helpers::FS_Random) {
-			sText += CNLS::GetString(_T("Random"));
+			sText += CNLS::GetString(L"Random");
 		} else {
-			sText += CNLS::GetString(_T("File name"));
+			sText += CNLS::GetString(L"File name");
 		}
 		if (eFileSorting != Helpers::FS_Random) {
-			sText += _T(", ");
-			sText += isSortedAscending ? CNLS::GetString(_T("Ascending")) : CNLS::GetString(_T("Descending"));
+			sText += L", ";
+			sText += isSortedAscending ? CNLS::GetString(L"Ascending") : CNLS::GetString(L"Descending");
 		}
-		sText += _T("\n");
-		sText += CNLS::GetString(_T("Auto zoom mode")); sText += _T(": ");
+		sText += L"\n";
+		sText += CNLS::GetString(L"Auto zoom mode"); sText += L": ";
 		if (eAutoZoomMode == Helpers::ZM_FillScreen) {
-			sText += CNLS::GetString(_T("Fill with crop"));
+			sText += CNLS::GetString(L"Fill with crop");
 		} else if (eAutoZoomMode == Helpers::ZM_FillScreenNoZoom) {
-			sText += CNLS::GetString(_T("Fill with crop (no zoom)"));
+			sText += CNLS::GetString(L"Fill with crop (no zoom)");
 		} else if (eAutoZoomMode == Helpers::ZM_FitToScreen) {
-			sText += CNLS::GetString(_T("Fit to screen"));
+			sText += CNLS::GetString(L"Fit to screen");
 		} else {
-			sText += CNLS::GetString(_T("Fit to screen (no zoom)"));
+			sText += CNLS::GetString(L"Fit to screen (no zoom)");
 		}
-		sText += _T("\n");
-		sText += CNLS::GetString(_T("Show navigation panel")); sText += _T(": ");
-		sText += bShowNavPanel ? CNLS::GetString(_T("yes")) : CNLS::GetString(_T("no"));
-		sText += _T("\n");
-		AddFlagText(sText, CString(CNLS::GetString(_T("Show filename"))) + _T(": "), bShowFileName);
-		AddFlagText(sText, CString(CNLS::GetString(_T("Show picture info (EXIF)"))) + _T(": "), bShowFileInfo);
+		sText += L"\n";
+		sText += CNLS::GetString(L"Show navigation panel"); sText += L": ";
+		sText += bShowNavPanel ? CNLS::GetString(L"yes") : CNLS::GetString(L"no");
+		sText += L"\n";
+		AddFlagText(sText, CString(CNLS::GetString(L"Show filename")) + L": ", bShowFileName);
+		AddFlagText(sText, CString(CNLS::GetString(L"Show picture info (EXIF)")) + L": ", bShowFileInfo);
 		
-		sText += CNLS::GetString(_T("Slideshow")); sText += _T(" > ");
-		sText += CNLS::GetString(_T("Transition Effect")); sText += _T(": ");
+		sText += CNLS::GetString(L"Slideshow"); sText += L" > ";
+		sText += CNLS::GetString(L"Transition Effect"); sText += L": ";
 		switch (eSlideShowTransitionEffect)
 		{
 			case Helpers::TE_None:
-				sText += CNLS::GetString(_T("None"));
+				sText += CNLS::GetString(L"None");
 				break;
 			case Helpers::TE_Blend:
-				sText += CNLS::GetString(_T("Blend"));
+				sText += CNLS::GetString(L"Blend");
 				break;
 			case Helpers::TE_SlideRL:
-				sText += CNLS::GetString(_T("Slide from right"));
+				sText += CNLS::GetString(L"Slide from right");
 				break;
 			case Helpers::TE_SlideLR:
-				sText += CNLS::GetString(_T("Slide from left"));
+				sText += CNLS::GetString(L"Slide from left");
 				break;
 			case Helpers::TE_SlideTB:
-				sText += CNLS::GetString(_T("Slide from top"));
+				sText += CNLS::GetString(L"Slide from top");
 				break;
 			case Helpers::TE_SlideBT:
-				sText += CNLS::GetString(_T("Slide from bottom"));
+				sText += CNLS::GetString(L"Slide from bottom");
 				break;
 			case Helpers::TE_RollRL:
-				sText += CNLS::GetString(_T("Roll from right"));
+				sText += CNLS::GetString(L"Roll from right");
 				break;
 			case Helpers::TE_RollLR:
-				sText += CNLS::GetString(_T("Roll from left"));
+				sText += CNLS::GetString(L"Roll from left");
 				break;
 			case Helpers::TE_RollTB:
-				sText += CNLS::GetString(_T("Roll from top"));
+				sText += CNLS::GetString(L"Roll from top");
 				break;
 			case Helpers::TE_RollBT:
-				sText += CNLS::GetString(_T("Roll from bottom"));
+				sText += CNLS::GetString(L"Roll from bottom");
 				break;
 			case Helpers::TE_ScrollRL:
-				sText += CNLS::GetString(_T("Scroll from right"));
+				sText += CNLS::GetString(L"Scroll from right");
 				break;
 			case Helpers::TE_ScrollLR:
-				sText += CNLS::GetString(_T("Scroll from left"));
+				sText += CNLS::GetString(L"Scroll from left");
 				break;
 			case Helpers::TE_ScrollTB:
-				sText += CNLS::GetString(_T("Scroll from top"));
+				sText += CNLS::GetString(L"Scroll from top");
 				break;
 			case Helpers::TE_ScrollBT:
-				sText += CNLS::GetString(_T("Scroll from bottom"));
+				sText += CNLS::GetString(L"Scroll from bottom");
 				break;
 		}
 
-		sText += _T("\n\n");
-		sText += CNLS::GetString(_T("These values will override the values from the INI file located in the program folder of JPEGView!"));
+		sText += L"\n\n";
+		sText += CNLS::GetString(L"These values will override the values from the INI file located in the program folder of JPEGView!");
 
 		return sText;
 	}
 
-	void DrawImageLoadErrorText(CDC& dc, const CRect& clientRect, LPCTSTR sFailedFileName, int nFileLoadError, int nLoadErrorDetail) {
+	void DrawImageLoadErrorText(CDC& dc, const CRect& clientRect, LPCWSTR sFailedFileName, int nFileLoadError, int nLoadErrorDetail) {
 		bool bOutOfMemory = (nLoadErrorDetail & FileLoad_OutOfMemory) != 0;
 		bool bExceptionError = (nLoadErrorDetail & FileLoad_ExceptionError) != 0;
-		LPCTSTR sFileNameSafe = (sFailedFileName != NULL) ? sFailedFileName : _T("");
+		LPCWSTR sFileNameSafe = (sFailedFileName != NULL) ? sFailedFileName : L"";
 
 		CString sText;
 		CRect rectText(0, clientRect.Height()/2 - HelpersGUI::ScaleToScreen(40), clientRect.Width(), clientRect.Height());
 		switch (nFileLoadError) {
 			case FileLoad_PasteFromClipboardFailed:
-				sText = CNLS::GetString(_T("Pasting image from clipboard failed!"));
+				sText = CNLS::GetString(L"Pasting image from clipboard failed!");
 				break;
 			case FileLoad_LoadError:
-				sText = CNLS::GetString(_T("The file '%s' could not be read!"));
-				sText.Replace(_T("%s"), sFileNameSafe);
+				sText = CNLS::GetString(L"The file '%s' could not be read!");
+				sText.Replace(L"%s", sFileNameSafe);
 				break;
 			case FileLoad_SlideShowListInvalid:
-				sText = CNLS::GetString(_T("The file '%s' does not contain a list of file names!"));
-				sText.Replace(_T("%s"), sFileNameSafe);
+				sText = CNLS::GetString(L"The file '%s' does not contain a list of file names!");
+				sText.Replace(L"%s", sFileNameSafe);
 				break;
 			case FileLoad_NoFilesInDirectory:
-				sText = CNLS::GetString(_T("The directory '%s' does not contain any image files!"));
-				sText.Replace(_T("%s"), sFileNameSafe);
-				sText += _T('\n');
-				sText += CNLS::GetString(_T("Press any key to search the subdirectories for image files."));
+				sText = CNLS::GetString(L"The directory '%s' does not contain any image files!");
+				sText.Replace(L"%s", sFileNameSafe);
+				sText += L'\n';
+				sText += CNLS::GetString(L"Press any key to search the subdirectories for image files.");
 				break;
 			default:
 				return;
 		}
 		if (bOutOfMemory) {
-			sText += _T("\n");
-			sText += CNLS::GetString(_T("Reason:"));
-			sText += _T(" ");
-			sText += CNLS::GetString(_T("Not enough memory available"));
+			sText += L"\n";
+			sText += CNLS::GetString(L"Reason:");
+			sText += L" ";
+			sText += CNLS::GetString(L"Not enough memory available");
 		} else if (nFileLoadError == FileLoad_LoadError && sFailedFileName != NULL) {
-			LPCTSTR sEnding = _tcsrchr(sFailedFileName, _T('.'));
+			LPCWSTR sEnding = wcsrchr(sFailedFileName, L'.');
 			if (sEnding != NULL) {
 				sEnding += 1;
-				if (_tcsicmp(sEnding, _T("JXL")) == 0 ||
-					_tcsicmp(sEnding, _T("HEIF")) == 0 ||
-					_tcsicmp(sEnding, _T("HEIC")) == 0 ||
-					_tcsicmp(sEnding, _T("AVIF")) == 0) {
+				if (_wcsicmp(sEnding, L"JXL") == 0 ||
+					_wcsicmp(sEnding, L"HEIF") == 0 ||
+					_wcsicmp(sEnding, L"HEIC") == 0 ||
+					_wcsicmp(sEnding, L"AVIF") == 0) {
 
 					if (bExceptionError) {
-						sText += _T("\n");
-						sText += CNLS::GetString(_T("Decoding this format requires the Microsoft Visual C++ Redistributable."));
+						sText += L"\n";
+						sText += CNLS::GetString(L"Decoding this format requires the Microsoft Visual C++ Redistributable.");
 					}
 				}
 			}
@@ -462,16 +462,16 @@ namespace HelpersGUI {
 		}
 	}
 
-	LPCTSTR LosslessTransformationResultToString(CJPEGLosslessTransform::EResult eResult) {
+	LPCWSTR LosslessTransformationResultToString(CJPEGLosslessTransform::EResult eResult) {
 		switch (eResult) {
 		case CJPEGLosslessTransform::ReadFileFailed:
-			return CNLS::GetString(_T("Reading the JPEG file from disk failed"));
+			return CNLS::GetString(L"Reading the JPEG file from disk failed");
 		case CJPEGLosslessTransform::WriteFileFailed:
-			return CNLS::GetString(_T("Writing the resulting JPEG file to disk failed"));
+			return CNLS::GetString(L"Writing the resulting JPEG file to disk failed");
 		case CJPEGLosslessTransform::TransformationFailed:
-			return CNLS::GetString(_T("Performing the transformation failed"));
+			return CNLS::GetString(L"Performing the transformation failed");
 		default:
-			return _T("");
+			return L"";
 		}
 	}
 
@@ -494,12 +494,12 @@ namespace HelpersGUI {
 	bool SetMenuTextById(HMENU hMenu, int nMenuId, CString sText) {
 		// While ModifyMenu works... it destroys and recreates menu, so it wouldn't preserve any existing properties like disabled or checked...
 		// https://stackoverflow.com/questions/6834541/problems-with-cmenumodifymenu
-		// ::ModifyMenu(hMenuCropMode, IDM_CROPMODE_5_4, MF_CHECKED | MF_STRING, 0, _T("Test AR")) ... you would have to re-set all the previous properties
+		// ::ModifyMenu(hMenuCropMode, IDM_CROPMODE_5_4, MF_CHECKED | MF_STRING, 0, L"Test AR") ... you would have to re-set all the previous properties
 
 		MENUITEMINFO itemInfo{};
 		itemInfo.cbSize = sizeof(MENUITEMINFO);
 		itemInfo.fMask = MIIM_STRING;
-		itemInfo.dwTypeData = (LPTSTR)(LPCTSTR)sText;
+		itemInfo.dwTypeData = (LPWSTR)(LPCWSTR)sText;
 		itemInfo.cch = sText.GetLength();
 		return ::SetMenuItemInfo(hMenu, nMenuId, FALSE, &itemInfo);
 	}

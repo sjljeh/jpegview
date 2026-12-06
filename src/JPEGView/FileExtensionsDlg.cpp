@@ -9,20 +9,20 @@
 // Helpers
 ///////////////////////////////////////////////////////////////////////////////////
 
-static CString FormatHint(LPCTSTR format, LPCTSTR argument) {
+static CString FormatHint(LPCWSTR format, LPCWSTR argument) {
 	CString sHint;
 	sHint.Format(format, argument);
 	return sHint;
 }
 
-static bool ShowRegistryError(HWND hWnd, LPCTSTR registryKey, LPCTSTR fileEndings) {
-	CString sError = CNLS::GetString(_T("Error while writing the following registry key"));
-	sError += _T(":\n");
+static bool ShowRegistryError(HWND hWnd, LPCWSTR registryKey, LPCWSTR fileEndings) {
+	CString sError = CNLS::GetString(L"Error while writing the following registry key");
+	sError += L":\n";
 	sError += registryKey;
 	if (fileEndings != NULL) {
 		sError += fileEndings;
 	}
-	return MessageBox(hWnd, sError, CNLS::GetString(_T("Error")), MB_OKCANCEL | MB_ICONERROR) == IDOK;
+	return MessageBox(hWnd, sError, CNLS::GetString(L"Error"), MB_OKCANCEL | MB_ICONERROR) == IDOK;
 }
 
 ///////////////////////////////////////////////////////////////////////////////////
@@ -50,18 +50,18 @@ LRESULT CFileExtensionsDlg::OnInitDialog(UINT /*uMsg*/, WPARAM /*wParam*/, LPARA
 		IMAGE_ICON, ::GetSystemMetrics(SM_CXSMICON), ::GetSystemMetrics(SM_CYSMICON), LR_DEFAULTCOLOR | LR_SHARED);
 	SetIcon(hIconSmall, FALSE);
 
-	this->SetWindowText(CNLS::GetString(_T("Set JPEGView as default image viewer")));
+	this->SetWindowText(CNLS::GetString(L"Set JPEGView as default image viewer"));
 
-	CString s1 = CNLS::GetString(_T("JPEGView is registered as default viewer for the selected file formats."));
-	CString s2 = CNLS::GetString(_T("Registration applies to the current user only."));
-	m_lblMessage.SetWindowText(s1 + _T("\n") + s2);
-	m_btnOk.SetWindowText(CNLS::GetString(_T("OK")));
-	m_btnCancel.SetWindowText(CNLS::GetString(_T("Cancel")));
+	CString s1 = CNLS::GetString(L"JPEGView is registered as default viewer for the selected file formats.");
+	CString s2 = CNLS::GetString(L"Registration applies to the current user only.");
+	m_lblMessage.SetWindowText(s1 + L"\n" + s2);
+	m_btnOk.SetWindowText(CNLS::GetString(L"OK"));
+	m_btnCancel.SetWindowText(CNLS::GetString(L"Cancel"));
 
 	DWORD nNewStyle = LVS_EX_FULLROWSELECT | LVS_EX_GRIDLINES | LVS_EX_CHECKBOXES;
 	m_lvFileExtensions.SetExtendedListViewStyle(nNewStyle, nNewStyle);
-	m_lvFileExtensions.InsertColumn(0, CNLS::GetString(_T("Extension")), LVCFMT_LEFT, HelpersGUI::ScaleToScreen(120));
-	m_lvFileExtensions.InsertColumn(1, CNLS::GetString(_T("File type")), LVCFMT_LEFT, HelpersGUI::ScaleToScreen(365));
+	m_lvFileExtensions.InsertColumn(0, CNLS::GetString(L"Extension"), LVCFMT_LEFT, HelpersGUI::ScaleToScreen(120));
+	m_lvFileExtensions.InsertColumn(1, CNLS::GetString(L"File type"), LVCFMT_LEFT, HelpersGUI::ScaleToScreen(365));
 
 	FillFileExtensionsList();
 
@@ -80,16 +80,16 @@ LRESULT CFileExtensionsDlg::OnOK(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWnd
 
 	int numItems = m_lvFileExtensions.GetItemCount();
 	for (int i = 0; i < numItems; i++) {
-		TCHAR buff[48];
-		m_lvFileExtensions.GetItemText(i, 0, (LPTSTR)&buff, 48);
+		WCHAR buff[48];
+		m_lvFileExtensions.GetItemText(i, 0, (LPWSTR)&buff, 48);
 		
-		TCHAR* extensions[4];
-		TCHAR* pStart = (TCHAR*)buff;
+		WCHAR* extensions[4];
+		WCHAR* pStart = (WCHAR*)buff;
 		extensions[0] = pStart;
 		int nNumExtensions = 1;
 		int index = 0;
 		while (buff[index] != 0 && nNumExtensions < 4) {
-			if (buff[index] == _T(';')) {
+			if (buff[index] == L';') {
 				buff[index] = 0;
 				pStart = &(buff[index + 1]);
 				extensions[nNumExtensions++] = pStart;
@@ -128,23 +128,23 @@ LRESULT CFileExtensionsDlg::OnOK(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWnd
 
 	// Warn for file extensions that cannot be unregistered because they are written in HKLM registry area
 	if (endingsCantUnregister.size() > 0) {
-		CString sText = CNLS::GetString(_T("The following file extensions cannot be unregistered because they have been registered in the 'local machine' registry area."));
-		sText += _T("\n");
-		sText += CNLS::GetString(_T("Registering or unregistering file extensions in this registry area requires administrator privileges and cannot be done in JPEGView."));
+		CString sText = CNLS::GetString(L"The following file extensions cannot be unregistered because they have been registered in the 'local machine' registry area.");
+		sText += L"\n";
+		sText += CNLS::GetString(L"Registering or unregistering file extensions in this registry area requires administrator privileges and cannot be done in JPEGView.");
 		for (std::list<CString>::const_iterator it = endingsCantUnregister.begin(); it != endingsCantUnregister.end(); ++it) {
-			sText += _T("\n");
+			sText += L"\n";
 			sText += *it;
 		}
-		sText += _T("\n");
-		sText += CNLS::GetString(_T("Press 'OK' to continue with registration or 'Cancel' to abort all registrations."));
-		if (MessageBox(sText, CNLS::GetString(_T("Unregistering not possible")), MB_OKCANCEL | MB_ICONINFORMATION) == IDCANCEL) {
+		sText += L"\n";
+		sText += CNLS::GetString(L"Press 'OK' to continue with registration or 'Cancel' to abort all registrations.");
+		if (MessageBox(sText, CNLS::GetString(L"Unregistering not possible"), MB_OKCANCEL | MB_ICONINFORMATION) == IDCANCEL) {
 			return 0;
 		}
 	}
 
 	// make sure JPEGView is registered in HKEY_CURRENT_USER\Software\Classes\Applications
 	if (!m_pRegistry->RegisterJPEGView()) {
-		if (!ShowRegistryError(m_hWnd, _T("HKCU\\Software\\Classes\\Applications\\JPEGView.exe\\shell\\open\\command"), NULL)) {
+		if (!ShowRegistryError(m_hWnd, L"HKCU\\Software\\Classes\\Applications\\JPEGView.exe\\shell\\open\\command", NULL)) {
 			return 0;
 		}
 	}
@@ -159,14 +159,14 @@ LRESULT CFileExtensionsDlg::OnOK(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWnd
 	for (std::list<CString>::const_iterator it = endingsToRegister.begin(); it != endingsToRegister.end(); ++it) {
 		RegResult result = m_pRegistry->RegisterFileExtension(*it, false);
 		if (result == Reg_WarningNeedsChangeDACL) {
-			sChangeDACLRequiredEndings += _T("\n");
+			sChangeDACLRequiredEndings += L"\n";
 			sChangeDACLRequiredEndings += *it;
 			endingsToRegisterSecondTry.push_back(*it);
 		} else if (result == Reg_ErrorProtectedByHash) {
-			sProtectedByWindowsEndings += _T("\n");
+			sProtectedByWindowsEndings += L"\n";
 			sProtectedByWindowsEndings += *it;
 		} else if (result != Reg_Success) {
-			sFailedEndings += _T("\n");
+			sFailedEndings += L"\n";
 			sFailedEndings += *it;
 		}
 	}
@@ -175,14 +175,14 @@ LRESULT CFileExtensionsDlg::OnOK(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWnd
 	for (std::list<CString>::const_iterator it = endingsToUnregister.begin(); it != endingsToUnregister.end(); ++it) {
 		RegResult result = m_pRegistry->UnregisterFileExtension(*it, false);
 		if (result == Reg_WarningNeedsChangeDACL) {
-			sChangeDACLRequiredEndings += _T("\n");
+			sChangeDACLRequiredEndings += L"\n";
 			sChangeDACLRequiredEndings += *it;
 			endingsToUnregisterSecondTry.push_back(*it);
 		} else if (result == Reg_ErrorProtectedByHash) {
-			sProtectedByWindowsEndings += _T("\n");
+			sProtectedByWindowsEndings += L"\n";
 			sProtectedByWindowsEndings += *it;
 		} else if (result != Reg_Success) {
-			sFailedEndings += _T("\n");
+			sFailedEndings += L"\n";
 			sFailedEndings += *it;
 		}
 	}
@@ -191,11 +191,11 @@ LRESULT CFileExtensionsDlg::OnOK(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWnd
 		for (std::list<CString>::const_iterator it = endingsToRegisterSecondTry.begin(); it != endingsToRegisterSecondTry.end(); ++it) {
 			RegResult result = m_pRegistry->RegisterFileExtension(*it, true);
 			if (result == Reg_ErrorNeedsWriteDACLRights) {
-				if (::MessageBox(m_hWnd, CNLS::GetString(_T("Insufficient rights to change the privilege (DACL) on the registry entry. Continue?")), CNLS::GetString(_T("Error")), MB_YESNO | MB_ICONERROR) == IDNO) {
+				if (::MessageBox(m_hWnd, CNLS::GetString(L"Insufficient rights to change the privilege (DACL) on the registry entry. Continue?"), CNLS::GetString(L"Error"), MB_YESNO | MB_ICONERROR) == IDNO) {
 					return 0;
 				}
 			} else if (result != Reg_Success) {
-				sFailedEndings += _T("\n");
+				sFailedEndings += L"\n";
 				sFailedEndings += *it;
 			}
 		}
@@ -203,31 +203,31 @@ LRESULT CFileExtensionsDlg::OnOK(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWnd
 		for (std::list<CString>::const_iterator it = endingsToUnregisterSecondTry.begin(); it != endingsToUnregisterSecondTry.end(); ++it) {
 			RegResult result = m_pRegistry->UnregisterFileExtension(*it, true);
 			if (result == Reg_ErrorNeedsWriteDACLRights) {
-				if (::MessageBox(m_hWnd, CNLS::GetString(_T("Insufficient rights to change the privilege (DACL) on the registry entry. Continue?")), CNLS::GetString(_T("Error")), MB_YESNO | MB_ICONERROR) == IDNO) {
+				if (::MessageBox(m_hWnd, CNLS::GetString(L"Insufficient rights to change the privilege (DACL) on the registry entry. Continue?"), CNLS::GetString(L"Error"), MB_YESNO | MB_ICONERROR) == IDNO) {
 					return 0;
 				}
 			} else if (result != Reg_Success) {
-				sFailedEndings += _T("\n");
+				sFailedEndings += L"\n";
 				sFailedEndings += *it;
 			}
 		}
 	}
 
 	if (sProtectedByWindowsEndings.GetLength() > 0) {
-		CString msg(CNLS::GetString(_T("The following image extensions are protected by the operating system.")));
-		msg += _T("\n");
+		CString msg(CNLS::GetString(L"The following image extensions are protected by the operating system."));
+		msg += L"\n";
 		msg += sProtectedByWindowsEndings;
-		msg += _T("\n\n");
-		msg += CNLS::GetString(_T("Windows 8 (and above) blocks JPEGView from changing the default program for these file extensions."));
-		msg += _T("\n");
-		msg += CNLS::GetString(_T("Use the 'Default Programs' configuration dialog from the operating system instead."));
-		msg += _T("\n");
-		msg += CNLS::GetString(_T("Alternatively, right-click an image file of the given type in Windows Explorer and select 'Open with... > Choose default program'"));
-		::MessageBox(m_hWnd, msg, CNLS::GetString(_T("Warning")), MB_OK | MB_ICONWARNING);
+		msg += L"\n\n";
+		msg += CNLS::GetString(L"Windows 8 (and above) blocks JPEGView from changing the default program for these file extensions.");
+		msg += L"\n";
+		msg += CNLS::GetString(L"Use the 'Default Programs' configuration dialog from the operating system instead.");
+		msg += L"\n";
+		msg += CNLS::GetString(L"Alternatively, right-click an image file of the given type in Windows Explorer and select 'Open with... > Choose default program'");
+		::MessageBox(m_hWnd, msg, CNLS::GetString(L"Warning"), MB_OK | MB_ICONWARNING);
 	}
 
 	if (sFailedEndings.GetLength() > 0) {
-		if (!ShowRegistryError(m_hWnd, _T("HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\FileExts\\"), sFailedEndings)) {
+		if (!ShowRegistryError(m_hWnd, L"HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\FileExts\\", sFailedEndings)) {
 			return 0;
 		}
 	}
@@ -267,7 +267,7 @@ LRESULT CFileExtensionsDlg::OnListViewItemChanged(WPARAM /*wParam*/, LPNMHDR lpn
 LRESULT CFileExtensionsDlg::OnListViewKeyDown(WPARAM /*wParam*/, LPNMHDR lpnmhdr, BOOL& /*bHandled*/) {
 	// Select all items if CTRL-A is pressed
 	LPNMLVKEYDOWN lpKeyDown = (LPNMLVKEYDOWN) lpnmhdr;
-	if (lpKeyDown->wVKey == _T('A')) {
+	if (lpKeyDown->wVKey == L'A') {
 		if (::GetKeyState(VK_CONTROL) & 0xF000) {
 			int numItems = m_lvFileExtensions.GetItemCount();
 			for (int i = 0; i < numItems; i++) {
@@ -279,33 +279,33 @@ LRESULT CFileExtensionsDlg::OnListViewKeyDown(WPARAM /*wParam*/, LPNMHDR lpnmhdr
 }
 
 void CFileExtensionsDlg::FillFileExtensionsList() {
-	InsertExtension(_T("*.jpg;*.jpeg;*.jfif"), FormatHint(CNLS::GetString(_T("%s images")), _T("JPEG")));
-	InsertExtension(_T("*.png"), FormatHint(CNLS::GetString(_T("%s images")), _T("PNG")));
-	InsertExtension(_T("*.tif;*.tiff"), FormatHint(CNLS::GetString(_T("%s images")), _T("TIFF")));
-	InsertExtension(_T("*.bmp"), FormatHint(CNLS::GetString(_T("%s images")), _T("Windows bitmap")));
-	InsertExtension(_T("*.gif"), FormatHint(CNLS::GetString(_T("%s images")), _T("GIF")));
-	InsertExtension(_T("*.tga"), FormatHint(CNLS::GetString(_T("%s images")), _T("TGA")));
-	InsertExtension(_T("*.webp"), FormatHint(CNLS::GetString(_T("%s images")), _T("Google WEBP")));
-	InsertExtension(_T("*.jxl"), FormatHint(CNLS::GetString(_T("%s images")), _T("JPEG XL")));
-	InsertExtension(_T("*.avif"), FormatHint(CNLS::GetString(_T("%s images")), _T("AV1 Image File")));
-	InsertExtension(_T("*.heif"), FormatHint(CNLS::GetString(_T("%s images")), _T("High Efficiency Image File")));
-	InsertExtension(_T("*.heic"), FormatHint(CNLS::GetString(_T("%s images")), _T("High Efficiency Image Container")));
-	InsertExtension(_T("*.hif"), FormatHint(CNLS::GetString(_T("%s images")), _T("High Efficiency Image File")));
-	InsertExtension(_T("*.qoi"), FormatHint(CNLS::GetString(_T("%s images")), _T("Quite OK Image")));
-	InsertExtension(_T("*.psd"), FormatHint(CNLS::GetString(_T("%s images")), _T("Photoshop Document")));
-	InsertExtension(_T("*.psb"), FormatHint(CNLS::GetString(_T("%s images")), _T("Photoshop Big Document")));
-	InsertExtensions(CSettingsProvider::This().FilesProcessedByWIC(), CNLS::GetString(_T("%s images (processed by Window Imaging Component - WIC)")));
-	InsertExtensions(CSettingsProvider::This().FileEndingsRAW(), CNLS::GetString(_T("%s camera raw images (embedded JPEGs only)")));
+	InsertExtension(L"*.jpg;*.jpeg;*.jfif", FormatHint(CNLS::GetString(L"%s images"), L"JPEG"));
+	InsertExtension(L"*.png", FormatHint(CNLS::GetString(L"%s images"), L"PNG"));
+	InsertExtension(L"*.tif;*.tiff", FormatHint(CNLS::GetString(L"%s images"), L"TIFF"));
+	InsertExtension(L"*.bmp", FormatHint(CNLS::GetString(L"%s images"), L"Windows bitmap"));
+	InsertExtension(L"*.gif", FormatHint(CNLS::GetString(L"%s images"), L"GIF"));
+	InsertExtension(L"*.tga", FormatHint(CNLS::GetString(L"%s images"), L"TGA"));
+	InsertExtension(L"*.webp", FormatHint(CNLS::GetString(L"%s images"), L"Google WEBP"));
+	InsertExtension(L"*.jxl", FormatHint(CNLS::GetString(L"%s images"), L"JPEG XL"));
+	InsertExtension(L"*.avif", FormatHint(CNLS::GetString(L"%s images"), L"AV1 Image File"));
+	InsertExtension(L"*.heif", FormatHint(CNLS::GetString(L"%s images"), L"High Efficiency Image File"));
+	InsertExtension(L"*.heic", FormatHint(CNLS::GetString(L"%s images"), L"High Efficiency Image Container"));
+	InsertExtension(L"*.hif", FormatHint(CNLS::GetString(L"%s images"), L"High Efficiency Image File"));
+	InsertExtension(L"*.qoi", FormatHint(CNLS::GetString(L"%s images"), L"Quite OK Image"));
+	InsertExtension(L"*.psd", FormatHint(CNLS::GetString(L"%s images"), L"Photoshop Document"));
+	InsertExtension(L"*.psb", FormatHint(CNLS::GetString(L"%s images"), L"Photoshop Big Document"));
+	InsertExtensions(CSettingsProvider::This().FilesProcessedByWIC(), CNLS::GetString(L"%s images (processed by Window Imaging Component - WIC)"));
+	InsertExtensions(CSettingsProvider::This().FileEndingsRAW(), CNLS::GetString(L"%s camera raw images (embedded JPEGs only)"));
 }
 
-void CFileExtensionsDlg::InsertExtensions(LPCTSTR sExtensionList, LPCTSTR sHint) {
-	int nNumChars = (int)_tcslen(sExtensionList);
+void CFileExtensionsDlg::InsertExtensions(LPCWSTR sExtensionList, LPCWSTR sHint) {
+	int nNumChars = (int)wcslen(sExtensionList);
 	int nStart = 0;
 	for (int i = 0; i <= nNumChars; i++) {
-		if (sExtensionList[i] == _T(';') || sExtensionList[i] == 0) {
+		if (sExtensionList[i] == L';' || sExtensionList[i] == 0) {
 			CString sExtension(&sExtensionList[nStart], i - nStart);
 			if (sExtension.GetLength() >= 3) {
-				CString sExtensionUpper(&((LPCTSTR)sExtension)[2]);
+				CString sExtensionUpper(&((LPCWSTR)sExtension)[2]);
 				sExtensionUpper.MakeUpper();
 				InsertExtension(sExtension, FormatHint(sHint, sExtensionUpper));
 			}
@@ -314,7 +314,7 @@ void CFileExtensionsDlg::InsertExtensions(LPCTSTR sExtensionList, LPCTSTR sHint)
 	}
 }
 
-void CFileExtensionsDlg::InsertExtension(LPCTSTR sExtension, LPCTSTR sHint)
+void CFileExtensionsDlg::InsertExtension(LPCWSTR sExtension, LPCWSTR sHint)
 {
 	int numItems = m_lvFileExtensions.GetItemCount();
 	m_lvFileExtensions.InsertItem(numItems, sExtension);

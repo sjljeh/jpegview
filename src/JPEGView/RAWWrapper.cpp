@@ -8,7 +8,7 @@
 #include "RawMetadata.h"
 #include "MaxImageDef.h"
 
-CJPEGImage* RawReader::ReadImage(LPCTSTR strFileName, bool& bOutOfMemory, bool bGetThumb)
+CJPEGImage* RawReader::ReadImage(LPCWSTR strFileName, bool& bOutOfMemory, bool bGetThumb)
 {
 	bOutOfMemory = false;
 	unsigned char* pPixelData = NULL;

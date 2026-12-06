@@ -6,10 +6,10 @@ class PsdReader
 {
 public:
 	// Returns image from PSD file
-	static CJPEGImage* ReadImage(LPCTSTR strFileName, bool& bOutOfMemory);
+	static CJPEGImage* ReadImage(LPCWSTR strFileName, bool& bOutOfMemory);
 
 	// Returns embedded JPEG thumbnail from PSD file
-	static CJPEGImage* ReadThumb(LPCTSTR strFileName, bool& bOutOfMemory);
+	static CJPEGImage* ReadThumb(LPCWSTR strFileName, bool& bOutOfMemory);
 
 private:
 	enum ColorMode {

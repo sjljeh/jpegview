@@ -11,7 +11,7 @@
 // Helpers
 ///////////////////////////////////////////////////////////////////////////////////
 
-static RegResult ResetPermissionsForRegistryKey(LPCTSTR subKeyRelativeToHKCU);
+static RegResult ResetPermissionsForRegistryKey(LPCWSTR subKeyRelativeToHKCU);
 
 // Auto closing registry key on destructor
 class auto_hkey {
@@ -28,15 +28,15 @@ private:
 
 // Gets a string value from the registry, given an open key and the name of the string value to get.
 // If the name is NULL, the default value for the key is returned.
-static bool GetRegistryStringValue(HKEY key, LPCTSTR name, CString & outValue) {
+static bool GetRegistryStringValue(HKEY key, LPCWSTR name, CString & outValue) {
 	DWORD type = 0;
 	const int buffsize = 512;
-	TCHAR buff[buffsize + 1];
-	DWORD size = buffsize * sizeof(TCHAR);
+	WCHAR buff[buffsize + 1];
+	DWORD size = buffsize * sizeof(WCHAR);
 	bool bOk = RegQueryValueEx(key, name, NULL, &type, (LPBYTE)buff, &size) == ERROR_SUCCESS;
 	bOk = bOk && (type == REG_SZ || type == REG_EXPAND_SZ);
 	if (bOk) {
-		size_t charsRead = size / sizeof(TCHAR);
+		size_t charsRead = size / sizeof(WCHAR);
 		if (charsRead > buffsize) charsRead = buffsize;
 		buff[charsRead] = 0;
 		outValue = buff;
@@ -46,12 +46,12 @@ static bool GetRegistryStringValue(HKEY key, LPCTSTR name, CString & outValue) {
 
 // Checks if a registry key relative to HKEY_CURRENT_USER has the specified string value.
 // If expectedValue is NULL, it is just checked if the keyName exists.
-static bool ExistsAndHasStringValue(LPCTSTR path, LPCTSTR keyName, LPCTSTR expectedValue) {
+static bool ExistsAndHasStringValue(LPCWSTR path, LPCWSTR keyName, LPCWSTR expectedValue) {
 	HKEY key;
 	if (RegOpenKeyEx(HKEY_CURRENT_USER, path, 0, KEY_READ, &key) == ERROR_SUCCESS) {
 		CString value;
 		bool bOk = GetRegistryStringValue(key, keyName, value);
-		bOk = bOk && (expectedValue == NULL || _tcsicmp(value, expectedValue) == 0);
+		bOk = bOk && (expectedValue == NULL || _wcsicmp(value, expectedValue) == 0);
 		RegCloseKey(key);
 		return bOk;
 	}
@@ -60,14 +60,14 @@ static bool ExistsAndHasStringValue(LPCTSTR path, LPCTSTR keyName, LPCTSTR expec
 
 // Sets a string value in the registry, given an open key and the name of the string value to set.
 // If the name is NULL, the default value for the key is set.
-static bool SetRegistryStringValue(HKEY key, LPCTSTR name, LPCTSTR stringValue) {
-	return RegSetValueEx(key, name, 0, REG_SZ, (const BYTE *)stringValue, ((int)_tcslen(stringValue) + 1) * sizeof(TCHAR)) == ERROR_SUCCESS;
+static bool SetRegistryStringValue(HKEY key, LPCWSTR name, LPCWSTR stringValue) {
+	return RegSetValueEx(key, name, 0, REG_SZ, (const BYTE *)stringValue, ((int)wcslen(stringValue) + 1) * sizeof(WCHAR)) == ERROR_SUCCESS;
 }
 
 // Checks if JPEGView is registered as application in the registry
 static bool IsRegistered() {
 	HKEY key;
-	if (RegOpenKeyEx(HKEY_CURRENT_USER, _T("Software\\Classes\\Applications\\JPEGView.exe\\shell\\open\\command"), 0, KEY_READ, &key) == ERROR_SUCCESS) {
+	if (RegOpenKeyEx(HKEY_CURRENT_USER, L"Software\\Classes\\Applications\\JPEGView.exe\\shell\\open\\command", 0, KEY_READ, &key) == ERROR_SUCCESS) {
 		CString value;
 		bool bOk = GetRegistryStringValue(key, NULL, value);
 		bOk = bOk && Helpers::stristr(value, CSettingsProvider::This().GetEXEPath()) != NULL;
@@ -78,26 +78,26 @@ static bool IsRegistered() {
 }
 
 // Gets the registry path for the registration of the given file extension, relative to HKCU
-static CString GetRegKeyPathForExtension(LPCTSTR sExtension, bool bNewRegistryFormat) {
-	LPCTSTR sRegKeyPathFormat = bNewRegistryFormat ? 
-		_T("Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\FileExts\\%s\\UserChoice") :
-		_T("Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\FileExts\\%s");
+static CString GetRegKeyPathForExtension(LPCWSTR sExtension, bool bNewRegistryFormat) {
+	LPCWSTR sRegKeyPathFormat = bNewRegistryFormat ? 
+		L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\FileExts\\%s\\UserChoice" :
+		L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\FileExts\\%s";
 	CString sRegKeyPath;
 	sRegKeyPath.Format(sRegKeyPathFormat, sExtension);
 	return sRegKeyPath;
 }
 
 // Gets the registry path for the registration of the given file extension where the MRU list is stored, relative to HKCU
-static CString GetMRURegistryPathForExtension(LPCTSTR sExtension) {
+static CString GetMRURegistryPathForExtension(LPCWSTR sExtension) {
 	CString sRegKeyPath;
-	sRegKeyPath.Format(_T("Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\FileExts\\%s\\OpenWithList"), sExtension);
+	sRegKeyPath.Format(L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\FileExts\\%s\\OpenWithList", sExtension);
 	return sRegKeyPath;
 }
 
-static bool CheckJPEGViewIsShellOpenHandler(LPCTSTR sClassesName) {
-	CString sRegKeyPathForExtension = CString(sClassesName) + _T("\\shell\\open\\command");
+static bool CheckJPEGViewIsShellOpenHandler(LPCWSTR sClassesName) {
+	CString sRegKeyPathForExtension = CString(sClassesName) + L"\\shell\\open\\command";
 	HKEY subKey;
-	if (RegOpenKeyEx(HKEY_CURRENT_USER, CString(_T("Software\\Classes\\")) + sRegKeyPathForExtension, 0, KEY_READ, &subKey) != ERROR_SUCCESS) {
+	if (RegOpenKeyEx(HKEY_CURRENT_USER, CString(L"Software\\Classes\\") + sRegKeyPathForExtension, 0, KEY_READ, &subKey) != ERROR_SUCCESS) {
 		if (RegOpenKeyEx(HKEY_CLASSES_ROOT, sRegKeyPathForExtension, 0, KEY_READ, &subKey) != ERROR_SUCCESS) {
 			return false;
 		}
@@ -110,9 +110,9 @@ static bool CheckJPEGViewIsShellOpenHandler(LPCTSTR sClassesName) {
 }
 
 // Checks if the given extension is registered for JPEGView in HKEY_CLASSES_ROOT\Extension or HKCU\Software\Classes\Extension
-static bool CheckExtensionRegisteredInClasses(LPCTSTR sExtension) {
+static bool CheckExtensionRegisteredInClasses(LPCWSTR sExtension) {
 	HKEY key;
-	if (RegOpenKeyEx(HKEY_CURRENT_USER, CString(_T("Software\\Classes\\")) + sExtension, 0, KEY_READ, &key) != ERROR_SUCCESS) {
+	if (RegOpenKeyEx(HKEY_CURRENT_USER, CString(L"Software\\Classes\\") + sExtension, 0, KEY_READ, &key) != ERROR_SUCCESS) {
 		if (RegOpenKeyEx(HKEY_CLASSES_ROOT, sExtension, 0, KEY_READ, &key) != ERROR_SUCCESS) {
 			return false;
 		}
@@ -128,17 +128,17 @@ static bool CheckExtensionRegisteredInClasses(LPCTSTR sExtension) {
 }
 
 // Checks if the given extension is registered for JPEGView
-static bool CheckExtensionRegistered(LPCTSTR sExtension, bool bNewRegistryFormat, bool & outRegisteredInHKLM) {
+static bool CheckExtensionRegistered(LPCWSTR sExtension, bool bNewRegistryFormat, bool & outRegisteredInHKLM) {
 	outRegisteredInHKLM = CheckExtensionRegisteredInClasses(sExtension);
 
 	HKEY key;
 	CString sRegKeyPathForExtension = GetRegKeyPathForExtension(sExtension, bNewRegistryFormat);
 	if (RegOpenKeyEx(HKEY_CURRENT_USER, sRegKeyPathForExtension, 0, KEY_READ, &key) == ERROR_SUCCESS) {
 		CString value;
-		bool userChoiceExists = GetRegistryStringValue(key, bNewRegistryFormat ? _T("Progid") : _T("Application"), value);
+		bool userChoiceExists = GetRegistryStringValue(key, bNewRegistryFormat ? L"Progid" : L"Application", value);
 		bool isRegistered;
 		if (userChoiceExists) {
-			isRegistered = Helpers::stristr(value, _T("JPEGView.exe")) != NULL || CheckJPEGViewIsShellOpenHandler(value);
+			isRegistered = Helpers::stristr(value, L"JPEGView.exe") != NULL || CheckJPEGViewIsShellOpenHandler(value);
 		} else {
 			isRegistered = outRegisteredInHKLM;
 		}
@@ -149,7 +149,7 @@ static bool CheckExtensionRegistered(LPCTSTR sExtension, bool bNewRegistryFormat
 }
 
 // Checks if the given key relative to HKCU exists
-static bool ExistsKey(LPCTSTR subKeyRelativeToHKCU) {
+static bool ExistsKey(LPCWSTR subKeyRelativeToHKCU) {
 	HKEY key;
 	if (RegOpenKeyEx(HKEY_CURRENT_USER, subKeyRelativeToHKCU, 0, KEY_READ, &key) == ERROR_SUCCESS) {
 		RegCloseKey(key);
@@ -159,7 +159,7 @@ static bool ExistsKey(LPCTSTR subKeyRelativeToHKCU) {
 }
 
 // Checks if the given key relative to HKEY_CLASSES_ROOT exists
-static bool ExistsKeyHKCR(LPCTSTR subKeyRelativeToHKCR, bool &hasDefaultValue) {
+static bool ExistsKeyHKCR(LPCWSTR subKeyRelativeToHKCR, bool &hasDefaultValue) {
 	hasDefaultValue = false;
 	HKEY key;
 	if (RegOpenKeyEx(HKEY_CLASSES_ROOT, subKeyRelativeToHKCR, 0, KEY_READ, &key) == ERROR_SUCCESS) {
@@ -172,22 +172,22 @@ static bool ExistsKeyHKCR(LPCTSTR subKeyRelativeToHKCR, bool &hasDefaultValue) {
 }
 
 // Checks if under the given subkey (relative to HKCU) there is a 'Hash' key
-static bool IsProtectedByHash(LPCTSTR subKeyRelativeToHKCU, bool checkForRegistration) {
+static bool IsProtectedByHash(LPCWSTR subKeyRelativeToHKCU, bool checkForRegistration) {
 	HKEY key;
 	if (RegOpenKeyEx(HKEY_CURRENT_USER, subKeyRelativeToHKCU, 0, KEY_READ, &key) == ERROR_SUCCESS) {
 		CString value;
-		bool hasHashValue = GetRegistryStringValue(key, _T("Hash"), value);
-		bool hasProgId = GetRegistryStringValue(key, _T("ProgId"), value);
+		bool hasHashValue = GetRegistryStringValue(key, L"Hash", value);
+		bool hasProgId = GetRegistryStringValue(key, L"ProgId", value);
 		RegCloseKey(key);
 		return checkForRegistration ?
-			hasHashValue && !(hasProgId && value == _T("Applications\\JPEGView.exe")) :
+			hasHashValue && !(hasProgId && value == L"Applications\\JPEGView.exe") :
 			hasHashValue;
 	}
 	return false;
 }
 
 // Registers JPEGView in the MRU list for the extension so that it appears in the 'Open with' list
-static void RegisterInMRU(LPCTSTR sRegMRUPath) {
+static void RegisterInMRU(LPCWSTR sRegMRUPath) {
 	HKEY key;
 	if (RegOpenKeyEx(HKEY_CURRENT_USER, sRegMRUPath, 0, KEY_READ | KEY_WRITE, &key) != ERROR_SUCCESS)
 		return;
@@ -195,10 +195,10 @@ static void RegisterInMRU(LPCTSTR sRegMRUPath) {
 	auto_hkey autoKey(key);
 
 	CString mruList;
-	if (!GetRegistryStringValue(key, _T("MRUList"), mruList) || mruList.IsEmpty()) {
+	if (!GetRegistryStringValue(key, L"MRUList", mruList) || mruList.IsEmpty()) {
 		// No MRU list yet, create new list containing JPEGView.exe
-		if (SetRegistryStringValue(key, _T("MRUList"), _T("a"))) {
-			SetRegistryStringValue(key, _T("a"), _T("JPEGView.exe"));
+		if (SetRegistryStringValue(key, L"MRUList", L"a")) {
+			SetRegistryStringValue(key, L"a", L"JPEGView.exe");
 		}
 		return;
 	}
@@ -207,7 +207,7 @@ static void RegisterInMRU(LPCTSTR sRegMRUPath) {
 		CString mruEntry = CString(mruList.GetAt(index));
 		CString mruValue;
 		if (GetRegistryStringValue(key, mruEntry, mruValue)) {
-			if (mruValue == _T("JPEGView.exe")) {
+			if (mruValue == L"JPEGView.exe") {
 				return; // already in MRU list, do nothing
 			}
 		}
@@ -218,21 +218,21 @@ static void RegisterInMRU(LPCTSTR sRegMRUPath) {
 	// https://stackoverflow.com/questions/12602526/how-can-i-convert-an-int-to-a-cstring
 	// could not just cast CString(int), kept getting
 	// error C2440: '<function-style-cast>': cannot convert from 'int' to 'ATL::CString'
-	// CString nextMRUEntry; nextMRUEntry.Format(_T("%d"), mruList.GetAt(mruList.GetLength() - 1) + 1);
-	if (nextMRUEntry.GetAt(0) <= _T('z') && SetRegistryStringValue(key, _T("MRUList"), mruList + nextMRUEntry)) {
-		SetRegistryStringValue(key, nextMRUEntry, _T("JPEGView.exe"));
+	// CString nextMRUEntry; nextMRUEntry.Format(L"%d", mruList.GetAt(mruList.GetLength() - 1) + 1);
+	if (nextMRUEntry.GetAt(0) <= L'z' && SetRegistryStringValue(key, L"MRUList", mruList + nextMRUEntry)) {
+		SetRegistryStringValue(key, nextMRUEntry, L"JPEGView.exe");
 	}
 }
 
 // Registers the given extension for JPEGView
-static RegResult RegisterExtension(LPCTSTR sExtension, bool bNewRegistryFormat, bool bIsWindows8, bool bChangeDACLIfRequired) {
+static RegResult RegisterExtension(LPCWSTR sExtension, bool bNewRegistryFormat, bool bIsWindows8, bool bChangeDACLIfRequired) {
 	
 	bool hasDefaultValue;
 	bool existsKeyHKCR = ExistsKeyHKCR(sExtension, hasDefaultValue);
 	if (!existsKeyHKCR || !hasDefaultValue)
 	{
 		// The extension is not registered globally in HKEY_CLASSES_ROOT. Create the registration in HKEY_CURRENT_USER.
-		CString keyPath = CString(_T("Software\\Classes\\")) + sExtension;
+		CString keyPath = CString(L"Software\\Classes\\") + sExtension;
 		bool existsHKCU = ExistsKey(keyPath);
 		HKEY key;
 		if (!existsHKCU) {
@@ -242,7 +242,7 @@ static RegResult RegisterExtension(LPCTSTR sExtension, bool bNewRegistryFormat, 
 		} else if (RegOpenKeyEx(HKEY_CURRENT_USER, keyPath, 0, KEY_WRITE | KEY_READ, &key) != ERROR_SUCCESS) {
 			return Reg_ErrorWriteKey;
 		}
-		CString autoFile = CString(sExtension + 1) + _T("_auto_file");
+		CString autoFile = CString(sExtension + 1) + L"_auto_file";
 		CString notUsed;
 		if (!GetRegistryStringValue(key, NULL, notUsed)) {
 			// write the default value as "xxx_auto_file" if none exist yet
@@ -253,13 +253,13 @@ static RegResult RegisterExtension(LPCTSTR sExtension, bool bNewRegistryFormat, 
 		}
 		RegCloseKey(key);
 
-		CString shellOpenPath = CString(_T("Software\\Classes\\")) + autoFile + _T("\\shell\\open\\command");
+		CString shellOpenPath = CString(L"Software\\Classes\\") + autoFile + L"\\shell\\open\\command";
 		if (!ExistsKey(shellOpenPath)) {
 			if (RegCreateKeyEx(HKEY_CURRENT_USER, shellOpenPath, 0, NULL, 0, KEY_WRITE | KEY_READ, NULL, &key, NULL) != ERROR_SUCCESS) {
 				return Reg_ErrorWriteKey;
 			}
 			CString startupCommand;
-			startupCommand.Format(_T("\"%sJPEGView.exe\" \"%%1\""),  CSettingsProvider::This().GetEXEPath());
+			startupCommand.Format(L"\"%sJPEGView.exe\" \"%%1\"",  CSettingsProvider::This().GetEXEPath());
 			if (!SetRegistryStringValue(key, NULL, startupCommand)) {
 				RegCloseKey(key);
 				return Reg_ErrorWriteKey;
@@ -297,13 +297,13 @@ static RegResult RegisterExtension(LPCTSTR sExtension, bool bNewRegistryFormat, 
 
 	if (bCanWriteKey) {
 		auto_hkey autoKey(key);
-		LPCTSTR sKeyName = bNewRegistryFormat ? _T("Progid") : _T("Application");
+		LPCWSTR sKeyName = bNewRegistryFormat ? L"Progid" : L"Application";
 		CString value;
 		bool bOk = GetRegistryStringValue(key, sKeyName, value);
 		if (bOk) {
-			if (Helpers::stristr(value, _T("JPEGView.exe")) == NULL) {
+			if (Helpers::stristr(value, L"JPEGView.exe") == NULL) {
 				// another application is set as default viewer, backup this
-				if (!SetRegistryStringValue(key, CString(sKeyName) + _T("_backup"), value)) {
+				if (!SetRegistryStringValue(key, CString(sKeyName) + L"_backup", value)) {
 					return Reg_ErrorWriteKey;
 				}
 			} else {
@@ -311,7 +311,7 @@ static RegResult RegisterExtension(LPCTSTR sExtension, bool bNewRegistryFormat, 
 				return Reg_Success;
 			}
 		}
-		bOk = SetRegistryStringValue(key, sKeyName, bNewRegistryFormat ? _T("Applications\\JPEGView.exe") : _T("JPEGView.exe"));
+		bOk = SetRegistryStringValue(key, sKeyName, bNewRegistryFormat ? L"Applications\\JPEGView.exe" : L"JPEGView.exe");
 
 		if (bOk && bNewRegistryFormat) {
 			RegisterInMRU(sRegMRUPathForExtension);
@@ -322,7 +322,7 @@ static RegResult RegisterExtension(LPCTSTR sExtension, bool bNewRegistryFormat, 
 	return Reg_ErrorWriteKey;
 }
 
-static RegResult UnregisterExtension(LPCTSTR sExtension, bool bNewRegistryFormat, bool bIsWindows8, bool bChangeDACLIfRequired) {
+static RegResult UnregisterExtension(LPCWSTR sExtension, bool bNewRegistryFormat, bool bIsWindows8, bool bChangeDACLIfRequired) {
 	bool bRegisteredInHKLM;
 	bool bRegistered = CheckExtensionRegistered(sExtension, bNewRegistryFormat, bRegisteredInHKLM);
 	if (!bRegistered || bRegisteredInHKLM) {
@@ -356,14 +356,14 @@ static RegResult UnregisterExtension(LPCTSTR sExtension, bool bNewRegistryFormat
 
 	if (bCanWriteKey) {
 		auto_hkey autoKey(key);
-		LPCTSTR sKeyName = bNewRegistryFormat ? _T("Progid") : _T("Application");
+		LPCWSTR sKeyName = bNewRegistryFormat ? L"Progid" : L"Application";
 		bool bOk = RegDeleteValue(key, sKeyName) == ERROR_SUCCESS;
 		if (bOk) {
 			// if deletion succeeded, check if there is a backup value and restore if yes
 			CString sBackupValue;
-			if (GetRegistryStringValue(key, CString(sKeyName) + _T("_backup"), sBackupValue)) {
+			if (GetRegistryStringValue(key, CString(sKeyName) + L"_backup", sBackupValue)) {
 				if (SetRegistryStringValue(key, sKeyName, sBackupValue)) {
-					RegDeleteValue(key, CString(sKeyName) + _T("_backup"));
+					RegDeleteValue(key, CString(sKeyName) + L"_backup");
 				}
 			}
 		}
@@ -374,7 +374,7 @@ static RegResult UnregisterExtension(LPCTSTR sExtension, bool bNewRegistryFormat
 
 // Removes all 'Deny' access control entries from the DACL of the given subkey relative to HKCU
 // and adds the 'Interactive User' to have full access
-static RegResult ResetPermissionsForRegistryKey(LPCTSTR subKeyRelativeToHKCU)
+static RegResult ResetPermissionsForRegistryKey(LPCWSTR subKeyRelativeToHKCU)
 { 
 	HKEY hKey = NULL;
 	if (ERROR_SUCCESS != ::RegOpenKeyEx(HKEY_CURRENT_USER, subKeyRelativeToHKCU,
@@ -479,10 +479,10 @@ CFileExtensionsRegistry::CFileExtensionsRegistry() {
 bool CFileExtensionsRegistry::RegisterJPEGView() {
 	if (!m_bIsJPEGViewRegistered) {
 		HKEY key;
-		if (RegCreateKeyEx(HKEY_CURRENT_USER, _T("Software\\Classes\\Applications\\JPEGView.exe\\shell\\open\\command"), 0,
+		if (RegCreateKeyEx(HKEY_CURRENT_USER, L"Software\\Classes\\Applications\\JPEGView.exe\\shell\\open\\command", 0,
 			NULL, 0, KEY_WRITE, NULL, &key, NULL) == ERROR_SUCCESS) {
 			CString value;
-			value.Format(_T("\"%sJPEGView.exe\" \"%%1\""),  CSettingsProvider::This().GetEXEPath());
+			value.Format(L"\"%sJPEGView.exe\" \"%%1\"",  CSettingsProvider::This().GetEXEPath());
 
 			bool bOk = SetRegistryStringValue(key, NULL, value);
 			RegCloseKey(key);
@@ -493,18 +493,18 @@ bool CFileExtensionsRegistry::RegisterJPEGView() {
 	return true;
 }
 
-bool CFileExtensionsRegistry::CheckIfOpenedByJPEGView(LPCTSTR sExtensionList, bool& outRegisteredInHKLM) {
+bool CFileExtensionsRegistry::CheckIfOpenedByJPEGView(LPCWSTR sExtensionList, bool& outRegisteredInHKLM) {
 	bool bOk = false;
-	int nNumChars = (int)_tcslen(sExtensionList);
+	int nNumChars = (int)wcslen(sExtensionList);
 	int nStart = 0;
 	outRegisteredInHKLM = false;
 	for (int i = 0; i <= nNumChars; i++) {
-		if (sExtensionList[i] == _T(';') || sExtensionList[i] == 0) {
+		if (sExtensionList[i] == L';' || sExtensionList[i] == 0) {
 			CString sExtension(&sExtensionList[nStart], i - nStart);
 			if (sExtension.GetLength() >= 3) {
-				CString sExtensionStripped(&((LPCTSTR)sExtension)[1]);
+				CString sExtensionStripped(&((LPCWSTR)sExtension)[1]);
 				sExtensionStripped.MakeLower();
-				if (sExtensionStripped.GetAt(0) == _T('.')) {
+				if (sExtensionStripped.GetAt(0) == L'.') {
 					bool bThisExtRegisteredInHKLM;
 					if (!CheckExtensionRegistered(sExtensionStripped, m_bNewRegistryFormat, bThisExtRegisteredInHKLM)) {
 						return false;
@@ -519,24 +519,24 @@ bool CFileExtensionsRegistry::CheckIfOpenedByJPEGView(LPCTSTR sExtensionList, bo
 	return bOk;
 }
 
-RegResult CFileExtensionsRegistry::RegisterFileExtension(LPCTSTR sExtension, bool bChangeDACLIfRequired) {
-	int nNumChars = (int)_tcslen(sExtension);
+RegResult CFileExtensionsRegistry::RegisterFileExtension(LPCWSTR sExtension, bool bChangeDACLIfRequired) {
+	int nNumChars = (int)wcslen(sExtension);
 	if (nNumChars >= 3) {
-		CString sExtensionStripped(&((LPCTSTR)sExtension)[1]);
+		CString sExtensionStripped(&((LPCWSTR)sExtension)[1]);
 		sExtensionStripped.MakeLower();
-		if (sExtensionStripped.GetAt(0) == _T('.')) {
+		if (sExtensionStripped.GetAt(0) == L'.') {
 			return RegisterExtension(sExtensionStripped, m_bNewRegistryFormat, m_bIsWindows8, bChangeDACLIfRequired);
 		}
 	}
 	return Reg_Internal;
 }
 
-RegResult CFileExtensionsRegistry::UnregisterFileExtension(LPCTSTR sExtension, bool bChangeDACLIfRequired) {
-	int nNumChars = (int)_tcslen(sExtension);
+RegResult CFileExtensionsRegistry::UnregisterFileExtension(LPCWSTR sExtension, bool bChangeDACLIfRequired) {
+	int nNumChars = (int)wcslen(sExtension);
 	if (nNumChars >= 3) {
-		CString sExtensionStripped(&((LPCTSTR)sExtension)[1]);
+		CString sExtensionStripped(&((LPCWSTR)sExtension)[1]);
 		sExtensionStripped.MakeLower();
-		if (sExtensionStripped.GetAt(0) == _T('.')) {
+		if (sExtensionStripped.GetAt(0) == L'.') {
 			return UnregisterExtension(sExtensionStripped, m_bNewRegistryFormat, m_bIsWindows8, bChangeDACLIfRequired);
 		}
 	}
@@ -549,33 +549,33 @@ CFileExtensionsRegistrationWindows8::CFileExtensionsRegistrationWindows8() {
 bool CFileExtensionsRegistrationWindows8::RegisterJPEGView() {
 	// ProgId
 	CString startupCommand;
-	startupCommand.Format(_T("\"%sJPEGView.exe\" \"%%1\""), CSettingsProvider::This().GetEXEPath());
-	if (!WriteStringValue(_T("Software\\Classes\\JPEGViewImageFile\\shell\\open\\command"), NULL, startupCommand)) {
+	startupCommand.Format(L"\"%sJPEGView.exe\" \"%%1\"", CSettingsProvider::This().GetEXEPath());
+	if (!WriteStringValue(L"Software\\Classes\\JPEGViewImageFile\\shell\\open\\command", NULL, startupCommand)) {
 		return false;
 	}
 
 	// Set as RegisteredApplications and declare capabilities
-	if (!WriteStringValue(_T("Software\\RegisteredApplications"), _T("JPEGView"), _T("Software\\JPEGView\\Capabilities"))) {
+	if (!WriteStringValue(L"Software\\RegisteredApplications", L"JPEGView", L"Software\\JPEGView\\Capabilities")) {
 		return false;
 	}
-	if (!WriteStringValue(_T("Software\\JPEGView\\Capabilities"), _T("ApplicationDescription"), 
-		CNLS::GetString(_T("JPEGView is a lean, fast and highly configurable viewer/editor for JPEG, BMP, PNG, WEBP, TGA, GIF and TIFF images with a minimal GUI.")))) {
+	if (!WriteStringValue(L"Software\\JPEGView\\Capabilities", L"ApplicationDescription", 
+		CNLS::GetString(L"JPEGView is a lean, fast and highly configurable viewer/editor for JPEG, BMP, PNG, WEBP, TGA, GIF and TIFF images with a minimal GUI."))) {
 		return false;
 	}
-	if (!WriteStringValue(_T("Software\\JPEGView\\Capabilities"), _T("ApplicationName"), _T("JPEGView"))) {
+	if (!WriteStringValue(L"Software\\JPEGView\\Capabilities", L"ApplicationName", L"JPEGView")) {
 		return false;
 	}
 	
 	// Declare all supported file endings
 	CString fileEndings = CFileList::GetSupportedFileEndings();
 	int length = fileEndings.GetLength();
-	LPTSTR buffer = fileEndings.GetBuffer(length + 1);
-	LPCTSTR fileEnding = buffer;
+	LPWSTR buffer = fileEndings.GetBuffer(length + 1);
+	LPCWSTR fileEnding = buffer;
 	for (int i = 0; i <= length; i++) {
-		if (buffer[i] == _T(';') || buffer[i] == 0) {
+		if (buffer[i] == L';' || buffer[i] == 0) {
 			fileEnding++; // strip the *
 			buffer[i] = 0;
-			if (!WriteStringValue(_T("Software\\JPEGView\\Capabilities\\FileAssociations"), fileEnding, _T("JPEGViewImageFile"))) {
+			if (!WriteStringValue(L"Software\\JPEGView\\Capabilities\\FileAssociations", fileEnding, L"JPEGViewImageFile")) {
 				return false;
 			}
 			fileEnding = &(buffer[i + 1]); 
@@ -613,7 +613,7 @@ void CFileExtensionsRegistrationWindows8::LaunchApplicationAssociationDialog() {
 	}
 }
 
-bool CFileExtensionsRegistrationWindows8::WriteStringValue(LPCTSTR path, LPCTSTR keyName, LPCTSTR value) {
+bool CFileExtensionsRegistrationWindows8::WriteStringValue(LPCWSTR path, LPCWSTR keyName, LPCWSTR value) {
 	if (!ExistsAndHasStringValue(path, keyName, value)) {
 		HKEY key;
 		if (RegOpenKeyEx(HKEY_CURRENT_USER, path, 0, KEY_WRITE, &key) != ERROR_SUCCESS) {
@@ -625,7 +625,7 @@ bool CFileExtensionsRegistrationWindows8::WriteStringValue(LPCTSTR path, LPCTSTR
 
 		bool canWrite = SetRegistryStringValue(key, keyName, value);
 		if (!canWrite)
-			m_lastFailedRegistryKey = CString(path) + _T('-') + ((keyName == NULL) ? _T("[Default]") : keyName);
+			m_lastFailedRegistryKey = CString(path) + L'-' + ((keyName == NULL) ? L"[Default]" : keyName);
 
 		RegCloseKey(key);
 

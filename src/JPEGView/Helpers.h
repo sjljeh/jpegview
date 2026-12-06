@@ -181,10 +181,10 @@ namespace Helpers {
 	CSize GetTotalBorderSize();
 
 	// Converts the transition effect from string (as in INI or command line parameter) to enum
-	ETransitionEffect ConvertTransitionEffectFromString(LPCTSTR str);
+	ETransitionEffect ConvertTransitionEffectFromString(LPCWSTR str);
 
 	// Inverse of ConvertTransitionEffectFromString
-	LPCTSTR ConvertTransitionEffectToString(ETransitionEffect effect);
+	LPCWSTR ConvertTransitionEffectToString(ETransitionEffect effect);
 
 	// Tests if the CPU supports AVX2, SSE, MMX(2)
 	CPUType ProbeCPU(void);
@@ -193,23 +193,23 @@ namespace Helpers {
 	int NumCoresPerPhysicalProc(void);
 
 	// Gets the path where JPEGView stores its application data, including a trailing backslash
-	LPCTSTR JPEGViewAppDataPath();
+	LPCWSTR JPEGViewAppDataPath();
 
 	// Sets the path where JPEGView stores its application data, including a trailing backslash.
 	// Default if not set is CSIDL_APPDATA/JPEGView/
-	void SetJPEGViewAppDataPath(LPCTSTR sPath);
+	void SetJPEGViewAppDataPath(LPCWSTR sPath);
 
 	// Checks if the given string matches the pattern definition given.
 	// Pattern: * - will be matched by any number of characters
 	//          ; - separates patterns
 	//          other chars - must match (ignoring case)
 	// In sMatchingPattern, the matching pattern is returned (ended with a ; or a null character)
-	bool PatternMatch(LPCTSTR & sMatchingPattern, LPCTSTR sString, LPCTSTR sPattern);
+	bool PatternMatch(LPCWSTR & sMatchingPattern, LPCWSTR sString, LPCWSTR sPattern);
 
 	// Given two matching patterns as returned by PatternMatch() method, finds the more specific
 	// pattern, e.g. C:\images\jan\* is more specific than C:\images\*
 	// Returns 0 if equal patterns, 1 if pattern 1 is more specific and -1 if pattern 2 is more specific
-	int FindMoreSpecificPattern(LPCTSTR sPattern1, LPCTSTR sPattern2);
+	int FindMoreSpecificPattern(LPCWSTR sPattern1, LPCWSTR sPattern2);
 
 	// Pad the given value to the next multiple of padvalue. padvalue must be a power of 2.
 	inline int DoPadding(int value, int padvalue) {
@@ -246,19 +246,19 @@ namespace Helpers {
 	void ClearJPEGComment(void* pJPEGStream, int nStreamLength);
 
 	// Gets the image format given a file name (uses the file extension)
-	EImageFormat GetImageFormat(LPCTSTR sFileName);
+	EImageFormat GetImageFormat(LPCWSTR sFileName);
 
 	// Returns the short form of the path (including the short form of the file name)
-	CString GetShortFilePath(LPCTSTR sPath);
+	CString GetShortFilePath(LPCWSTR sPath);
 
 	// Returns the short form of the path but the file name remains untouched
-	CString ReplacePathByShortForm(LPCTSTR sPath);
+	CString ReplacePathByShortForm(LPCWSTR sPath);
 
 	// search string in string (as strstr()) ignoring case
-	LPTSTR stristr(LPCTSTR szStringToBeSearched, LPCTSTR szSubstringToSearchFor);
+	LPWSTR stristr(LPCWSTR szStringToBeSearched, LPCWSTR szSubstringToSearchFor);
 	
 	// file size for file with path
-	__int64 GetFileSize(LPCTSTR sPath);
+	__int64 GetFileSize(LPCWSTR sPath);
 
 	// file size for file with handle
 	__int64 GetFileSize(HANDLE hFile);
@@ -270,7 +270,7 @@ namespace Helpers {
 	CString GetMultiframeIndex(CJPEGImage* pImage);
 
 	// replaces the file info format string by the actual values from the image and file list
-	CString GetFileInfoString(LPCTSTR sFormat, CJPEGImage* pImage, CFileList* pFilelist, double dZoom);
+	CString GetFileInfoString(LPCWSTR sFormat, CJPEGImage* pImage, CFileList* pFilelist, double dZoom);
 
 	// Returns the windows version in the format Major * 100 + Minor, e.g. 602 for Windows 8
 	int GetWindowsVersion();
@@ -281,14 +281,14 @@ namespace Helpers {
 
 	class CReplacePipe {
 	public:
-		CReplacePipe(LPCTSTR sText);
+		CReplacePipe(LPCWSTR sText);
 
-		operator LPCTSTR() const {
+		operator LPCWSTR() const {
 			return sm_buffer;
 		}
 
 	private:
-		static TCHAR sm_buffer[MAX_SIZE_REPLACE_PIPE];
+		static WCHAR sm_buffer[MAX_SIZE_REPLACE_PIPE];
 	};
 	//------------------------------------------------------------------------------------------------
 

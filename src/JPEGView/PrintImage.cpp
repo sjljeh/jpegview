@@ -40,7 +40,7 @@ void CPrintImage::ClearOffsets() {
 }
 
 bool CPrintImage::Print(HWND hWnd, CJPEGImage * pImage, const CImageProcessingParams& procParams,
-	EProcessingFlags eFlags, LPCTSTR fileName) {
+	EProcessingFlags eFlags, LPCWSTR fileName) {
 	if (pImage == NULL) {
 		return false;
 	}
@@ -75,7 +75,7 @@ bool CPrintImage::Print(HWND hWnd, CJPEGImage * pImage, const CImageProcessingPa
 }
 
 bool CPrintImage::DoPrint(HDC hPrinterDC, CPrintParameters* pPrintParameters, CJPEGImage * pImage, const CImageProcessingParams& procParams,
-	EProcessingFlags eFlags, LPCTSTR fileName) {
+	EProcessingFlags eFlags, LPCWSTR fileName) {
 	if (hPrinterDC == NULL || pImage == NULL || pImage->OrigWidth() <= 0 || pImage->OrigHeight() <= 0) {
 		return false;
 	}

@@ -10,10 +10,10 @@
 ///////////////////////////////////////////////////////////////////////////////////
 
 // Finds a format string with format %Nx where N is a number from 2 to 9
-static int FindNumberFormat(LPCTSTR strText) {
-	LPCTSTR s = strText;
+static int FindNumberFormat(LPCWSTR strText) {
+	LPCWSTR s = strText;
 	while (*s != 0 && s[1] != 0 && s[2] != 0) {
-		if (*s == _T('%') && s[1] >= _T('2') && s[1] <= _T('9')) {
+		if (*s == L'%' && s[1] >= L'2' && s[1] <= L'9') {
 			return (int)(s - strText);
 		}
 		s++;
@@ -29,29 +29,29 @@ static void FileTimeToLocalSystemTime(const FILETIME & fileTime, SYSTEMTIME & sy
 }
 
 // Creates an absolute path from a relative path, relative to given directory
-static CString MakeAbsolutePath(LPCTSTR strFileName, LPCTSTR strDirectory) {
+static CString MakeAbsolutePath(LPCWSTR strFileName, LPCWSTR strDirectory) {
 	// Check if path already absolute
-	if (_tcsstr(strFileName, _T(":\\")) != NULL || _tcsstr(strFileName, _T("\\\\")) == strFileName) {
+	if (wcsstr(strFileName, L":\\") != NULL || wcsstr(strFileName, L"\\\\") == strFileName) {
 		return CString(strFileName);
 	}
-	CString strFullName = CString(strDirectory) + _T('\\') + strFileName;
-	int nIndexFileTitle = strFullName.ReverseFind(_T('\\'));
+	CString strFullName = CString(strDirectory) + L'\\' + strFileName;
+	int nIndexFileTitle = strFullName.ReverseFind(L'\\');
 	CString strRelDirectory(strFullName, nIndexFileTitle);
-	LPTSTR notUsed;
-	TCHAR buffFullPathName[MAX_PATH];
+	LPWSTR notUsed;
+	WCHAR buffFullPathName[MAX_PATH];
 	DWORD nLen = ::GetFullPathName(strRelDirectory, MAX_PATH, buffFullPathName, &notUsed);
 	if (nLen == 0 || nLen >= MAX_PATH) {
 		return strFullName;
 	}
-	return CString(buffFullPathName) + _T('\\') + ((LPCTSTR)strFullName + nIndexFileTitle + 1);
+	return CString(buffFullPathName) + L'\\' + ((LPCWSTR)strFullName + nIndexFileTitle + 1);
 }
 
 // Finds the first number string in the given string, including leading zeros
-static CString FindNumber(LPCTSTR strFileName) {
+static CString FindNumber(LPCWSTR strFileName) {
 	int nStartIdx = -1;
-	int nLen = (int)_tcslen(strFileName);
+	int nLen = (int)wcslen(strFileName);
 	for (int i = 0; i < nLen; i++) {
-		if (strFileName[i] >= _T('0') && strFileName[i] <= _T('9')) {
+		if (strFileName[i] >= L'0' && strFileName[i] <= L'9') {
 			if (nStartIdx < 0) nStartIdx = i;
 		} else {
 			if (nStartIdx >= 0) return CString(&(strFileName[nStartIdx]), i - nStartIdx);
@@ -68,7 +68,7 @@ CBatchCopyDlg::CBatchCopyDlg(CFileList& fileList) : m_fileList(fileList) {
 	m_nNumFiles = 0;
 	m_bInOnListViewItemChanged = false;
 
-	TCHAR buff[MAX_PATH];
+	WCHAR buff[MAX_PATH];
 	::SHGetFolderPath(NULL, CSIDL_MYPICTURES, NULL, SHGFP_TYPE_CURRENT, buff);
 	m_strMyPictures = buff;
 }
@@ -99,42 +99,42 @@ LRESULT CBatchCopyDlg::OnInitDialog(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM /*l
 		IMAGE_ICON, ::GetSystemMetrics(SM_CXSMICON), ::GetSystemMetrics(SM_CYSMICON), LR_DEFAULTCOLOR | LR_SHARED);
 	SetIcon(hIconSmall, FALSE);
 
-	this->SetWindowText(CNLS::GetString(_T("Batch rename/copy of files")));
+	this->SetWindowText(CNLS::GetString(L"Batch rename/copy of files"));
 
 	CString s;
-	s.Format(_T("%s '%s'"), CNLS::GetString(_T("Image files in folder")), m_fileList.CurrentDirectory());
+	s.Format(L"%s '%s'", CNLS::GetString(L"Image files in folder"), m_fileList.CurrentDirectory());
 	m_lblFiles.SetWindowText(s);
-	m_lblTitlePlaceHolders.SetWindowText(CNLS::GetString(_T("Placeholders:")));
-	m_lblPlaceHolders1.SetWindowText(CString(_T("%x : ")) + CNLS::GetString(_T("Number (consecutively numbered)")) + _T("\n") +
-		CString(_T("%Nx : ")) + CNLS::GetString(_T("Number with N digits")) + _T("\n") +
-		CString(_T("%n : ")) + CNLS::GetString(_T("Extracted number from original file name")) + _T("\n") +
-		CString(_T("%f : ")) + CNLS::GetString(_T("Original file name (with extension)")) + _T("\n") +
-		CString(_T("%F : ")) + CNLS::GetString(_T("Original file name (without extension)")) + _T("\n") +
-		CString(_T("%e : ")) + CNLS::GetString(_T("Original file extension")) + _T("\n") +
-		CString(_T("%pictures% : ")) + CNLS::GetString(_T("'My Pictures' folder")));
+	m_lblTitlePlaceHolders.SetWindowText(CNLS::GetString(L"Placeholders:"));
+	m_lblPlaceHolders1.SetWindowText(CString(L"%x : ") + CNLS::GetString(L"Number (consecutively numbered)") + L"\n" +
+		CString(L"%Nx : ") + CNLS::GetString(L"Number with N digits") + L"\n" +
+		CString(L"%n : ") + CNLS::GetString(L"Extracted number from original file name") + L"\n" +
+		CString(L"%f : ") + CNLS::GetString(L"Original file name (with extension)") + L"\n" +
+		CString(L"%F : ") + CNLS::GetString(L"Original file name (without extension)") + L"\n" +
+		CString(L"%e : ") + CNLS::GetString(L"Original file extension") + L"\n" +
+		CString(L"%pictures% : ") + CNLS::GetString(L"'My Pictures' folder"));
 		
-	m_lblPlaceHolders2.SetWindowText(CString(_T("%d %m %y : ")) + CNLS::GetString(_T("Day / Month / Year (as numbers)")) + _T("\n") +
-		CString(_T("%h %min : ")) + CNLS::GetString(_T("Hour / Minute (as numbers)")) + _T("\n") +
-		CString(_T("%2y : ")) + CNLS::GetString(_T("Year short form (2 digits)")) + _T("\n") +
-		CString(_T("%M %3M : ")) + CNLS::GetString(_T("Month / Short form (text)")) );
-	m_lblRemark.SetWindowText(CString(CNLS::GetString(_T("Target folders that do not yet exist are created as needed."))) + _T("\n") +
-		CNLS::GetString(_T("Date placeholders use the modification date of the image.")));
-	m_lblCopy.SetWindowText(CNLS::GetString(_T("Rename/copy images to:")));
+	m_lblPlaceHolders2.SetWindowText(CString(L"%d %m %y : ") + CNLS::GetString(L"Day / Month / Year (as numbers)") + L"\n" +
+		CString(L"%h %min : ") + CNLS::GetString(L"Hour / Minute (as numbers)") + L"\n" +
+		CString(L"%2y : ") + CNLS::GetString(L"Year short form (2 digits)") + L"\n" +
+		CString(L"%M %3M : ") + CNLS::GetString(L"Month / Short form (text)") );
+	m_lblRemark.SetWindowText(CString(CNLS::GetString(L"Target folders that do not yet exist are created as needed.")) + L"\n" +
+		CNLS::GetString(L"Date placeholders use the modification date of the image."));
+	m_lblCopy.SetWindowText(CNLS::GetString(L"Rename/copy images to:"));
 
-	m_btnSelectAll.SetWindowText(CNLS::GetString(_T("Select all")));
-	m_btnSelectNone.SetWindowText(CNLS::GetString(_T("Select none")));
-	m_btnRename.SetWindowText(CNLS::GetString(_T("Rename")));
-	m_btnPreview.SetWindowText(CNLS::GetString(_T("Preview")));
-	m_btnSavePattern.SetWindowText(CNLS::GetString(_T("Save as template")));
-	m_btnCancel.SetWindowText(CNLS::GetString(_T("Close")));
+	m_btnSelectAll.SetWindowText(CNLS::GetString(L"Select all"));
+	m_btnSelectNone.SetWindowText(CNLS::GetString(L"Select none"));
+	m_btnRename.SetWindowText(CNLS::GetString(L"Rename"));
+	m_btnPreview.SetWindowText(CNLS::GetString(L"Preview"));
+	m_btnSavePattern.SetWindowText(CNLS::GetString(L"Save as template"));
+	m_btnCancel.SetWindowText(CNLS::GetString(L"Close"));
 
 	m_edtPattern.LimitText(MAX_PATH);
 	m_edtPattern.SetWindowText(CSettingsProvider::This().CopyRenamePattern());
 	DWORD nNewStyle = LVS_EX_FULLROWSELECT | LVS_EX_GRIDLINES | LVS_EX_CHECKBOXES;
 	m_lvFiles.SetExtendedListViewStyle(nNewStyle, nNewStyle);
-	m_lvFiles.InsertColumn(0, CNLS::GetString(_T("Old name")), LVCFMT_LEFT, HelpersGUI::ScaleToScreen(160));
-	m_lvFiles.InsertColumn(1, CNLS::GetString(_T("Date")), LVCFMT_LEFT, HelpersGUI::ScaleToScreen(130));
-	m_lvFiles.InsertColumn(2, CNLS::GetString(_T("New name (>> : file gets copied)")), LVCFMT_LEFT, HelpersGUI::ScaleToScreen(600));
+	m_lvFiles.InsertColumn(0, CNLS::GetString(L"Old name"), LVCFMT_LEFT, HelpersGUI::ScaleToScreen(160));
+	m_lvFiles.InsertColumn(1, CNLS::GetString(L"Date"), LVCFMT_LEFT, HelpersGUI::ScaleToScreen(130));
+	m_lvFiles.InsertColumn(2, CNLS::GetString(L"New name (>> : file gets copied)"), LVCFMT_LEFT, HelpersGUI::ScaleToScreen(600));
 
 	m_nNumFiles = CreateItemList();
 
@@ -178,10 +178,10 @@ LRESULT CBatchCopyDlg::OnPreview(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWnd
 		if (m_lvFiles.GetCheckState(nIndex) && iter->GetTitle() != NULL) {
 			CString strNewName = ReplacePlaceholders(strPattern, nSelectedIndex, *iter, false);
 			bool bCopyNeeded = IsCopyNeeded(strNewName, m_fileList.CurrentDirectory());
-			m_lvFiles.SetItemText(nIndex, 2, bCopyNeeded ? _T(">> ") + strNewName : strNewName);
+			m_lvFiles.SetItemText(nIndex, 2, bCopyNeeded ? L">> " + strNewName : strNewName);
 			nSelectedIndex++;
 		} else {
-			m_lvFiles.SetItemText(nIndex, 2, _T(""));
+			m_lvFiles.SetItemText(nIndex, 2, L"");
 		}
 		nIndex++;
 	}
@@ -189,7 +189,7 @@ LRESULT CBatchCopyDlg::OnPreview(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWnd
 }
 
 LRESULT CBatchCopyDlg::OnRename(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/) {
-	m_lblResult.SetWindowText(_T(""));
+	m_lblResult.SetWindowText(L"");
 	CString strPattern = GetPatternText();
 	if (strPattern.IsEmpty()) return 0;
 
@@ -213,7 +213,7 @@ LRESULT CBatchCopyDlg::OnRename(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndC
 			bool bSuccess = true;
 			DWORD lastError = 0;
 			if (bCopyNeeded) {
-				CString strNewPath(strNewName, (int)(_tcsrchr(strNewName, _T('\\')) - strNewName));
+				CString strNewPath(strNewName, (int)(wcsrchr(strNewName, L'\\') - strNewName));
 				// First create directory if it does not yet exist
 				if (::GetFileAttributes(strNewPath) == INVALID_FILE_ATTRIBUTES) {
 					int nErrorCode = ::SHCreateDirectoryEx(NULL, strNewPath, NULL);
@@ -237,22 +237,22 @@ LRESULT CBatchCopyDlg::OnRename(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndC
 				if (lastError == 0) lastError = ::GetLastError();
 				CString strError;
 				// to make translation easier, the code has been "expanded"
-				//previously: GetString(_T("The file '%s' could not be %s.")), iter->GetTitle(), bCopyNeeded ? GetString(_T("copied")) : GetString(_T("renamed")));
+				//previously: GetString(L"The file '%s' could not be %s."), iter->GetTitle(), bCopyNeeded ? GetString(L"copied") : GetString(L"renamed"));
 				strError.Format(
-					bCopyNeeded ? CNLS::GetString(_T("The file '%s' could not be copied!")) : CNLS::GetString(_T("The file '%s' could not be renamed!")),
+					bCopyNeeded ? CNLS::GetString(L"The file '%s' could not be copied!") : CNLS::GetString(L"The file '%s' could not be renamed!"),
 					iter->GetTitle());
-				strError += _T("\n");
-				strError += CNLS::GetString(_T("Reason:")); strError += _T(" ");
-				LPTSTR lpMsgBuf = NULL;
+				strError += L"\n";
+				strError += CNLS::GetString(L"Reason:"); strError += L" ";
+				LPWSTR lpMsgBuf = NULL;
 				::FormatMessage(FORMAT_MESSAGE_ALLOCATE_BUFFER | FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_IGNORE_INSERTS, NULL, lastError,
-					MAKELANGID(LANG_NEUTRAL, SUBLANG_DEFAULT), (LPTSTR) &lpMsgBuf, 0, NULL);
+					MAKELANGID(LANG_NEUTRAL, SUBLANG_DEFAULT), (LPWSTR) &lpMsgBuf, 0, NULL);
 				if (lpMsgBuf != NULL) {
 					strError += lpMsgBuf;
 					LocalFree(lpMsgBuf);
 				}
-				strError += _T("\n");
-				strError += CNLS::GetString(_T("Continue rename/copy?"));
-				if (IDNO == ::MessageBox(NULL, strError, CNLS::GetString(_T("Error during rename/copy")), MB_YESNO | MB_ICONSTOP)) {
+				strError += L"\n";
+				strError += CNLS::GetString(L"Continue rename/copy?");
+				if (IDNO == ::MessageBox(NULL, strError, CNLS::GetString(L"Error during rename/copy"), MB_YESNO | MB_ICONSTOP)) {
 					break;
 				}
 			}
@@ -263,7 +263,7 @@ LRESULT CBatchCopyDlg::OnRename(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndC
 	::SetCursor(hOldCursor);
 
 	CString strResult;
-	strResult.Format(CNLS::GetString(_T("%d file(s) renamed, %d file(s) copied, %d folder(s) created")),
+	strResult.Format(CNLS::GetString(L"%d file(s) renamed, %d file(s) copied, %d folder(s) created"),
 		nFilesRenamed, nFilesCopied, nDirsCreated);
 	m_lblResult.SetWindowText(strResult);
 
@@ -306,7 +306,7 @@ LRESULT CBatchCopyDlg::OnListViewItemChanged(WPARAM /*wParam*/, LPNMHDR lpnmhdr,
 LRESULT CBatchCopyDlg::OnListViewKeyDown(WPARAM /*wParam*/, LPNMHDR lpnmhdr, BOOL& /*bHandled*/) {
 	// Select all items if CTRL-A is pressed
 	LPNMLVKEYDOWN lpKeyDown = (LPNMLVKEYDOWN) lpnmhdr;
-	if (lpKeyDown->wVKey == _T('A')) {
+	if (lpKeyDown->wVKey == L'A') {
 		if (::GetKeyState(VK_CONTROL) & 0xF000) {
 			for (int i = 0; i < m_nNumFiles; i++) {
 				m_lvFiles.SetCheckState(i, TRUE);
@@ -324,11 +324,11 @@ int CBatchCopyDlg::CreateItemList() {
 		m_lvFiles.InsertItem(nIndex, iter->GetTitle());
 		SYSTEMTIME systemTime{};
 		FileTimeToLocalSystemTime(iter->GetLastModTime(), systemTime);
-		TCHAR dateBuff[64];
+		WCHAR dateBuff[64];
 		::GetDateFormat(LOCALE_USER_DEFAULT, DATE_SHORTDATE, &systemTime, NULL, dateBuff, 64);
-		TCHAR timeBuff[64];
+		WCHAR timeBuff[64];
 		::GetTimeFormat(LOCALE_USER_DEFAULT, 0, &systemTime, NULL, timeBuff, 64);
-		m_lvFiles.SetItemText(nIndex, 1, CString(dateBuff) + _T(" ") + timeBuff);
+		m_lvFiles.SetItemText(nIndex, 1, CString(dateBuff) + L" " + timeBuff);
 
 		nIndex++;
 	}
@@ -337,109 +337,109 @@ int CBatchCopyDlg::CreateItemList() {
 }
 
 CString CBatchCopyDlg::GetPatternText() {
-	TCHAR strPattern[MAX_PATH + 1];
+	WCHAR strPattern[MAX_PATH + 1];
 	int numChars = m_edtPattern.GetLine(0, strPattern, MAX_PATH);
 	strPattern[numChars] = 0;
 	return CString(strPattern);
 }
 
-bool CBatchCopyDlg::IsCopyNeeded(LPCTSTR strName, LPCTSTR strDirectory) {
+bool CBatchCopyDlg::IsCopyNeeded(LPCWSTR strName, LPCWSTR strDirectory) {
 	CString strNewName(strName);
-	strNewName.Replace(_T("%pictures%"), m_strMyPictures);
-	if (_tcschr(strNewName, _T('\\')) == NULL) {
+	strNewName.Replace(L"%pictures%", m_strMyPictures);
+	if (wcschr(strNewName, L'\\') == NULL) {
 		// no path given, file is in same directory thus rename
 		return false;
 	}
-	LPTSTR notUsed;
-	TCHAR buffFullPathName[MAX_PATH];
+	LPWSTR notUsed;
+	WCHAR buffFullPathName[MAX_PATH];
 	DWORD nLen = ::GetFullPathName(strDirectory, MAX_PATH, buffFullPathName, &notUsed);
 	if (nLen == 0 || nLen >= MAX_PATH) {
 		return true;
 	}
-	int nPathLen = (int)(_tcsrchr(strNewName, _T('\\')) - strNewName);
-	return _tcsnicmp(strNewName, buffFullPathName, nPathLen) != 0;
+	int nPathLen = (int)(wcsrchr(strNewName, L'\\') - strNewName);
+	return _wcsnicmp(strNewName, buffFullPathName, nPathLen) != 0;
 }
 
-CString CBatchCopyDlg::ReplacePlaceholders(LPCTSTR strPattern, int nIndex, const CFileDesc & fileDesc, bool bReplaceMyPictures) {
+CString CBatchCopyDlg::ReplacePlaceholders(LPCWSTR strPattern, int nIndex, const CFileDesc & fileDesc, bool bReplaceMyPictures) {
 	CString strNewName(strPattern);
-	if (strNewName.Find(_T("%x")) != -1) {
+	if (strNewName.Find(L"%x") != -1) {
 		CString strNumber;
-		strNumber.Format(_T("%d"), nIndex + 1);
-		strNewName.Replace(_T("%x"), strNumber);
+		strNumber.Format(L"%d", nIndex + 1);
+		strNewName.Replace(L"%x", strNumber);
 	}
-	if (strNewName.Find(_T("%n")) != -1) {
-		strNewName.Replace(_T("%n"), FindNumber(fileDesc.GetTitle()));
+	if (strNewName.Find(L"%n") != -1) {
+		strNewName.Replace(L"%n", FindNumber(fileDesc.GetTitle()));
 	}
 	int nIndexPrc = FindNumberFormat(strNewName);
 	if (nIndexPrc != -1) {
-		TCHAR chNumDigits = strNewName.GetAt(nIndexPrc+1);
+		WCHAR chNumDigits = strNewName.GetAt(nIndexPrc+1);
 		CString strNumber;
 		CString sFormat;
-		sFormat.Format(_T("%%0%cd"), chNumDigits);
+		sFormat.Format(L"%%0%cd", chNumDigits);
 		strNumber.Format(sFormat, nIndex + 1);
-		sFormat.Format(_T("%%%cx"), chNumDigits);
+		sFormat.Format(L"%%%cx", chNumDigits);
 		strNewName.Replace(sFormat, strNumber);
 	}
-	if (strNewName.Find(_T("%f")) != -1) {
-		strNewName.Replace(_T("%f"), fileDesc.GetTitle());
+	if (strNewName.Find(L"%f") != -1) {
+		strNewName.Replace(L"%f", fileDesc.GetTitle());
 	}
-	LPCTSTR pStartExt = _tcsrchr(fileDesc.GetTitle(), _T('.'));
-	if (strNewName.Find(_T("%F")) != -1) {
-		CString sTitle(fileDesc.GetTitle(), (int)((pStartExt == NULL) ? _tcslen(fileDesc.GetTitle()) : pStartExt - fileDesc.GetTitle()));
-		strNewName.Replace(_T("%F"), sTitle);
+	LPCWSTR pStartExt = wcsrchr(fileDesc.GetTitle(), L'.');
+	if (strNewName.Find(L"%F") != -1) {
+		CString sTitle(fileDesc.GetTitle(), (int)((pStartExt == NULL) ? wcslen(fileDesc.GetTitle()) : pStartExt - fileDesc.GetTitle()));
+		strNewName.Replace(L"%F", sTitle);
 	}
-	if (strNewName.Find(_T("%e")) != -1 && pStartExt != NULL) {
+	if (strNewName.Find(L"%e") != -1 && pStartExt != NULL) {
 		CString sExtension(pStartExt + 1);
-		strNewName.Replace(_T("%e"), sExtension);
+		strNewName.Replace(L"%e", sExtension);
 	}
 	SYSTEMTIME systemTime{};
 	FileTimeToLocalSystemTime(fileDesc.GetLastModTime(), systemTime);
-	if (strNewName.Find(_T("%h")) != -1) {
+	if (strNewName.Find(L"%h") != -1) {
 		CString sHour;
-		sHour.Format(_T("%02d"), systemTime.wHour);
-		strNewName.Replace(_T("%h"), sHour);
+		sHour.Format(L"%02d", systemTime.wHour);
+		strNewName.Replace(L"%h", sHour);
 	}
-	if (strNewName.Find(_T("%min")) != -1) {
+	if (strNewName.Find(L"%min") != -1) {
 		CString sMinute;
-		sMinute.Format(_T("%02d"), systemTime.wMinute);
-		strNewName.Replace(_T("%min"), sMinute);
+		sMinute.Format(L"%02d", systemTime.wMinute);
+		strNewName.Replace(L"%min", sMinute);
 	}
-	if (strNewName.Find(_T("%d")) != -1) {
+	if (strNewName.Find(L"%d") != -1) {
 		CString sDay;
-		sDay.Format(_T("%02d"), systemTime.wDay);
-		strNewName.Replace(_T("%d"), sDay);
+		sDay.Format(L"%02d", systemTime.wDay);
+		strNewName.Replace(L"%d", sDay);
 	}
-	if (strNewName.Find(_T("%m")) != -1) {
+	if (strNewName.Find(L"%m") != -1) {
 		CString sMonth;
-		sMonth.Format(_T("%02d"), systemTime.wMonth);
-		strNewName.Replace(_T("%m"), sMonth);
+		sMonth.Format(L"%02d", systemTime.wMonth);
+		strNewName.Replace(L"%m", sMonth);
 	}
-	if (strNewName.Find(_T("%y")) != -1) {
+	if (strNewName.Find(L"%y") != -1) {
 		CString sYear;
-		sYear.Format(_T("%04d"), systemTime.wYear);
-		strNewName.Replace(_T("%y"), sYear);
+		sYear.Format(L"%04d", systemTime.wYear);
+		strNewName.Replace(L"%y", sYear);
 	}
-	if (strNewName.Find(_T("%2y")) != -1) {
+	if (strNewName.Find(L"%2y") != -1) {
 		CString sYear;
-		sYear.Format(_T("%02d"), systemTime.wYear % 100);
-		strNewName.Replace(_T("%2y"), sYear);
+		sYear.Format(L"%02d", systemTime.wYear % 100);
+		strNewName.Replace(L"%2y", sYear);
 	}
-	if (strNewName.Find(_T("%M")) != -1) {
+	if (strNewName.Find(L"%M") != -1) {
 		CString sMonth;
-		LPTSTR sBuffer = sMonth.GetBuffer(32);
-		::GetDateFormat(LOCALE_USER_DEFAULT, 0, &systemTime, _T("MMMM"), sBuffer, 32);
+		LPWSTR sBuffer = sMonth.GetBuffer(32);
+		::GetDateFormat(LOCALE_USER_DEFAULT, 0, &systemTime, L"MMMM", sBuffer, 32);
 		sMonth.ReleaseBuffer();
-		strNewName.Replace(_T("%M"), sMonth);
+		strNewName.Replace(L"%M", sMonth);
 	}
-	if (strNewName.Find(_T("%3M")) != -1) {
+	if (strNewName.Find(L"%3M") != -1) {
 		CString sMonth;
-		LPTSTR sBuffer = sMonth.GetBuffer(8);
-		::GetDateFormat(LOCALE_USER_DEFAULT, 0, &systemTime, _T("MMM"), sBuffer, 8);
+		LPWSTR sBuffer = sMonth.GetBuffer(8);
+		::GetDateFormat(LOCALE_USER_DEFAULT, 0, &systemTime, L"MMM", sBuffer, 8);
 		sMonth.ReleaseBuffer();
-		strNewName.Replace(_T("%3M"), sMonth);
+		strNewName.Replace(L"%3M", sMonth);
 	}
 	if (bReplaceMyPictures) {
-		strNewName.Replace(_T("%pictures%"), m_strMyPictures);
+		strNewName.Replace(L"%pictures%", m_strMyPictures);
 	}
 	return strNewName;
 }

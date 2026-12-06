@@ -7,7 +7,7 @@
 #include <math.h>
 #include <shlobj.h>
 
-const TCHAR PARAM_DB_NAME[] = _T("ParamDB.db");
+const WCHAR PARAM_DB_NAME[] = L"ParamDB.db";
 const uint32 MAGIC_HEADER_1 = 0xe8d2862a;
 const uint32 MAGIC_HEADER_2 = 0xb651e752;
 const uint32 DB_FILE_VERSION = 2;
@@ -36,7 +36,7 @@ struct ParameterDBFileError {
 	ParameterDBFileError() : hasError(false), eError(errorOpenFailed), lastError(0) {}
 };
 
-static void RecordErrorAndCloseHandle(ParameterDBFileError& errorInfo, EFileError eError, LPCTSTR sParamDBName, HANDLE hFile) {
+static void RecordErrorAndCloseHandle(ParameterDBFileError& errorInfo, EFileError eError, LPCWSTR sParamDBName, HANDLE hFile) {
 	errorInfo.lastError = ::GetLastError();
 	errorInfo.eError = eError;
 	errorInfo.sFileName = sParamDBName;
@@ -55,47 +55,47 @@ static void ShowFileError(const ParameterDBFileError& errorInfo, HWND hWnd) {
 	bool bLastError = false;
 	switch (errorInfo.eError) {
 		case errorOpenFailed:
-			sError.Format(CNLS::GetString(_T("Parameter DB file '%s' could not be opened!")), (LPCTSTR)errorInfo.sFileName);
+			sError.Format(CNLS::GetString(L"Parameter DB file '%s' could not be opened!"), (LPCWSTR)errorInfo.sFileName);
 			bLastError = true;
 			break;
 		case errorHeaderInvalid:
-			sError.Format(CNLS::GetString(_T("Parameter DB file '%s' is not valid (invalid header)!")), (LPCTSTR)errorInfo.sFileName);
+			sError.Format(CNLS::GetString(L"Parameter DB file '%s' is not valid (invalid header)!"), (LPCWSTR)errorInfo.sFileName);
 			bLastError = false;
 			break;
 		case errorWriteFailed:
-			sError.Format(CNLS::GetString(_T("Cannot write to parameter DB file '%s'!")), (LPCTSTR)errorInfo.sFileName);
+			sError.Format(CNLS::GetString(L"Cannot write to parameter DB file '%s'!"), (LPCWSTR)errorInfo.sFileName);
 			bLastError = true;
 			break;
 		case errorReadFailed:
-			sError.Format(CNLS::GetString(_T("Cannot read from parameter DB file '%s'!")), (LPCTSTR)errorInfo.sFileName);
+			sError.Format(CNLS::GetString(L"Cannot read from parameter DB file '%s'!"), (LPCWSTR)errorInfo.sFileName);
 			bLastError = true;
 			break;
 		case errorTooLarge:
-			sError.Format(CNLS::GetString(_T("Cannot read parameter DB file '%s' because it is too large!")), (LPCTSTR)errorInfo.sFileName);
+			sError.Format(CNLS::GetString(L"Cannot read parameter DB file '%s' because it is too large!"), (LPCWSTR)errorInfo.sFileName);
 			bLastError = false;
 			break;
 		case errorVersion:
-			sError.Format(CNLS::GetString(_T("The parameter DB file '%s' has been created by a newer version of JPEGView!")), (LPCTSTR)errorInfo.sFileName);
+			sError.Format(CNLS::GetString(L"The parameter DB file '%s' has been created by a newer version of JPEGView!"), (LPCWSTR)errorInfo.sFileName);
 			bLastError = false;
 			break;
 		case errorRenameFailed:
-			sError.Format(CNLS::GetString(_T("The old parameter DB file '%s' could not be renamed during conversion to new format!")), (LPCTSTR)errorInfo.sFileName);
+			sError.Format(CNLS::GetString(L"The old parameter DB file '%s' could not be renamed during conversion to new format!"), (LPCWSTR)errorInfo.sFileName);
 			bLastError = true;
 			break;
 	}
 	if (bLastError) {
-		LPTSTR lpMsgBuf = NULL;
+		LPWSTR lpMsgBuf = NULL;
 		DWORD nChars = ::FormatMessage(FORMAT_MESSAGE_ALLOCATE_BUFFER | FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_IGNORE_INSERTS,
-			NULL, errorInfo.lastError, MAKELANGID(LANG_NEUTRAL, SUBLANG_DEFAULT), (LPTSTR) &lpMsgBuf, 0, NULL);
+			NULL, errorInfo.lastError, MAKELANGID(LANG_NEUTRAL, SUBLANG_DEFAULT), (LPWSTR) &lpMsgBuf, 0, NULL);
 		if (nChars > 0 && lpMsgBuf != NULL) {
-			sError += _T("\n");
-			sError += CNLS::GetString(_T("Reason:")); sError += _T(" ");
+			sError += L"\n";
+			sError += CNLS::GetString(L"Reason:"); sError += L" ";
 			sError += lpMsgBuf;
 			::LocalFree(lpMsgBuf);
 		}
 	}
 
-	::MessageBox(hWnd, sError, CNLS::GetString(_T("Parameter DB error")), MB_OK | MB_ICONSTOP);
+	::MessageBox(hWnd, sError, CNLS::GetString(L"Parameter DB error"), MB_OK | MB_ICONSTOP);
 }
 
 // check the header of the parameter DB file
@@ -453,7 +453,7 @@ bool CParameterDB::AddEntry(const CParameterDBEntry& newEntry) {
 	return bResult;
 }
 
-bool CParameterDB::MergeParamDB(LPCTSTR sParamDBName, HWND hWnd) {
+bool CParameterDB::MergeParamDB(LPCWSTR sParamDBName, HWND hWnd) {
 	ParameterDBFileError errorInfo;
 	DBBlock* pBlock = LoadFromFile(CString(sParamDBName), false, errorInfo);
 	if (errorInfo.hasError) {
@@ -481,9 +481,9 @@ bool CParameterDB::MergeParamDB(LPCTSTR sParamDBName, HWND hWnd) {
 
 	bool bPreserve = true;
 	if (bHasConflict) {
-		bPreserve = IDYES == ::MessageBox(hWnd, CString(CNLS::GetString(_T("The imported param DB contains entries already present in active param DB."))) + _T("\n") +
-			CNLS::GetString(_T("Shall existing entries be preserved (Yes) or be overwritten by the imported entries (No)?")),
-			CNLS::GetString(_T("Conflicting entries in Param DB")), MB_YESNO | MB_ICONQUESTION);
+		bPreserve = IDYES == ::MessageBox(hWnd, CString(CNLS::GetString(L"The imported param DB contains entries already present in active param DB.")) + L"\n" +
+			CNLS::GetString(L"Shall existing entries be preserved (Yes) or be overwritten by the imported entries (No)?"),
+			CNLS::GetString(L"Conflicting entries in Param DB"), MB_YESNO | MB_ICONQUESTION);
 	}
 
 	bool bResult = false;
@@ -524,24 +524,24 @@ bool CParameterDB::MergeParamDB(LPCTSTR sParamDBName, HWND hWnd) {
 }
 
 void CParameterDB::BackupParamDB(HWND hWnd) {
-	CFileDialog fileDlg(FALSE, _T(".db"), _T("ParamDBBackup.db"), 
+	CFileDialog fileDlg(FALSE, L".db", L"ParamDBBackup.db", 
 			OFN_EXPLORER | OFN_ENABLESIZING | OFN_HIDEREADONLY | OFN_NOREADONLYRETURN,
-			Helpers::CReplacePipe(CString(_T("Param DB (*.db)|*.db|")) +
-			CNLS::GetString(_T("All Files")) + _T("|*.*|")), hWnd);
-	TCHAR buff[MAX_PATH] = {};
+			Helpers::CReplacePipe(CString(L"Param DB (*.db)|*.db|") +
+			CNLS::GetString(L"All Files") + L"|*.*|"), hWnd);
+	WCHAR buff[MAX_PATH] = {};
 	if (SUCCEEDED(::SHGetFolderPath(NULL, CSIDL_PERSONAL, NULL, SHGFP_TYPE_CURRENT, buff))) {
 		fileDlg.m_ofn.lpstrInitialDir = buff;
 	}
 	if (IDOK == fileDlg.DoModal(hWnd)) {
 		if (!::CopyFile(GetParamDBName(), fileDlg.m_szFileName, TRUE)) {
 			DWORD lastError = ::GetLastError();
-			LPTSTR lpMsgBuf = NULL;
+			LPWSTR lpMsgBuf = NULL;
 			DWORD nChars = ::FormatMessage(FORMAT_MESSAGE_ALLOCATE_BUFFER | FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_IGNORE_INSERTS,
-				NULL, lastError, MAKELANGID(LANG_NEUTRAL, SUBLANG_DEFAULT), (LPTSTR) &lpMsgBuf, 0, NULL);
+				NULL, lastError, MAKELANGID(LANG_NEUTRAL, SUBLANG_DEFAULT), (LPWSTR) &lpMsgBuf, 0, NULL);
 			CString sMsg;
-			sMsg.Format(CNLS::GetString(_T("Copying parameter DB to file '%s' failed. Reason: %s")),
-				fileDlg.m_szFileName, (nChars > 0 && lpMsgBuf != NULL) ? lpMsgBuf : _T(""));
-			::MessageBox(hWnd, sMsg, _T("JPEGView"), MB_OK | MB_ICONERROR);
+			sMsg.Format(CNLS::GetString(L"Copying parameter DB to file '%s' failed. Reason: %s"),
+				fileDlg.m_szFileName, (nChars > 0 && lpMsgBuf != NULL) ? lpMsgBuf : L"");
+			::MessageBox(hWnd, sMsg, L"JPEGView", MB_OK | MB_ICONERROR);
 			if (lpMsgBuf != NULL) {
 				::LocalFree(lpMsgBuf);
 			}
@@ -550,15 +550,15 @@ void CParameterDB::BackupParamDB(HWND hWnd) {
 }
 
 void CParameterDB::RestoreParamDB(HWND hWnd) {
-	CFileDialog fileDlg(TRUE, _T(".db"), _T("ParamDBBackup.db"), 
+	CFileDialog fileDlg(TRUE, L".db", L"ParamDBBackup.db", 
 		OFN_EXPLORER | OFN_ENABLESIZING | OFN_HIDEREADONLY,
-		Helpers::CReplacePipe(CString(_T("Param DB (*.db)|*.db|")) +
-		CNLS::GetString(_T("All Files")) + _T("|*.*|")), hWnd);
-	TCHAR buff[MAX_PATH] = {};
+		Helpers::CReplacePipe(CString(L"Param DB (*.db)|*.db|") +
+		CNLS::GetString(L"All Files") + L"|*.*|"), hWnd);
+	WCHAR buff[MAX_PATH] = {};
 	if (SUCCEEDED(::SHGetFolderPath(NULL, CSIDL_PERSONAL, NULL, SHGFP_TYPE_CURRENT, buff))) {
 		fileDlg.m_ofn.lpstrInitialDir = buff;
 	}
-	fileDlg.m_ofn.lpstrTitle = CNLS::GetString(_T("Select parameter DB to restore"));
+	fileDlg.m_ofn.lpstrTitle = CNLS::GetString(L"Select parameter DB to restore");
 	if (IDOK == fileDlg.DoModal(hWnd)) {
 		MergeParamDB(fileDlg.m_szFileName, hWnd);
 	}
@@ -828,7 +828,7 @@ bool CParameterDB::ConvertVersion1To2(HANDLE hFile, const CString& sFileName, Pa
 	::CloseHandle(hFile);
 
 	// Write converted version 2 database to a temporary file first
-	CString sTempFileName = sFileName + _T(".v2.tmp");
+	CString sTempFileName = sFileName + L".v2.tmp";
 	HANDLE hFileWrite = ::CreateFile(sTempFileName, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
 	if (hFileWrite == INVALID_HANDLE_VALUE) {
 		delete[] pTarget;
@@ -847,14 +847,14 @@ bool CParameterDB::ConvertVersion1To2(HANDLE hFile, const CString& sFileName, Pa
 	::CloseHandle(hFileWrite);
 
 	// Backup old version 1 file and move new version 2 file into place
-	if (!::MoveFile(sFileName, sFileName + _T(".v1"))) {
+	if (!::MoveFile(sFileName, sFileName + L".v1")) {
 		RecordErrorAndCloseHandle(errorInfo, errorRenameFailed, sFileName, 0);
 		::DeleteFile(sTempFileName);
 		return false;
 	}
 	if (!::MoveFileEx(sTempFileName, sFileName, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
 		RecordErrorAndCloseHandle(errorInfo, errorRenameFailed, sFileName, 0);
-		::MoveFile(sFileName + _T(".v1"), sFileName); // best-effort rollback
+		::MoveFile(sFileName + L".v1", sFileName); // best-effort rollback
 		::DeleteFile(sTempFileName);
 		return false;
 	}

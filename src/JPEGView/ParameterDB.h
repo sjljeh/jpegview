@@ -105,7 +105,7 @@ public:
 	CString GetParamDBName();
 
 	// Merges the given parameter DB with the current parameter DB
-	bool MergeParamDB(LPCTSTR sParamDBName, HWND hWnd = NULL);
+	bool MergeParamDB(LPCWSTR sParamDBName, HWND hWnd = NULL);
 
 	// Backup and restore parameter DB to file - file is selected on file open - file save dialog
 	void BackupParamDB(HWND hWnd);

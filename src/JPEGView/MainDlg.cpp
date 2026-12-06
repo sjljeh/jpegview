@@ -307,7 +307,7 @@ CMainDlg::~CMainDlg() {
 	delete m_pHelpDlg;
 }
 
-void CMainDlg::SetStartupInfo(LPCTSTR sStartupFile, int nAutostartSlideShow, Helpers::ESorting eSorting, Helpers::ETransitionEffect eEffect, 
+void CMainDlg::SetStartupInfo(LPCWSTR sStartupFile, int nAutostartSlideShow, Helpers::ESorting eSorting, Helpers::ETransitionEffect eEffect, 
 	int nTransitionTime, bool bAutoExit, int nDisplayMonitor) { 
 	m_sStartupFile = sStartupFile; m_nAutoStartSlideShow = nAutostartSlideShow; m_eForcedSorting = eSorting;
 	m_bAutoExit = bAutoExit;
@@ -475,7 +475,7 @@ LRESULT CMainDlg::OnPaint(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM /*lParam*/, B
 	backBrush.CreateSolidBrush(CSettingsProvider::This().ColorBackground());
 
 #ifdef DEBUG
-	CString a; a.Format(_T("client rect w/h pix: %d %d = %d\n"), m_clientRect.Width(), m_clientRect.Height(), m_clientRect.Width() * m_clientRect.Height());
+	CString a; a.Format(L"client rect w/h pix: %d %d = %d\n", m_clientRect.Width(), m_clientRect.Height(), m_clientRect.Width() * m_clientRect.Height());
 	//::OutputDebugString(a);
 #endif
 
@@ -569,9 +569,9 @@ LRESULT CMainDlg::OnPaint(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM /*lParam*/, B
 
 	// Show timing info if requested
 	if (SHOW_TIMING_INFO && m_pCurrentImage != NULL) {
-		TCHAR buff[256];
-		_stprintf_s(buff, 256, _T("Loading: %.2f ms, Last op: %.2f ms, Last resize: %s, Last sharpen: %.2f ms"), m_pCurrentImage->GetLoadTickCount(), 
-			m_pCurrentImage->LastOpTickCount(), (LPCTSTR)CBasicProcessing::TimingInfo(), m_pCurrentImage->GetUnsharpMaskTickCount());
+		WCHAR buff[256];
+		swprintf_s(buff, 256, L"Loading: %.2f ms, Last op: %.2f ms, Last resize: %s, Last sharpen: %.2f ms", m_pCurrentImage->GetLoadTickCount(), 
+			m_pCurrentImage->LastOpTickCount(), (LPCWSTR)CBasicProcessing::TimingInfo(), m_pCurrentImage->GetUnsharpMaskTickCount());
 		dc.SetTextColor(RGB(255, 255, 255));
 		dc.SetBkMode(OPAQUE);
 		dc.TextOut(5, 5, buff);
@@ -580,8 +580,8 @@ LRESULT CMainDlg::OnPaint(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM /*lParam*/, B
 
 	// Show current zoom factor
 	if (m_bInZooming || m_bShowZoomFactor) {
-		TCHAR buff[32];
-		_stprintf_s(buff, 32, _T("%d %%"), int(m_dZoom*100 + 0.5));
+		WCHAR buff[32];
+		swprintf_s(buff, 32, L"%d %%", int(m_dZoom*100 + 0.5));
 		dc.SetTextColor(CSettingsProvider::This().ColorGUI());
 		HelpersGUI::SelectDefaultFileNameFont(dc);
 		HelpersGUI::DrawTextBordered(dc, buff, GetZoomTextRect(imageProcessingArea), DT_RIGHT);
@@ -664,15 +664,15 @@ void CMainDlg::DisplayErrors(CJPEGImage* pCurrentImage, const CRect& clientRect,
 	if (m_sStartupFile.IsEmpty() && m_pCurrentImage == NULL) {
 		CRect rectText(0, clientRect.Height()/2 - HelpersGUI::ScaleToScreen(40), clientRect.Width(), clientRect.Height());
 		if (m_isBeforeFileSelected) {
-			dc.DrawText(CNLS::GetString(_T("Select file to display in 'File Open' dialog")), -1, &rectText, DT_CENTER | DT_WORDBREAK | DT_NOPREFIX);
+			dc.DrawText(CNLS::GetString(L"Select file to display in 'File Open' dialog"), -1, &rectText, DT_CENTER | DT_WORDBREAK | DT_NOPREFIX);
 		} else {
-			dc.DrawText(CString(CNLS::GetString(_T("No image loaded!"))) + _T("\n\n") + CNLS::GetString(_T("Right mouse button: Context menu")) + _T("\nCtrl-V: ") +
-				CNLS::GetString(_T("Paste from clipboard")) + _T("\nCtrl-O: ") + CNLS::GetString(_T("Open new image or slideshow file")) + _T("\n\n") +
-				CNLS::GetString(_T("Press ESC to exit...")), -1, &rectText, DT_CENTER | DT_WORDBREAK | DT_NOPREFIX);
+			dc.DrawText(CString(CNLS::GetString(L"No image loaded!")) + L"\n\n" + CNLS::GetString(L"Right mouse button: Context menu") + L"\nCtrl-V: " +
+				CNLS::GetString(L"Paste from clipboard") + L"\nCtrl-O: " + CNLS::GetString(L"Open new image or slideshow file") + L"\n\n" +
+				CNLS::GetString(L"Press ESC to exit..."), -1, &rectText, DT_CENTER | DT_WORDBREAK | DT_NOPREFIX);
 	   }
 	} else if (pCurrentImage == NULL) {
 		HelpersGUI::DrawImageLoadErrorText(dc, clientRect,
-			(m_nLastLoadError == HelpersGUI::FileLoad_SlideShowListInvalid) ? (LPCTSTR)m_sStartupFile :
+			(m_nLastLoadError == HelpersGUI::FileLoad_SlideShowListInvalid) ? (LPCWSTR)m_sStartupFile :
 			(m_nLastLoadError == HelpersGUI::FileLoad_NoFilesInDirectory) ? m_pFileList->CurrentDirectory() : CurrentFileName(false),
 			m_nLastLoadError,
 			(m_bOutOfMemoryLastImage ? HelpersGUI::FileLoad_OutOfMemory : 0) | (m_bExceptionErrorLastImage ? HelpersGUI::FileLoad_ExceptionError : 0));
@@ -727,9 +727,9 @@ LRESULT CMainDlg::OnGetMinMaxInfo(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM lPara
 LRESULT CMainDlg::OnAnotherInstanceStarted(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM lParam, BOOL& bHandled) {
 	bHandled = FALSE;
 	COPYDATASTRUCT* pData = (COPYDATASTRUCT*)lParam;
-	if (pData != NULL && pData->dwData == KEY_MAGIC && pData->lpData != NULL && pData->cbData >= sizeof(TCHAR) && 
+	if (pData != NULL && pData->dwData == KEY_MAGIC && pData->lpData != NULL && pData->cbData >= sizeof(WCHAR) && 
 		((m_bFullScreenMode && CSettingsProvider::This().SingleFullScreenInstance()) || CSettingsProvider::This().SingleInstance())) {
-		m_sStartupFile = CString((LPCTSTR)pData->lpData, (int)(pData->cbData / sizeof(TCHAR) - 1));
+		m_sStartupFile = CString((LPCWSTR)pData->lpData, (int)(pData->cbData / sizeof(WCHAR) - 1));
 		::PostMessage(m_hWnd, WM_LOAD_FILE_ASYNCH, 0, KEY_MAGIC);
 		bHandled = TRUE;
 		return KEY_MAGIC;
@@ -1070,11 +1070,11 @@ LRESULT CMainDlg::OnDropFiles(UINT /*uMsg*/, WPARAM wParam, LPARAM /*lParam*/, B
 	if (hDrop != NULL) {
 		if (!m_pPanelMgr->IsModalPanelShown()) {
 			const int BUFF_SIZE = 512;
-			TCHAR buff[BUFF_SIZE];
-			if (::DragQueryFile(hDrop, 0, (LPTSTR) &buff, BUFF_SIZE - 1) > 0) {
+			WCHAR buff[BUFF_SIZE];
+			if (::DragQueryFile(hDrop, 0, (LPWSTR) &buff, BUFF_SIZE - 1) > 0) {
 				DWORD attrs = ::GetFileAttributes(buff);
 				if (attrs != INVALID_FILE_ATTRIBUTES && (attrs & FILE_ATTRIBUTE_DIRECTORY)) {
-					_tcsncat_s(buff, BUFF_SIZE, _T("\\"), _TRUNCATE);
+					wcsncat_s(buff, BUFF_SIZE, L"\\", _TRUNCATE);
 				}
 				OpenFile(buff, false);
 			}
@@ -1156,7 +1156,7 @@ LRESULT CMainDlg::OnContextMenu(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM lParam,
 		return 1;
 	}
 
-	HMENU hMenu = ::LoadMenu(_Module.m_hInst, _T("PopupMenu"));
+	HMENU hMenu = ::LoadMenu(_Module.m_hInst, L"PopupMenu");
 	if (hMenu == NULL) return 1;
 
 	HMENU hMenuTrackPopup = ::GetSubMenu(hMenu, 0);
@@ -1445,13 +1445,13 @@ void CMainDlg::ExecuteCommand(int nCommand) {
 		case IDM_MOVE_TO_RECYCLE_BIN_CONFIRM_PERMANENT_DELETE:
 			MouseOn();
 			if (m_pCurrentImage != NULL && m_pFileList != NULL && !m_pCurrentImage->IsClipboardImage() && sp.AllowFileDeletion()) {
-				LPCTSTR lpCurrentFileName = CurrentFileName(false);
+				LPCWSTR lpCurrentFileName = CurrentFileName(false);
 				if (lpCurrentFileName != NULL) {
 					CString currentFileName(lpCurrentFileName);
 					bool noConfirmation = nCommand == IDM_MOVE_TO_RECYCLE_BIN ||
 						(nCommand == IDM_MOVE_TO_RECYCLE_BIN_CONFIRM_PERMANENT_DELETE && CFileList::DriveHasRecycleBin(currentFileName));
 					if (noConfirmation ||
-						IDYES == ::MessageBox(m_hWnd, CString(CNLS::GetString(_T("Do you really want to delete the current image file on disk?"))) + _T("\n") + currentFileName, CNLS::GetString(_T("Confirm")), MB_YESNOCANCEL | MB_ICONWARNING)) {
+						IDYES == ::MessageBox(m_hWnd, CString(CNLS::GetString(L"Do you really want to delete the current image file on disk?")) + L"\n" + currentFileName, CNLS::GetString(L"Confirm"), MB_YESNOCANCEL | MB_ICONWARNING)) {
 						CFileList* fileListOfDeletedImage = m_pFileList;
 						GotoImage(POS_AwayFromCurrent, NO_REQUEST);
 						if (m_pFileList->DeleteFile(currentFileName)) {
@@ -1665,27 +1665,27 @@ void CMainDlg::ExecuteCommand(int nCommand) {
 				bool bCrop = false;
 				MouseOn();
 				if (bAskIfToCrop) {
-					bCrop = IDYES == ::MessageBox(m_hWnd, CString(CNLS::GetString(_T("Image width and height must be dividable by the JPEG block size (8 or 16) for lossless transformations!"))) + _T("\n") +
-						CNLS::GetString(_T("The transformation can be applied if the image is cropped to the next matching size but this will remove some border pixels.")) + _T("\n") +
-						CNLS::GetString(_T("Crop the image and apply transformation? Cropping cannot be undone!")) + _T("\n\n") +
-						CNLS::GetString(_T("Note: Set the key 'CropWithoutPromptLosslessJPEG=true' in the INI file to always crop without showing this message.")), 
-						CNLS::GetString(_T("Lossless JPEG transformations")), MB_YESNO | MB_ICONEXCLAMATION | MB_DEFBUTTON2);
+					bCrop = IDYES == ::MessageBox(m_hWnd, CString(CNLS::GetString(L"Image width and height must be dividable by the JPEG block size (8 or 16) for lossless transformations!")) + L"\n" +
+						CNLS::GetString(L"The transformation can be applied if the image is cropped to the next matching size but this will remove some border pixels.") + L"\n" +
+						CNLS::GetString(L"Crop the image and apply transformation? Cropping cannot be undone!") + L"\n\n" +
+						CNLS::GetString(L"Note: Set the key 'CropWithoutPromptLosslessJPEG=true' in the INI file to always crop without showing this message."), 
+						CNLS::GetString(L"Lossless JPEG transformations"), MB_YESNO | MB_ICONEXCLAMATION | MB_DEFBUTTON2);
 				}
 				if (!bAskIfToCrop || bCrop) {
 					if (!bAskIfToCrop && (nCommand == IDM_ROTATE_90_LOSSLESS_CONFIRM || nCommand == IDM_ROTATE_270_LOSSLESS_CONFIRM)) {
-						LPCTSTR sConfirmMsg = (nCommand == IDM_ROTATE_90_LOSSLESS_CONFIRM) ?
-							CNLS::GetString(_T("Rotate current file on disk lossless by 90 deg (W/H must be multiple of 16)")) :
-							CNLS::GetString(_T("Rotate current file on disk lossless by 270 deg (W/H must be multiple of 16)"));
+						LPCWSTR sConfirmMsg = (nCommand == IDM_ROTATE_90_LOSSLESS_CONFIRM) ?
+							CNLS::GetString(L"Rotate current file on disk lossless by 90 deg (W/H must be multiple of 16)") :
+							CNLS::GetString(L"Rotate current file on disk lossless by 270 deg (W/H must be multiple of 16)");
 						bPerformTransformation = IDYES == ::MessageBox(m_hWnd, 
-							sConfirmMsg, CNLS::GetString(_T("Confirm")), MB_YESNOCANCEL | MB_ICONWARNING);
+							sConfirmMsg, CNLS::GetString(L"Confirm"), MB_YESNOCANCEL | MB_ICONWARNING);
 					}
 					if (bPerformTransformation) {
 						CJPEGLosslessTransform::EResult eResult =
 							CJPEGLosslessTransform::PerformTransformation(m_pFileList->Current(), m_pFileList->Current(), HelpersGUI::CommandIdToLosslessTransformation(nCommand), bCrop || sp.CropWithoutPromptLosslessJPEG());
 						if (eResult != CJPEGLosslessTransform::Success) {
-							::MessageBox(m_hWnd, CString(CNLS::GetString(_T("Performing the lossless transformation failed!"))) +
-								_T("\n") + CNLS::GetString(_T("Reason:")) + _T(" ") + HelpersGUI::LosslessTransformationResultToString(eResult),
-								CNLS::GetString(_T("Lossless JPEG transformations")), MB_OK | MB_ICONWARNING);
+							::MessageBox(m_hWnd, CString(CNLS::GetString(L"Performing the lossless transformation failed!")) +
+								L"\n" + CNLS::GetString(L"Reason:") + L" " + HelpersGUI::LosslessTransformationResultToString(eResult),
+								CNLS::GetString(L"Lossless JPEG transformations"), MB_OK | MB_ICONWARNING);
 						} else {
 							ReloadImage(false); // reload current image
 						}
@@ -1940,8 +1940,8 @@ void CMainDlg::ExecuteCommand(int nCommand) {
 			EditINIFile(nCommand == IDM_EDIT_GLOBAL_CONFIG);
 			break;
 		case IDM_UPDATE_USER_CONFIG:
-			if (::MessageBox(m_hWnd, CString(CNLS::GetString(_T("Update user settings with new settings from settings template file?"))) + _T('\n') +
-				CNLS::GetString(_T("All existing user settings will be preserved.")), _T(JPEGVIEW_TITLE), MB_YESNOCANCEL | MB_ICONQUESTION) == IDYES) {
+			if (::MessageBox(m_hWnd, CString(CNLS::GetString(L"Update user settings with new settings from settings template file?")) + L'\n' +
+				CNLS::GetString(L"All existing user settings will be preserved."), JPEGVIEW_TITLE, MB_YESNOCANCEL | MB_ICONQUESTION) == IDYES) {
 				CSettingsProvider::This().UpdateUserSettings();
 			}
 			break;
@@ -1963,7 +1963,7 @@ void CMainDlg::ExecuteCommand(int nCommand) {
 		case IDM_ABOUT:
 			{
 				MouseOn();
-				HMODULE hMod = ::LoadLibrary(_T("RICHED32.DLL"));
+				HMODULE hMod = ::LoadLibrary(L"RICHED32.DLL");
 				CAboutDlg dlgAbout;
 				dlgAbout.DoModal();
 				::FreeLibrary(hMod);
@@ -2050,7 +2050,7 @@ void CMainDlg::ExecuteCommand(int nCommand) {
 		case IDM_TOUCH_IMAGE:
 		case IDM_TOUCH_IMAGE_EXIF:
 			if (m_pCurrentImage != NULL) {
-				LPCTSTR strFileName = CurrentFileName(false);
+				LPCWSTR strFileName = CurrentFileName(false);
 				bool bOk;
 				if (nCommand == IDM_TOUCH_IMAGE_EXIF) {
 					bOk = EXIFHelpers::SetModificationDateToEXIF(strFileName, m_pCurrentImage);
@@ -2072,9 +2072,9 @@ void CMainDlg::ExecuteCommand(int nCommand) {
 				MouseOn();
 				EXIFHelpers::EXIFResult result = EXIFHelpers::SetModificationDateToEXIFAllFiles(m_pFileList->CurrentDirectory());
 				CString sMsg1, sMsg2;
-				sMsg1.Format(CNLS::GetString(_T("Number of JPEG files in folder: %d")), result.NumberOfSucceededFiles + result.NumberOfFailedFiles);
-				sMsg2.Format(CNLS::GetString(_T("EXIF date successfully set on %d images, failed on %d images")), result.NumberOfSucceededFiles, result.NumberOfFailedFiles);
-				::MessageBox(m_hWnd, sMsg1 + _T('\n') + sMsg2, _T(JPEGVIEW_TITLE), MB_OK | MB_ICONINFORMATION);
+				sMsg1.Format(CNLS::GetString(L"Number of JPEG files in folder: %d"), result.NumberOfSucceededFiles + result.NumberOfFailedFiles);
+				sMsg2.Format(CNLS::GetString(L"EXIF date successfully set on %d images, failed on %d images"), result.NumberOfSucceededFiles, result.NumberOfFailedFiles);
+				::MessageBox(m_hWnd, sMsg1 + L'\n' + sMsg2, JPEGVIEW_TITLE, MB_OK | MB_ICONINFORMATION);
 				m_pFileList->Reload();
 				if (m_pEXIFDisplayCtl->IsActive()) {
 					this->Invalidate(FALSE);
@@ -2176,7 +2176,7 @@ LONG CMainDlg::SetCurrentWindowStyle(bool bVisible) {
 
 
 void CMainDlg::ExploreFile() {
-	LPCTSTR fileName = CurrentFileName(false);
+	LPCWSTR fileName = CurrentFileName(false);
 	if (fileName == NULL) {
 		return;
 	}
@@ -2202,7 +2202,7 @@ bool CMainDlg::OpenFileWithDialog(bool bFullScreen, bool bAfterStartup) {
 	return false;
 }
 
-void CMainDlg::OpenFile(LPCTSTR sFileName, bool bAfterStartup) {
+void CMainDlg::OpenFile(LPCWSTR sFileName, bool bAfterStartup) {
 	StopMovieMode();
 	StopAnimation();
 	// recreate file list based on image opened
@@ -2225,7 +2225,7 @@ void CMainDlg::OpenFile(LPCTSTR sFileName, bool bAfterStartup) {
 		StartAnimation();
 	}
 	m_startMouse.x = m_startMouse.y = -1;
-	m_sSaveDirectory = _T("");
+	m_sSaveDirectory = L"";
 	MouseOff();
 	this->Invalidate(FALSE);
 }
@@ -2243,10 +2243,10 @@ bool CMainDlg::SaveImage(bool bFullSize) {
 	} else {
 		sCurrentFile = m_sSaveDirectory + CurrentFileName(true);
 	}
-	int nIndexPoint = sCurrentFile.ReverseFind(_T('.'));
+	int nIndexPoint = sCurrentFile.ReverseFind(L'.');
 	if (nIndexPoint > 0) {
 		sCurrentFile = sCurrentFile.Left(nIndexPoint);
-		sCurrentFile += _T("_proc");
+		sCurrentFile += L"_proc";
 	}
 
 	CString sExtension = m_sSaveExtension;
@@ -2256,33 +2256,33 @@ bool CMainDlg::SaveImage(bool bFullSize) {
 	// NOTE: this list is used in the "Edit with" registry entry in JPEGView.Setup, update that when this updates
 	CFileDialog fileDlg(FALSE, sExtension, sCurrentFile, 
 			OFN_EXPLORER | OFN_ENABLESIZING | OFN_HIDEREADONLY | OFN_NOREADONLYRETURN | OFN_OVERWRITEPROMPT,
-			Helpers::CReplacePipe(CString(_T("JPEG (*.jpg;*.jpeg)|*.jpg;*.jpeg|BMP (*.bmp)|*.bmp|PNG (*.png)|*.png|TIFF (*.tiff;*.tif)|*.tiff;*.tif|WEBP (*.webp)|*.webp|WEBP lossless (*.webp)|*.webp|QOI (*.qoi)|*.qoi|")) +
-			CNLS::GetString(_T("All Files")) + _T("|*.*|")), m_hWnd);
-	if (sExtension.CompareNoCase(_T("bmp")) == 0) {
+			Helpers::CReplacePipe(CString(L"JPEG (*.jpg;*.jpeg)|*.jpg;*.jpeg|BMP (*.bmp)|*.bmp|PNG (*.png)|*.png|TIFF (*.tiff;*.tif)|*.tiff;*.tif|WEBP (*.webp)|*.webp|WEBP lossless (*.webp)|*.webp|QOI (*.qoi)|*.qoi|") +
+			CNLS::GetString(L"All Files") + L"|*.*|"), m_hWnd);
+	if (sExtension.CompareNoCase(L"bmp") == 0) {
 		fileDlg.m_ofn.nFilterIndex = 2;
-	} else if (sExtension.CompareNoCase(_T("png")) == 0) {
+	} else if (sExtension.CompareNoCase(L"png") == 0) {
 		fileDlg.m_ofn.nFilterIndex = 3;
-	} else if (sExtension.CompareNoCase(_T("tiff")) == 0 || sExtension.CompareNoCase(_T("tif")) == 0) {
+	} else if (sExtension.CompareNoCase(L"tiff") == 0 || sExtension.CompareNoCase(L"tif") == 0) {
 		fileDlg.m_ofn.nFilterIndex = 4;
-	} else if (sExtension.CompareNoCase(_T("webp")) == 0) {
+	} else if (sExtension.CompareNoCase(L"webp") == 0) {
 		fileDlg.m_ofn.nFilterIndex = m_bUseLosslessWEBP ? 6 : 5;
-	} else if (sExtension.CompareNoCase(_T("qoi")) == 0) {
+	} else if (sExtension.CompareNoCase(L"qoi") == 0) {
 		fileDlg.m_ofn.nFilterIndex = 7;
 	}
 	if (!bFullSize) {
-		fileDlg.m_ofn.lpstrTitle = CNLS::GetString(_T("Save as (in screen size/resolution)"));
+		fileDlg.m_ofn.lpstrTitle = CNLS::GetString(L"Save as (in screen size/resolution)");
 	}
 	if (IDOK == fileDlg.DoModal(m_hWnd)) {
 		m_sSaveDirectory = fileDlg.m_szFileName;
 		m_bUseLosslessWEBP = fileDlg.m_ofn.nFilterIndex == 6;
-		m_sSaveExtension = m_sSaveDirectory.Right(m_sSaveDirectory.GetLength() - m_sSaveDirectory.ReverseFind(_T('.')) - 1);
-		m_sSaveDirectory = m_sSaveDirectory.Left(m_sSaveDirectory.ReverseFind(_T('\\')) + 1);
+		m_sSaveExtension = m_sSaveDirectory.Right(m_sSaveDirectory.GetLength() - m_sSaveDirectory.ReverseFind(L'.') - 1);
+		m_sSaveDirectory = m_sSaveDirectory.Left(m_sSaveDirectory.ReverseFind(L'\\') + 1);
 		return SaveImageNoPrompt(fileDlg.m_szFileName, bFullSize);
 	}
 	return false;
 }
 
-bool CMainDlg::SaveImageNoPrompt(LPCTSTR sFileName, bool bFullSize) {
+bool CMainDlg::SaveImageNoPrompt(LPCWSTR sFileName, bool bFullSize) {
 	if (m_bMovieMode) {
 		return false;
 	}
@@ -2299,8 +2299,8 @@ bool CMainDlg::SaveImageNoPrompt(LPCTSTR sFileName, bool bFullSize) {
 		return true;
 	} else {
 		::SetCursor(hOldCursor);
-		::MessageBox(m_hWnd, CNLS::GetString(_T("Error saving file")), 
-			CNLS::GetString(_T("Error writing file to disk!")), MB_ICONSTOP | MB_OK);
+		::MessageBox(m_hWnd, CNLS::GetString(L"Error saving file"), 
+			CNLS::GetString(L"Error writing file to disk!"), MB_ICONSTOP | MB_OK);
 		return false;
 	}
 }
@@ -2328,10 +2328,10 @@ void CMainDlg::SetAsDefaultViewer() {
 		if (registry.RegisterJPEGView()) {
 			registry.LaunchApplicationAssociationDialog();
 		} else {
-			CString sError = CNLS::GetString(_T("Error while writing the following registry key"));
-			sError += _T(":\n");
+			CString sError = CNLS::GetString(L"Error while writing the following registry key");
+			sError += L":\n";
 			sError += registry.GetLastFailedRegistryKey();
-			::MessageBox(m_hWnd, sError, CNLS::GetString(_T("Error")), MB_OK | MB_ICONERROR);
+			::MessageBox(m_hWnd, sError, CNLS::GetString(L"Error"), MB_OK | MB_ICONERROR);
 		}
 	} else {
 		CFileExtensionsDlg dlgSetAsDefaultViewer;
@@ -2367,7 +2367,7 @@ void CMainDlg::HandleUserCommands(uint32 virtualKeyCode) {
 
 void CMainDlg::ExecuteUserCommand(CUserCommand* pUserCommand) {
 	MouseOn();
-	LPCTSTR lpCurrentFileName = CurrentFileName(false);
+	LPCWSTR lpCurrentFileName = CurrentFileName(false);
 	if (lpCurrentFileName == NULL) {
 		return;
 	}
@@ -2587,7 +2587,7 @@ void CMainDlg::GotoImage(EImagePosition ePos, int nFlags) {
 	if (ePos == POS_Clipboard) {
 		m_pCurrentImage = CClipboard::PasteImageFromClipboard(m_hWnd, procParams.ImageProcParams, procParams.ProcFlags);
 		if (m_pCurrentImage != NULL) {
-			m_pCurrentImage->SetFileDependentProcessParams(_T("_cbrd_"), &procParams);
+			m_pCurrentImage->SetFileDependentProcessParams(L"_cbrd_", &procParams);
 			m_nLastLoadError = HelpersGUI::FileLoad_Ok;
 		} else {
 			m_nLastLoadError = HelpersGUI::FileLoad_PasteFromClipboardFailed;
@@ -2721,7 +2721,7 @@ bool CMainDlg::PerformZoom(double dValue, bool bExponent, bool bZoomToMouse, boo
 	}
 
 #ifdef DEBUG
-	CString a; a.Format(_T("dZoom dOldZoom: %f %f\n"), m_dZoom, dOldZoom);
+	CString a; a.Format(L"dZoom dOldZoom: %f %f\n", m_dZoom, dOldZoom);
 	::OutputDebugString(a);
 #endif
 
@@ -3146,7 +3146,7 @@ void CMainDlg::SaveParameters() {
 		m_pFileList->GetNavigationMode(), m_pFileList->GetSorting(), m_pFileList->IsSortedAscending(), GetAutoZoomMode(), m_pNavPanelCtl->IsActive(),
 		m_bShowFileName, m_pEXIFDisplayCtl->IsActive(), m_eTransitionEffect);
 
-	if (IDYES == this->MessageBox(sText, CNLS::GetString(_T("Confirm save default parameters")), MB_YESNO | MB_ICONQUESTION)) {
+	if (IDYES == this->MessageBox(sText, CNLS::GetString(L"Confirm save default parameters"), MB_YESNO | MB_ICONQUESTION)) {
 		CSettingsProvider::This().SaveSettings(*m_pImageProcParams, eFlags, m_pFileList->GetNavigationMode(), m_pFileList->GetSorting(), m_pFileList->IsSortedAscending(),
 			m_eAutoZoomModeWindowed, m_eAutoZoomModeFullscreen, m_pNavPanelCtl->IsActive(), m_bShowFileName, m_pEXIFDisplayCtl->IsActive(), m_eTransitionEffect);
 	}
@@ -3198,9 +3198,9 @@ bool CMainDlg::ImageToScreen(float & fX, float & fY) {
 /// </summary>
 /// <param name="bFileTitle">If true, returns only the filename part.  If false, returns complete filepath</param>
 /// <returns>Returns the filename either just the title or full filepath</returns>
-LPCTSTR CMainDlg::CurrentFileName(bool bFileTitle) {
+LPCWSTR CMainDlg::CurrentFileName(bool bFileTitle) {
 	if (m_pCurrentImage != NULL && m_pCurrentImage->IsClipboardImage()) {
-		return CNLS::GetString(_T("Clipboard Image"));
+		return CNLS::GetString(L"Clipboard Image");
 	}
 
 	if (m_pFileList != NULL) {
@@ -3259,11 +3259,11 @@ CRect CMainDlg::GetZoomTextRect(CRect imageProcessingArea) {
 }
 
 void CMainDlg::EditINIFile(bool bGlobalINI) {
-	LPCTSTR sINIFileName = bGlobalINI ? CSettingsProvider::This().GetGlobalINIFileName() : CSettingsProvider::This().GetUserINIFileName();
+	LPCWSTR sINIFileName = bGlobalINI ? CSettingsProvider::This().GetGlobalINIFileName() : CSettingsProvider::This().GetUserINIFileName();
 	if (!bGlobalINI) {
 		if (!CSettingsProvider::This().ExistsUserINI()) {
 			// No user INI file, ask if global INI shall be copied
-			if (IDYES == ::MessageBox(m_hWnd, CNLS::GetString(_T("No user INI file exists yet. Create user INI file from INI file template?")), _T(JPEGVIEW_TITLE), MB_YESNO | MB_ICONQUESTION)) {
+			if (IDYES == ::MessageBox(m_hWnd, CNLS::GetString(L"No user INI file exists yet. Create user INI file from INI file template?"), JPEGVIEW_TITLE, MB_YESNO | MB_ICONQUESTION)) {
 				CSettingsProvider::This().CopyUserINIFromTemplate();
 			} else {
 				return;
@@ -3273,27 +3273,27 @@ void CMainDlg::EditINIFile(bool bGlobalINI) {
 
 	Helpers::EIniEditor iniEditor = CSettingsProvider::This().IniEditor();
 	CString command;
-	LPCTSTR argument;
+	LPCWSTR argument;
 	if (iniEditor == Helpers::INI_Notepad) {
-		command = _T("notepad.exe");
+		command = L"notepad.exe";
 		argument = sINIFileName;
 	} else if (iniEditor == Helpers::INI_System) {
 		command = sINIFileName;
 		argument = NULL;
 	} else {
 		command = CSettingsProvider::This().CustomIniEditor();
-		command.Replace(_T("%exepath%"), CSettingsProvider::This().GetEXEPath());	
+		command.Replace(L"%exepath%", CSettingsProvider::This().GetEXEPath());	
 		argument = sINIFileName;
 	}
-	::ShellExecute(m_hWnd, _T("open"), command, argument, NULL, SW_SHOW);
+	::ShellExecute(m_hWnd, L"open", command, argument, NULL, SW_SHOW);
 }
 
 void CMainDlg::UpdateWindowTitle() {
 	bool bShowFullPathInTitle  = CSettingsProvider::This().ShowFullPathInTitle();
-	LPCTSTR sCurrentFileName = CurrentFileName(!bShowFullPathInTitle);
+	LPCWSTR sCurrentFileName = CurrentFileName(!bShowFullPathInTitle);
 
 	if (sCurrentFileName == NULL || m_pCurrentImage == NULL) {
-		this->SetWindowText(_T(JPEGVIEW_TITLE));
+		this->SetWindowText(JPEGVIEW_TITLE);
 	} else {
 		CString sWindowText =  sCurrentFileName;
 		sWindowText += Helpers::GetMultiframeIndex(m_pCurrentImage);
@@ -3306,7 +3306,7 @@ void CMainDlg::UpdateWindowTitle() {
 				sWindowText += " - " + Helpers::SystemTimeToString(pRawMetadata->GetAcquisitionTime());
 			}
 		}
-		sWindowText += " - " + CString(JPEGVIEW_TITLE);
+		sWindowText += L" - " + CString(JPEGVIEW_TITLE);
 		this->SetWindowText(sWindowText);
 	}
 }

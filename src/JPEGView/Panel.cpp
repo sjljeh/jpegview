@@ -32,7 +32,7 @@ CUICtrl* CPanel::GetControl(int nID) {
 	return iter->second;
 }
 
-CSliderDouble* CPanel::AddSlider(int nID, LPCTSTR sName, double* pdValue, bool* pbEnable, 
+CSliderDouble* CPanel::AddSlider(int nID, LPCWSTR sName, double* pdValue, bool* pbEnable, 
 								 double dMin, double dMax, double dDefaultValue, bool bAllowPreviewAndReset, bool bLogarithmic, bool bInvert, int nWidth) {
 	CSliderDouble* pSlider = new CSliderDouble(this, sName, nWidth, pdValue, pbEnable, dMin, dMax, dDefaultValue, 
 		bAllowPreviewAndReset, bLogarithmic, bInvert);
@@ -40,25 +40,25 @@ CSliderDouble* CPanel::AddSlider(int nID, LPCTSTR sName, double* pdValue, bool* 
 	return pSlider;
 }
 
-CTextCtrl* CPanel::AddText(int nID, LPCTSTR sTextInit, bool bEditable, TextChangedHandler* textChangedHandler, void* pContext) {
+CTextCtrl* CPanel::AddText(int nID, LPCWSTR sTextInit, bool bEditable, TextChangedHandler* textChangedHandler, void* pContext) {
 	CTextCtrl* pTextCtrl = new CTextCtrl(this, sTextInit, bEditable, textChangedHandler, pContext);
 	m_controls[nID] = pTextCtrl;
 	return pTextCtrl;
 }
 
-CURLCtrl* CPanel::AddURL(int nID, LPCTSTR sText, LPCTSTR sURL, bool outlineText, void* pContext) {
+CURLCtrl* CPanel::AddURL(int nID, LPCWSTR sText, LPCWSTR sURL, bool outlineText, void* pContext) {
 	CURLCtrl* pUrlCtrl = new CURLCtrl(this, sText, sURL, outlineText, pContext);
 	m_controls[nID] = pUrlCtrl;
 	return pUrlCtrl;
 }
 
-CButtonCtrl* CPanel::AddButton(int nID, LPCTSTR sButtonText, ButtonPressedHandler* buttonPressedHandler, void* pContext, int nParameter) {
+CButtonCtrl* CPanel::AddButton(int nID, LPCWSTR sButtonText, ButtonPressedHandler* buttonPressedHandler, void* pContext, int nParameter) {
 	CButtonCtrl* pButtonCtrl = new CButtonCtrl(this, sButtonText, buttonPressedHandler, pContext, nParameter);
 	m_controls[nID] = pButtonCtrl;
 	return pButtonCtrl;
 }
 
-CButtonCtrl* CPanel::AddUserPaintButton(int nID, LPCTSTR sTooltip, PaintHandler* paintHandler, ButtonPressedHandler* buttonPressedHandler, 
+CButtonCtrl* CPanel::AddUserPaintButton(int nID, LPCWSTR sTooltip, PaintHandler* paintHandler, ButtonPressedHandler* buttonPressedHandler, 
 										void* pPaintContext, void* pContext, int nParameter) {
 	CButtonCtrl* pButtonCtrl = new CButtonCtrl(this, paintHandler, buttonPressedHandler, pPaintContext, pContext, nParameter);
 	if (sTooltip != NULL) {

@@ -11,11 +11,11 @@ bool CFileOpenDialog::m_bSized = false;
 // Command code to set the thumbnail view on the file open dialog
 const unsigned int ODM_VIEW_THUMBS= 0x702d;
 
-CFileOpenDialog::CFileOpenDialog(HWND parentWindow, LPCTSTR sInitialFileName, LPCTSTR sFileEndings, bool bFullScreen) : 
-CFileDialog(TRUE, _T("jpg"), sInitialFileName, 
+CFileOpenDialog::CFileOpenDialog(HWND parentWindow, LPCWSTR sInitialFileName, LPCWSTR sFileEndings, bool bFullScreen) : 
+CFileDialog(TRUE, L"jpg", sInitialFileName, 
 			OFN_EXPLORER | OFN_ENABLESIZING | OFN_FILEMUSTEXIST | OFN_HIDEREADONLY | OFN_PATHMUSTEXIST,
-			Helpers::CReplacePipe(CString(CNLS::GetString(_T("Images"))) + _T(" (") + sFileEndings + _T(")|") + sFileEndings + _T("|") +
-			CNLS::GetString(_T("All Files")) + _T("|*.*|")), parentWindow) {
+			Helpers::CReplacePipe(CString(CNLS::GetString(L"Images")) + L" (" + sFileEndings + L")|" + sFileEndings + L"|" +
+			CNLS::GetString(L"All Files") + L"|*.*|"), parentWindow) {
 	m_bFullScreen = bFullScreen;
 }
 

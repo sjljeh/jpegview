@@ -58,24 +58,24 @@ public:
 
 protected:
 	// Add a slider, controlling the value pdValue and labeled sName.
-	CSliderDouble* AddSlider(int nID, LPCTSTR sName, double* pdValue, bool* pbEnable, 
+	CSliderDouble* AddSlider(int nID, LPCWSTR sName, double* pdValue, bool* pbEnable, 
 				double dMin, double dMax, double dDefaultValue, bool bAllowPreviewAndReset, bool bLogarithmic, bool bInvert, int nWidth);
 
 	// Adds a text control to the panel. The text can be editable or static. The handler
 	// procedure gets called for editable texts when the text has been changed. It must be null when
 	// bEditable is false. pContext is passed to the textChangedHandler when called.
-	CTextCtrl* AddText(int nID, LPCTSTR sTextInit, bool bEditable, TextChangedHandler* textChangedHandler = NULL, void* pContext = NULL);
+	CTextCtrl* AddText(int nID, LPCWSTR sTextInit, bool bEditable, TextChangedHandler* textChangedHandler = NULL, void* pContext = NULL);
 
 	// Adds an URL control to the panel.
-	CURLCtrl* AddURL(int nID, LPCTSTR sText, LPCTSTR sURL, bool outlineText, void* pContext = NULL);
+	CURLCtrl* AddURL(int nID, LPCWSTR sText, LPCWSTR sURL, bool outlineText, void* pContext = NULL);
 
 	// Adds a button to the panel. The given handler procedure is called when the button is pressed and pContext and the parameter is passed to it.
-	CButtonCtrl* AddButton(int nID, LPCTSTR sButtonText, ButtonPressedHandler* buttonPressedHandler = NULL, void* pContext = NULL, int nParameter = 0);
+	CButtonCtrl* AddButton(int nID, LPCWSTR sButtonText, ButtonPressedHandler* buttonPressedHandler = NULL, void* pContext = NULL, int nParameter = 0);
 
 	// Adds a user painted button.
 	// The given handler procedure is called when the button is pressed and pContext and the parameter is passed to it.
 	// The paint handler is called for painting, passing the pPaintContext to it.
-	CButtonCtrl* AddUserPaintButton(int nID, LPCTSTR sTooltip, PaintHandler* paintHandler, ButtonPressedHandler* buttonPressedHandler = NULL, void* pPaintContext = NULL, void* pContext = NULL, int nParameter = 0);
+	CButtonCtrl* AddUserPaintButton(int nID, LPCWSTR sTooltip, PaintHandler* paintHandler, ButtonPressedHandler* buttonPressedHandler = NULL, void* pPaintContext = NULL, void* pContext = NULL, int nParameter = 0);
 	CButtonCtrl* AddUserPaintButton(int nID, TooltipHandler* ttHandler, PaintHandler* paintHandler, ButtonPressedHandler* buttonPressedHandler = NULL, void* pPaintContext = NULL, void* pContext = NULL, int nParameter = 0);
 
 	// recalculates the layout of the panel, i.e. positions all UI controls

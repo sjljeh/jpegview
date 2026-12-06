@@ -9820,7 +9820,7 @@ void CLASS jpeg_thumb(CJPEGImage** Image, bool& bOutOfMemory)
 
 static std::mutex s_dcrawMutex;
 
-int dcraw_main (LPCTSTR filename, CJPEGImage** Image, bool& bOutOfMemory)
+int dcraw_main (LPCWSTR filename, CJPEGImage** Image, bool& bOutOfMemory)
 {
     int status = 1;
     image = 0;
@@ -9868,7 +9868,7 @@ int dcraw_main (LPCTSTR filename, CJPEGImage** Image, bool& bOutOfMemory)
         goto cleanup;
     }
 
-    if (!(ifp = _tfopen(filename, _T("rb")))) {
+    if (!(ifp = _wfopen(filename, L"rb"))) {
         goto cleanup;
     }
     status = (identify(), !is_raw);
@@ -9903,7 +9903,7 @@ cleanup:
     return status;
 }
 
-CJPEGImage* CReaderRAW::ReadRawImage(LPCTSTR strFileName, bool& bOutOfMemory)
+CJPEGImage* CReaderRAW::ReadRawImage(LPCWSTR strFileName, bool& bOutOfMemory)
 {
     std::lock_guard<std::mutex> lock(s_dcrawMutex);
     bOutOfMemory = false;

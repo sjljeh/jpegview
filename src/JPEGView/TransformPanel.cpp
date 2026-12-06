@@ -18,7 +18,7 @@
 // CTransformPanel
 /////////////////////////////////////////////////////////////////////////////////////////////
 
-CTransformPanel::CTransformPanel(HWND hWnd, INotifiyMouseCapture* pNotifyMouseCapture, CPanel* pImageProcPanel, LPCTSTR sTitleText, LPCTSTR sCropTooltipText) 
+CTransformPanel::CTransformPanel(HWND hWnd, INotifiyMouseCapture* pNotifyMouseCapture, CPanel* pImageProcPanel, LPCWSTR sTitleText, LPCWSTR sCropTooltipText) 
 : CPanel(hWnd, pNotifyMouseCapture, true) {
 	m_pImageProcPanel = pImageProcPanel;
 	m_clientRect = CRect(0, 0, 0, 0);
@@ -28,14 +28,14 @@ CTransformPanel::CTransformPanel(HWND hWnd, INotifiyMouseCapture* pNotifyMouseCa
 
 	CTextCtrl* pTitle = AddText(ID_txtTitle, sTitleText, false);
 	pTitle->SetBold(true);
-	CTextCtrl* pHint = AddText(ID_txtHint, _T(""), false);
+	CTextCtrl* pHint = AddText(ID_txtHint, L"", false);
 	pHint->SetAllowMultiline(true);
-	AddUserPaintButton(ID_btnShowGrid, CNLS::GetString(_T("Show grid lines")), &PaintShowGridBtn);
+	AddUserPaintButton(ID_btnShowGrid, CNLS::GetString(L"Show grid lines"), &PaintShowGridBtn);
 	AddUserPaintButton(ID_btnAutoCrop, sCropTooltipText, &PaintAutoCropBtn);
-	AddUserPaintButton(ID_btnKeepAR, CNLS::GetString(_T("Keep aspect ratio on crop")), &PaintKeepARBtn);
-	AddButton(ID_btnCancel, CNLS::GetString(_T("Cancel")));
-	AddButton(ID_btnReset, CNLS::GetString(_T("Reset")));
-	AddButton(ID_btnApply, CNLS::GetString(_T("Apply")));
+	AddUserPaintButton(ID_btnKeepAR, CNLS::GetString(L"Keep aspect ratio on crop"), &PaintKeepARBtn);
+	AddButton(ID_btnCancel, CNLS::GetString(L"Cancel"));
+	AddButton(ID_btnReset, CNLS::GetString(L"Reset"));
+	AddButton(ID_btnApply, CNLS::GetString(L"Apply"));
 
 	int minWidth = 4 * m_nButtonSize + 3 * (int)(m_fDPIScale*TRANSFORM_PANEL_GAPBUTTONX1) + 
 		(int)(m_fDPIScale*TRANSFORM_PANEL_GAPBUTTONGROUPS) + 2 * (int)(m_fDPIScale*TRANSFORM_PANEL_GAPBUTTONX2) +
@@ -136,8 +136,8 @@ void CTransformPanel::PaintAutoCropBtn(void* /*pContext*/, const CRect& rect, CD
 
 void CTransformPanel::PaintKeepARBtn(void* /*pContext*/, const CRect& rect, CDC& dc) {
 	CFont font;
-	font.CreatePointFont((int)(1200 * rect.Width() / 300 / HelpersGUI::ScreenScaling), _T("Arial"), dc, true, false);
+	font.CreatePointFont((int)(1200 * rect.Width() / 300 / HelpersGUI::ScreenScaling), L"Arial", dc, true, false);
 	HFONT oldFont = dc.SelectFont(font);
-	dc.DrawText(_T("AR"), 2, (LPRECT)&rect, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOCLIP);
+	dc.DrawText(L"AR", 2, (LPRECT)&rect, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOCLIP);
 	dc.SelectFont(oldFont);
 }

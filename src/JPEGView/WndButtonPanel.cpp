@@ -18,11 +18,11 @@ CWndButtonPanel::CWndButtonPanel(HWND hWnd, INotifiyMouseCapture* pNotifyMouseCa
 	m_nWidth = 0;
 	m_nHeight = (int)(WNDBUTTON_PANEL_HEIGHT*m_fDPIScale);
 
-	CButtonCtrl* pMinimizeBtn = AddUserPaintButton(ID_btnMinimize, (LPCTSTR)NULL, &PaintMinimizeBtn);
+	CButtonCtrl* pMinimizeBtn = AddUserPaintButton(ID_btnMinimize, (LPCWSTR)NULL, &PaintMinimizeBtn);
 	pMinimizeBtn->SetExtendedActiveArea(CRect(0, -2, 0, 0));
-	CButtonCtrl* pRestoreBtn = AddUserPaintButton(ID_btnRestore, (LPCTSTR)NULL, &PaintRestoreBtn);
+	CButtonCtrl* pRestoreBtn = AddUserPaintButton(ID_btnRestore, (LPCWSTR)NULL, &PaintRestoreBtn);
 	pRestoreBtn->SetExtendedActiveArea(CRect(0, -2, 0, 0));
-	CButtonCtrl* pCloseBtn = AddUserPaintButton(ID_btnClose, (LPCTSTR)NULL, &PaintCloseBtn);
+	CButtonCtrl* pCloseBtn = AddUserPaintButton(ID_btnClose, (LPCWSTR)NULL, &PaintCloseBtn);
 	pCloseBtn->SetExtendedActiveArea(CRect(0, -2, 2, 0)); // extend to make sure that moving mouse to top, right screen corner closes the application
 }
 

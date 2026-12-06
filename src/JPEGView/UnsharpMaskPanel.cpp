@@ -24,13 +24,13 @@ CUnsharpMaskPanel::CUnsharpMaskPanel(HWND hWnd, INotifiyMouseCapture* pNotifyMou
 	m_nHeight = 0;
 	m_nMaxSliderWidth = 0;
 
-	CTextCtrl* pTextUSM = AddText(ID_txtTitle, CNLS::GetString(_T("Apply Unsharp Mask")), false);
+	CTextCtrl* pTextUSM = AddText(ID_txtTitle, CNLS::GetString(L"Apply Unsharp Mask"), false);
 	pTextUSM->SetBold(true);
-	AddSlider(ID_slRadius, CNLS::GetString(_T("Radius")), &(pParams->Radius), NULL, 0.0, 5.0, 1.0, true, false, false, 200);
-	AddSlider(ID_slAmount, CNLS::GetString(_T("Amount")), &(pParams->Amount), NULL, 0.0, 10.0, 0.0, true, false, false, 200);
-	AddSlider(ID_slThreshold, CNLS::GetString(_T("Threshold")), &(pParams->Threshold), NULL, 0, 20, 4.0, true, false, false, 200);
-	AddButton(ID_btnCancel, CNLS::GetString(_T("Cancel")));
-	AddButton(ID_btnApply, CNLS::GetString(_T("Apply")));
+	AddSlider(ID_slRadius, CNLS::GetString(L"Radius"), &(pParams->Radius), NULL, 0.0, 5.0, 1.0, true, false, false, 200);
+	AddSlider(ID_slAmount, CNLS::GetString(L"Amount"), &(pParams->Amount), NULL, 0.0, 10.0, 0.0, true, false, false, 200);
+	AddSlider(ID_slThreshold, CNLS::GetString(L"Threshold"), &(pParams->Threshold), NULL, 0, 20, 4.0, true, false, false, 200);
+	AddButton(ID_btnCancel, CNLS::GetString(L"Cancel"));
+	AddButton(ID_btnApply, CNLS::GetString(L"Apply"));
 }
 
 CRect CUnsharpMaskPanel::PanelRect() {

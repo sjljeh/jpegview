@@ -6,8 +6,8 @@
 class CRawMetadata
 {
 public:
-	LPCTSTR GetManufacturer() { return m_manufacturer; }
-	LPCTSTR GetModel() { return m_model; }
+	LPCWSTR GetManufacturer() { return m_manufacturer; }
+	LPCWSTR GetModel() { return m_model; }
 	const SYSTEMTIME& GetAcquisitionTime() { return m_acquisitionTime; }
 	bool IsFlashFired() { return m_flashFired; }
 	double GetIsoSpeed() { return m_isoSpeed; }

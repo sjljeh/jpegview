@@ -18,7 +18,7 @@ public:
 	};
 public:
 	// The panel is on the given window above the image processing panel
-	CTransformPanel(HWND hWnd, INotifiyMouseCapture* pNotifyMouseCapture, CPanel* pImageProcPanel, LPCTSTR sTitleText, LPCTSTR sCropTooltipText);
+	CTransformPanel(HWND hWnd, INotifiyMouseCapture* pNotifyMouseCapture, CPanel* pImageProcPanel, LPCWSTR sTitleText, LPCWSTR sCropTooltipText);
 
 	CTextCtrl* GetTextTitle() { return GetControl<CTextCtrl*>(ID_txtTitle); }
 	CTextCtrl* GetTextHint() { return GetControl<CTextCtrl*>(ID_txtHint); }

@@ -23,11 +23,11 @@ public:
 	const CString& GetName() const { return m_sName; }
 
 	// Only use after a rename of a file, respectively changing its modification date
-	void SetName(LPCTSTR sNewName);
+	void SetName(LPCWSTR sNewName);
 	void SetModificationDate(const FILETIME& lastModDate);
 
 	// File title (without path)
-	LPCTSTR GetTitle() const { return m_sTitle; }
+	LPCWSTR GetTitle() const { return m_sTitle; }
 
 	// Gets last modification time
 	const FILETIME& GetLastModTime() const { return m_lastModTime; }
@@ -43,7 +43,7 @@ private:
 	static bool sm_bSortAscending;
 
 	CString m_sName;
-	LPCTSTR m_sTitle;
+	LPCWSTR m_sTitle;
 	FILETIME m_lastModTime;
 	FILETIME m_creationTime;
 	int m_nRandomOrderNumber;
@@ -67,10 +67,10 @@ public:
 	static CString GetSupportedFileEndings();
 
 	// Reload file list for given file, if NULL for current file
-	void Reload(LPCTSTR sFileName = NULL, bool clearForwardHistory = true);
+	void Reload(LPCWSTR sFileName = NULL, bool clearForwardHistory = true);
 
 	// Tells the file list that a file has been renamed externally
-	void FileHasRenamed(LPCTSTR sOldFileName, LPCTSTR sNewFileName);
+	void FileHasRenamed(LPCWSTR sOldFileName, LPCWSTR sNewFileName);
 
 	// Tells that the modification date of the current file has changed
 	void ModificationTimeChanged();
@@ -87,15 +87,15 @@ public:
 	// Move away from current image, either forward or backward (if on last image)
 	CFileList* AwayFromCurrent();
 	// Filename (with path) of the current item in the list, NULL if none
-	LPCTSTR Current() const;
+	LPCWSTR Current() const;
 	// File title of the current item in the list, NULL if none
-	LPCTSTR CurrentFileTitle() const;
+	LPCWSTR CurrentFileTitle() const;
 	// Current directory without file name, NULL if none
-	LPCTSTR CurrentDirectory() const;
+	LPCWSTR CurrentDirectory() const;
 	// Modification time of current file
 	const FILETIME* CurrentModificationTime() const;
 	// Get the n-next file, does not change the internal state
-	LPCTSTR PeekNextPrev(int nIndex, bool bForward, bool bToggle);
+	LPCWSTR PeekNextPrev(int nIndex, bool bForward, bool bToggle);
 	// Number of files in file list (for current directory)
 	int Size() const { return (int)m_fileList.size(); }
 	// Index of current file in file list (zero based)
@@ -131,10 +131,10 @@ public:
 	bool CurrentFileExists() const;
 
 	// Returns if the file in the given path can be moved to recycle bin (e.g. not possible for memory sticks or remote drives)
-	static bool DriveHasRecycleBin(LPCTSTR filePath);
+	static bool DriveHasRecycleBin(LPCWSTR filePath);
 
 	// Deletes the file (to recycle bin)
-	bool DeleteFile(LPCTSTR fileNameWithPath) const;
+	bool DeleteFile(LPCWSTR fileNameWithPath) const;
 
 	// Returns if the current file exists and can be opened for reading
 	bool CanOpenCurrentFileForReading() const;

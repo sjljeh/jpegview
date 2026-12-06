@@ -7,7 +7,7 @@
 // Static helpers
 /////////////////////////////////////////////////////////////////////////////////////////////
 
-static BOOL GetLastModificationTime(LPCTSTR fileName, FILETIME & lastModificationTime)
+static BOOL GetLastModificationTime(LPCWSTR fileName, FILETIME & lastModificationTime)
 {
 	HANDLE hFile = ::CreateFile(fileName, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
 	if (hFile != INVALID_HANDLE_VALUE) {
@@ -72,7 +72,7 @@ void CDirectoryWatcher::Abort() {
 	}
 }
 
-void CDirectoryWatcher::SetCurrentFile(LPCTSTR fileName)
+void CDirectoryWatcher::SetCurrentFile(LPCWSTR fileName)
 {
 	::EnterCriticalSection(&m_lock);
 	m_sCurrentFile = fileName;
@@ -80,10 +80,10 @@ void CDirectoryWatcher::SetCurrentFile(LPCTSTR fileName)
 	::LeaveCriticalSection(&m_lock);
 }
 
-void CDirectoryWatcher::SetCurrentDirectory(LPCTSTR directoryName)
+void CDirectoryWatcher::SetCurrentDirectory(LPCWSTR directoryName)
 {
-	TCHAR fullName[MAX_PATH]{ 0 };
-	GetFullPathName(directoryName, MAX_PATH, (LPTSTR)fullName, NULL);
+	WCHAR fullName[MAX_PATH]{ 0 };
+	GetFullPathName(directoryName, MAX_PATH, (LPWSTR)fullName, NULL);
 
 	::EnterCriticalSection(&m_lock);
 

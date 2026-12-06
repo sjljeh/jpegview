@@ -918,7 +918,7 @@ void CJPEGImage::SetInitialParameters(const CImageProcessingParams& imageProcPar
 	m_initialOffsets = offsets;
 }
 
-void CJPEGImage::RestoreInitialParameters(LPCTSTR sFileName, const CImageProcessingParams& imageProcParams, 
+void CJPEGImage::RestoreInitialParameters(LPCWSTR sFileName, const CImageProcessingParams& imageProcParams, 
 										  EProcessingFlags & procFlags, int nRotation, double dZoom, 
 										  CPoint offsets, CSize targetSize, CSize monitorSize) {
 	// zoom and offsets must be initialized in all cases as they may be not in param DB even when
@@ -947,7 +947,7 @@ void CJPEGImage::RestoreInitialParameters(LPCTSTR sFileName, const CImageProcess
 	}
 }
 
-void CJPEGImage::GetFileParams(LPCTSTR sFileName, EProcessingFlags& eFlags, CImageProcessingParams& params) const {
+void CJPEGImage::GetFileParams(LPCWSTR sFileName, EProcessingFlags& eFlags, CImageProcessingParams& params) const {
 	if (IsClipboardImage()) {
 		return;
 	}
@@ -966,7 +966,7 @@ void CJPEGImage::GetFileParams(LPCTSTR sFileName, EProcessingFlags& eFlags, CIma
 	}
 }
 
-void CJPEGImage::SetFileDependentProcessParams(LPCTSTR sFileName, CProcessParams* pParams) {
+void CJPEGImage::SetFileDependentProcessParams(LPCWSTR sFileName, CProcessParams* pParams) {
 	CParameterDBEntry dbEntry;
 	m_bInParamDB = CParameterDB::This().FindEntry(GetPixelHash(), dbEntry);
 	m_bHasZoomStoredInParamDB = m_bInParamDB && dbEntry.HasZoomOffsetStored();
@@ -1380,11 +1380,11 @@ bool CJPEGImage::ConvertSrcTo4Channels() {
 	return true;
 }
 
-EProcessingFlags CJPEGImage::GetProcFlagsIncludeExcludeFolders(LPCTSTR sFileName, EProcessingFlags procFlags) const {
+EProcessingFlags CJPEGImage::GetProcFlagsIncludeExcludeFolders(LPCWSTR sFileName, EProcessingFlags procFlags) const {
 	EProcessingFlags eFlags = procFlags;
 	CSettingsProvider& sp = CSettingsProvider::This();
-	LPCTSTR sPatternInclude;
-	LPCTSTR sPatternExclude;
+	LPCWSTR sPatternInclude;
+	LPCWSTR sPatternExclude;
 
 	bool bIncludeACCMatch = Helpers::PatternMatch(sPatternInclude, sFileName, sp.ACCInclude());
 	bool bExcludeACCMatch = Helpers::PatternMatch(sPatternExclude, sFileName, sp.ACCExclude());

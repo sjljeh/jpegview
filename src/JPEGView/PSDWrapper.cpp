@@ -117,7 +117,7 @@ static inline long long TellFile(HANDLE file) {
 	return pos.QuadPart;
 }
 
-CJPEGImage* PsdReader::ReadImage(LPCTSTR strFileName, bool& bOutOfMemory)
+CJPEGImage* PsdReader::ReadImage(LPCWSTR strFileName, bool& bOutOfMemory)
 {
 	HANDLE hFile;
 	hFile = ::CreateFile(strFileName, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
@@ -467,7 +467,7 @@ CJPEGImage* PsdReader::ReadImage(LPCTSTR strFileName, bool& bOutOfMemory)
 };
 
 
-CJPEGImage* PsdReader::ReadThumb(LPCTSTR strFileName, bool& bOutOfMemory)
+CJPEGImage* PsdReader::ReadThumb(LPCWSTR strFileName, bool& bOutOfMemory)
 {
 	HANDLE hFile;
 	hFile = ::CreateFile(strFileName, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);

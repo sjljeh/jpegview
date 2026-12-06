@@ -96,7 +96,7 @@ set(JPEGVIEW_SOURCES
     "${JPEGVIEW_SRC_DIR}/FileList.cpp"
     "${JPEGVIEW_SRC_DIR}/FileOpenDialog.cpp"
     "${JPEGVIEW_SRC_DIR}/GUIControls.cpp"
-    "${JPEGVIEW_SRC_DIR}/HashCompareLPCTSTR.cpp"
+    "${JPEGVIEW_SRC_DIR}/HashCompareLPCWSTR.cpp"
     "${JPEGVIEW_SRC_DIR}/HEIFWrapper.cpp"
     "${JPEGVIEW_SRC_DIR}/HelpDisplay.cpp"
     "${JPEGVIEW_SRC_DIR}/HelpDisplayCtl.cpp"

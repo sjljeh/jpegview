@@ -18,7 +18,7 @@ public:
 
 class GPSCoordinate {
 public:
-	GPSCoordinate(LPCTSTR reference, double degrees, double minutes, double seconds) {
+	GPSCoordinate(LPCWSTR reference, double degrees, double minutes, double seconds) {
 		m_sReference = CString(reference);
 		if (minutes == 0.0 && seconds == 0.0) {
 			minutes = 60 * abs(degrees - (int)degrees);
@@ -32,7 +32,7 @@ public:
 		Minutes = minutes;
 		Seconds = seconds;
 	}
-	LPCTSTR GetReference() { return m_sReference; }
+	LPCWSTR GetReference() { return m_sReference; }
 	double Degrees;
 	double Minutes;
 	double Seconds;
@@ -55,10 +55,10 @@ public:
 
 public:
 	// Camera model, image comment and description. The returned pointers are valid while the EXIF reader is not deleted.
-	LPCTSTR GetCameraModel() { return m_sModel; }
-	LPCTSTR GetUserComment() { return m_sUserComment; }
-	LPCTSTR GetImageDescription() { return m_sImageDescription; }
-	LPCTSTR GetSoftware() { return m_sSoftware; }
+	LPCWSTR GetCameraModel() { return m_sModel; }
+	LPCWSTR GetUserComment() { return m_sUserComment; }
+	LPCWSTR GetImageDescription() { return m_sImageDescription; }
+	LPCWSTR GetSoftware() { return m_sSoftware; }
 	bool GetCameraModelPresent() { return !m_sModel.IsEmpty(); }
 	bool GetSoftwarePresent() { return !m_sSoftware.IsEmpty(); }
 	// Date-time the picture was taken
@@ -148,5 +148,5 @@ private:
 	uint8* m_pLastIFD1;
 
 	void ReadGPSData(uint8* pTIFFHeader, uint8* pTagGPSIFD, size_t nTIFFSize, bool bLittleEndian);
-	GPSCoordinate* ReadGPSCoordinate(uint8* pTIFFHeader, uint8* pTagLatOrLong, size_t nTIFFSize, LPCTSTR reference, bool bLittleEndian);
+	GPSCoordinate* ReadGPSCoordinate(uint8* pTIFFHeader, uint8* pTagLatOrLong, size_t nTIFFSize, LPCWSTR reference, bool bLittleEndian);
 };

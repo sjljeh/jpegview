@@ -14,24 +14,24 @@ namespace Helpers {
 
 float ScreenScaling = -1.0f;
 
-TCHAR CReplacePipe::sm_buffer[MAX_SIZE_REPLACE_PIPE];
+WCHAR CReplacePipe::sm_buffer[MAX_SIZE_REPLACE_PIPE];
 
-CReplacePipe::CReplacePipe(LPCTSTR sText) {
-	_tcsncpy_s(sm_buffer, MAX_SIZE_REPLACE_PIPE, sText, _TRUNCATE);
+CReplacePipe::CReplacePipe(LPCWSTR sText) {
+	wcsncpy_s(sm_buffer, MAX_SIZE_REPLACE_PIPE, sText, _TRUNCATE);
 	sm_buffer[MAX_SIZE_REPLACE_PIPE-1] = 0;
-	TCHAR* pPtr = sm_buffer;
+	WCHAR* pPtr = sm_buffer;
 	while (*pPtr != 0) {
-		if (*pPtr == _T('|')) *pPtr = 0;
+		if (*pPtr == L'|') *pPtr = 0;
 		pPtr++;
 	}
 }
 
-static TCHAR buffAppPath[MAX_PATH + 32] = _T("");
+static WCHAR buffAppPath[MAX_PATH + 32] = L"";
 
-LPCTSTR JPEGViewAppDataPath() {
+LPCWSTR JPEGViewAppDataPath() {
 	if (buffAppPath[0] == 0) {
 		if (SUCCEEDED(::SHGetFolderPath(NULL, CSIDL_APPDATA, NULL, SHGFP_TYPE_CURRENT, buffAppPath))) {
-			_tcscat_s(buffAppPath, MAX_PATH + 32, _T("\\JPEGView\\"));
+			wcscat_s(buffAppPath, MAX_PATH + 32, L"\\JPEGView\\");
 		} else {
 			buffAppPath[0] = 0;
 		}
@@ -39,8 +39,8 @@ LPCTSTR JPEGViewAppDataPath() {
 	return buffAppPath;
 }
 
-void SetJPEGViewAppDataPath(LPCTSTR sPath) {
-	_tcscpy_s(buffAppPath, MAX_PATH + 32, sPath);
+void SetJPEGViewAppDataPath(LPCWSTR sPath) {
+	wcscpy_s(buffAppPath, MAX_PATH + 32, sPath);
 }
 
 CSize GetImageRect(int nWidth, int nHeight, int nScreenWidth, int nScreenHeight, 
@@ -75,10 +75,10 @@ CSize GetImageRect(int nWidth, int nHeight, int nScreenWidth, int nScreenHeight,
 }
 
 CString SystemTimeToString(const SYSTEMTIME &time) {
-	TCHAR sBufferDate[64] = {};
-	TCHAR sBufferDay[8] = {};
-	TCHAR sBufferTime[64] = {};
-	if (::GetDateFormat(LOCALE_USER_DEFAULT, 0, &time, _T("ddd"), sBufferDay, _countof(sBufferDay)) == 0) {
+	WCHAR sBufferDate[64] = {};
+	WCHAR sBufferDay[8] = {};
+	WCHAR sBufferTime[64] = {};
+	if (::GetDateFormat(LOCALE_USER_DEFAULT, 0, &time, L"ddd", sBufferDay, _countof(sBufferDay)) == 0) {
 		sBufferDay[0] = 0;
 	}
 	if (::GetDateFormat(LOCALE_USER_DEFAULT, DATE_SHORTDATE, &time, NULL, sBufferDate, _countof(sBufferDate)) == 0) {
@@ -87,7 +87,7 @@ CString SystemTimeToString(const SYSTEMTIME &time) {
 	if (::GetTimeFormat(LOCALE_USER_DEFAULT, TIME_NOSECONDS, &time, NULL, sBufferTime, _countof(sBufferTime)) == 0) {
 		sBufferTime[0] = 0;
 	}
-	return CString(sBufferDay) + _T(" ") + sBufferDate + _T(" ") + sBufferTime;
+	return CString(sBufferDay) + L" " + sBufferDate + L" " + sBufferTime;
 }
 
 CSize GetImageRect(int nWidth, int nHeight, int nScreenWidth, int nScreenHeight, EAutoZoomMode eAutoZoomMode, double & dZoom) {
@@ -298,38 +298,38 @@ int NumCoresPerPhysicalProc(void) {
 	return (sysInfo.dwNumberOfProcessors > 0) ? (int)sysInfo.dwNumberOfProcessors : 1;
 }
 
-bool PatternMatch(LPCTSTR & sMatchingPattern, LPCTSTR sString, LPCTSTR sPattern) {
+bool PatternMatch(LPCWSTR & sMatchingPattern, LPCWSTR sString, LPCWSTR sPattern) {
 	sMatchingPattern = NULL;
 	if (sString == NULL || sPattern == NULL || *sPattern == 0) return false;
-	LPCTSTR pInStr = sString;
-	LPCTSTR pInPat = sPattern;
+	LPCWSTR pInStr = sString;
+	LPCWSTR pInPat = sPattern;
 	while (*pInPat != 0) {
 		bool bThisPatternFails = false;
-		while (*pInPat == _T(';')) pInPat++; // skip sequences of separators
+		while (*pInPat == L';') pInPat++; // skip sequences of separators
 		sMatchingPattern = pInPat;
-		while (*pInPat != 0 && *pInPat != _T(';')) {
+		while (*pInPat != 0 && *pInPat != L';') {
 			bool bAsterix = false;
-			if (*pInPat == _T('*')) {
+			if (*pInPat == L'*') {
 				pInPat++;
 				bAsterix = true;
 			}
-			LPCTSTR pPatStart = pInPat;
-			while (*pPatStart != 0 && *pPatStart != _T('*') && *pPatStart != _T(';')) pPatStart++;
+			LPCWSTR pPatStart = pInPat;
+			while (*pPatStart != 0 && *pPatStart != L'*' && *pPatStart != L';') pPatStart++;
 			int nPatLen = (int)(pPatStart - pInPat);
 			if (nPatLen > 0) {
 				if (bAsterix) {
-					while (*pInStr != 0 && _tcsnicmp(pInPat, pInStr, nPatLen) != 0) pInStr++;
+					while (*pInStr != 0 && _wcsnicmp(pInPat, pInStr, nPatLen) != 0) pInStr++;
 					if (*pInStr == 0) {
 						bThisPatternFails = true;
-						while (*pInPat != 0 && *pInPat != _T(';')) pInPat++;
+						while (*pInPat != 0 && *pInPat != L';') pInPat++;
 					} else {
 						pInStr += nPatLen;
 						pInPat += nPatLen;
 					}
 				} else {
-					if (_tcsnicmp(pInPat, pInStr, nPatLen) != 0) {
+					if (_wcsnicmp(pInPat, pInStr, nPatLen) != 0) {
 						bThisPatternFails = true;
-						while (*pInPat != 0 && *pInPat != _T(';')) pInPat++;
+						while (*pInPat != 0 && *pInPat != L';') pInPat++;
 					} else {
 						pInStr += nPatLen;
 						pInPat += nPatLen;
@@ -344,29 +344,29 @@ bool PatternMatch(LPCTSTR & sMatchingPattern, LPCTSTR sString, LPCTSTR sPattern)
 	return false;
 }
 
-int FindMoreSpecificPattern(LPCTSTR sPattern1, LPCTSTR sPattern2) {
+int FindMoreSpecificPattern(LPCWSTR sPattern1, LPCWSTR sPattern2) {
 	if (sPattern1 == NULL) {
 		return (sPattern2 == NULL) ? 0 : -1;
 	} else if (sPattern2 == NULL) {
 		return 1;
 	}
-	while (*sPattern1 != 0 && *sPattern1 != _T(';') && *sPattern2 != 0 && *sPattern2 != _T(';') &&
+	while (*sPattern1 != 0 && *sPattern1 != L';' && *sPattern2 != 0 && *sPattern2 != L';' &&
 		_totlower(*sPattern1) == _totlower(*sPattern2)) {
 		sPattern1++;
 		sPattern2++;
 	}
-	if (*sPattern1 == 0 || *sPattern1 == _T(';')) {
-		if (*sPattern2 == 0 || *sPattern2 == _T(';')) {
+	if (*sPattern1 == 0 || *sPattern1 == L';') {
+		if (*sPattern2 == 0 || *sPattern2 == L';') {
 			return 0; // no one is more specific
 		} else {
 			return -1; // sPattern2 is more specific
 		}
-	} else if (*sPattern2 == 0 || *sPattern2 == _T(';')) {
+	} else if (*sPattern2 == 0 || *sPattern2 == L';') {
 		return 1; // sPattern1 is more specific
 	} else {
-		if (*sPattern1 == _T('*')) {
+		if (*sPattern1 == L'*') {
 			return -1; // pattern 1 accepts any char, thus sPattern2 is more specific
-		} else if (*sPattern2 == _T('*')) {
+		} else if (*sPattern2 == L'*') {
 			return 1; // sPattern1 is more specific
 		}
 		return 0;
@@ -525,7 +525,7 @@ CString GetJPEGComment(void* pJPEGStream, int nStreamLength) {
 
 	CString sConvertedFromUTF8 = TryConvertFromUTF8(pComment, nCommentLen);
 	if (!sConvertedFromUTF8.IsEmpty()) {
-		return (sConvertedFromUTF8.Find(_T("Intel(R) JPEG Library")) != -1) ? CString("") : sConvertedFromUTF8;
+		return (sConvertedFromUTF8.Find(L"Intel(R) JPEG Library") != -1) ? CString("") : sConvertedFromUTF8;
 	}
 
 	// check if this is a reasonable string - it must contain enough characters between a and z and A and Z
@@ -708,87 +708,87 @@ CSize GetMaxClientSize(HWND hWnd) {
 	return CSize(workingArea.Width() - borderSize.cx, workingArea.Height() - borderSize.cy);
 }
 
-ETransitionEffect ConvertTransitionEffectFromString(LPCTSTR str) {
-	if (_tcsicmp(str, _T("Blend")) == 0) {
+ETransitionEffect ConvertTransitionEffectFromString(LPCWSTR str) {
+	if (_wcsicmp(str, L"Blend") == 0) {
 		return TE_Blend;
-	} else if (_tcsicmp(str, _T("SlideRL")) == 0) {
+	} else if (_wcsicmp(str, L"SlideRL") == 0) {
 		return TE_SlideRL;
-	} else if (_tcsicmp(str, _T("SlideLR")) == 0) {
+	} else if (_wcsicmp(str, L"SlideLR") == 0) {
 		return TE_SlideLR;
-	} else if (_tcsicmp(str, _T("SlideTB")) == 0) {
+	} else if (_wcsicmp(str, L"SlideTB") == 0) {
 		return TE_SlideTB;
-	} else if (_tcsicmp(str, _T("SlideBT")) == 0) {
+	} else if (_wcsicmp(str, L"SlideBT") == 0) {
 		return TE_SlideBT;
-	} else if (_tcsicmp(str, _T("RollRL")) == 0) {
+	} else if (_wcsicmp(str, L"RollRL") == 0) {
 		return TE_RollRL;
-	} else if (_tcsicmp(str, _T("RollLR")) == 0) {
+	} else if (_wcsicmp(str, L"RollLR") == 0) {
 		return TE_RollLR;
-	} else if (_tcsicmp(str, _T("RollTB")) == 0) {
+	} else if (_wcsicmp(str, L"RollTB") == 0) {
 		return TE_RollTB;
-	} else if (_tcsicmp(str, _T("RollBT")) == 0) {
+	} else if (_wcsicmp(str, L"RollBT") == 0) {
 		return TE_RollBT;
-	} else if (_tcsicmp(str, _T("ScrollRL")) == 0) {
+	} else if (_wcsicmp(str, L"ScrollRL") == 0) {
 		return TE_ScrollRL;
-	} else if (_tcsicmp(str, _T("ScrollLR")) == 0) {
+	} else if (_wcsicmp(str, L"ScrollLR") == 0) {
 		return TE_ScrollLR;
-	} else if (_tcsicmp(str, _T("ScrollTB")) == 0) {
+	} else if (_wcsicmp(str, L"ScrollTB") == 0) {
 		return TE_ScrollTB;
-	} else if (_tcsicmp(str, _T("ScrollBT")) == 0) {
+	} else if (_wcsicmp(str, L"ScrollBT") == 0) {
 		return TE_ScrollBT;
 	}
 	return TE_None;
 }
 
-LPCTSTR ConvertTransitionEffectToString(ETransitionEffect effect) {
+LPCWSTR ConvertTransitionEffectToString(ETransitionEffect effect) {
 	switch (effect)
 	{
 	case Helpers::TE_None:
-		return _T("None");
+		return L"None";
 	case Helpers::TE_Blend:
-		return _T("Blend");
+		return L"Blend";
 	case Helpers::TE_SlideRL:
-		return _T("SlideRL");
+		return L"SlideRL";
 	case Helpers::TE_SlideLR:
-		return _T("SlideLR");
+		return L"SlideLR";
 	case Helpers::TE_SlideTB:
-		return _T("SlideTB");
+		return L"SlideTB";
 	case Helpers::TE_SlideBT:
-		return _T("SlideBT");
+		return L"SlideBT";
 	case Helpers::TE_RollRL:
-		return _T("RollRL");
+		return L"RollRL";
 	case Helpers::TE_RollLR:
-		return _T("RollLR");
+		return L"RollLR";
 	case Helpers::TE_RollTB:
-		return _T("RollTB");
+		return L"RollTB";
 	case Helpers::TE_RollBT:
-		return _T("RollBT");
+		return L"RollBT";
 	case Helpers::TE_ScrollRL:
-		return _T("ScrollRL");
+		return L"ScrollRL";
 	case Helpers::TE_ScrollLR:
-		return _T("ScrollLR");
+		return L"ScrollLR";
 	case Helpers::TE_ScrollTB:
-		return _T("ScrollTB");
+		return L"ScrollTB";
 	case Helpers::TE_ScrollBT:
-		return _T("ScrollBT");
+		return L"ScrollBT";
 	default:
-		return _T("None");
+		return L"None";
 	}
 }
 
-static bool IsInFileEndingList(LPCTSTR sFileEndings, LPCTSTR sEnding) {
+static bool IsInFileEndingList(LPCWSTR sFileEndings, LPCWSTR sEnding) {
 	const int BUFFER_SIZE = 256;
-	TCHAR buffer[BUFFER_SIZE];
-	_tcsncpy_s(buffer, BUFFER_SIZE, sFileEndings, _TRUNCATE);
-	LPTSTR sStart = buffer, sCurrent = buffer;
+	WCHAR buffer[BUFFER_SIZE];
+	wcsncpy_s(buffer, BUFFER_SIZE, sFileEndings, _TRUNCATE);
+	LPWSTR sStart = buffer, sCurrent = buffer;
 	while (*sCurrent != 0) {
-		while (*sCurrent != 0 && *sCurrent != _T(';')) {
+		while (*sCurrent != 0 && *sCurrent != L';') {
 			sCurrent++;
 		}
-		if (*sCurrent == _T(';')) {
+		if (*sCurrent == L';') {
 			*sCurrent = 0;
 			sCurrent++;
 		}
-		if (*sStart != 0 && _tcsicmp(sStart + 1, sEnding - 1) == 0) {
+		if (*sStart != 0 && _wcsicmp(sStart + 1, sEnding - 1) == 0) {
 			return true;
 		}
 		sStart = sCurrent;
@@ -796,31 +796,31 @@ static bool IsInFileEndingList(LPCTSTR sFileEndings, LPCTSTR sEnding) {
 	return false;
 }
 
-EImageFormat GetImageFormat(LPCTSTR sFileName) {
-	LPCTSTR sEnding = _tcsrchr(sFileName, _T('.'));
+EImageFormat GetImageFormat(LPCWSTR sFileName) {
+	LPCWSTR sEnding = wcsrchr(sFileName, L'.');
 	if (sEnding != NULL) {
 		sEnding += 1;
-		if (_tcsicmp(sEnding, _T("JPG")) == 0 || _tcsicmp(sEnding, _T("JPEG")) == 0 || _tcsicmp(sEnding, _T("JFIF")) == 0) {
+		if (_wcsicmp(sEnding, L"JPG") == 0 || _wcsicmp(sEnding, L"JPEG") == 0 || _wcsicmp(sEnding, L"JFIF") == 0) {
 			return IF_JPEG;
-		} else if (_tcsicmp(sEnding, _T("BMP")) == 0) {
+		} else if (_wcsicmp(sEnding, L"BMP") == 0) {
 			return IF_WindowsBMP;
-		} else if (_tcsicmp(sEnding, _T("PNG")) == 0) {
+		} else if (_wcsicmp(sEnding, L"PNG") == 0) {
 			return IF_PNG;
-		} else if (_tcsicmp(sEnding, _T("TIF")) == 0 || _tcsicmp(sEnding, _T("TIFF")) == 0) {
+		} else if (_wcsicmp(sEnding, L"TIF") == 0 || _wcsicmp(sEnding, L"TIFF") == 0) {
 			return IF_TIFF;
-		} else if (_tcsicmp(sEnding, _T("WEBP")) == 0) {
+		} else if (_wcsicmp(sEnding, L"WEBP") == 0) {
 			return IF_WEBP;
-		} else if (_tcsicmp(sEnding, _T("JXL")) == 0) {
+		} else if (_wcsicmp(sEnding, L"JXL") == 0) {
 			return IF_JXL;
-		} else if (_tcsicmp(sEnding, _T("AVIF")) == 0) {
+		} else if (_wcsicmp(sEnding, L"AVIF") == 0) {
 			return IF_AVIF;
-		} else if (_tcsicmp(sEnding, _T("HEIF")) == 0 || _tcsicmp(sEnding, _T("HEIC")) == 0 || _tcsicmp(sEnding, _T("HIF")) == 0) {
+		} else if (_wcsicmp(sEnding, L"HEIF") == 0 || _wcsicmp(sEnding, L"HEIC") == 0 || _wcsicmp(sEnding, L"HIF") == 0) {
 			return IF_HEIF;
-		} else if (_tcsicmp(sEnding, _T("TGA")) == 0) {
+		} else if (_wcsicmp(sEnding, L"TGA") == 0) {
 			return IF_TGA;
-		} else if (_tcsicmp(sEnding, _T("QOI")) == 0) {
+		} else if (_wcsicmp(sEnding, L"QOI") == 0) {
 			return IF_QOI;
-		} else if (_tcsicmp(sEnding, _T("PSD")) == 0 || _tcsicmp(sEnding, _T("PSB")) == 0) {
+		} else if (_wcsicmp(sEnding, L"PSD") == 0 || _wcsicmp(sEnding, L"PSB") == 0) {
 			return IF_PSD;
 		} else if (IsInFileEndingList(CSettingsProvider::This().FilesProcessedByWIC(), sEnding)) {
 			return IF_WIC;
@@ -832,14 +832,14 @@ EImageFormat GetImageFormat(LPCTSTR sFileName) {
 }
 
 // Returns the short form of the path (including the file name)
-CString GetShortFilePath(LPCTSTR sPath) {
-	TCHAR shortPath[MAX_PATH];
+CString GetShortFilePath(LPCWSTR sPath) {
+	WCHAR shortPath[MAX_PATH];
 	DWORD nLen = ::GetShortPathName(sPath, shortPath, _countof(shortPath));
 	if (nLen > 0 && nLen < _countof(shortPath)) {
 		return CString(shortPath);
 	} else if (nLen >= _countof(shortPath)) {
 		CString sShortPath;
-		LPTSTR pBuf = sShortPath.GetBuffer(nLen);
+		LPWSTR pBuf = sShortPath.GetBuffer(nLen);
 		DWORD nCopied = ::GetShortPathName(sPath, pBuf, nLen);
 		if (nCopied > 0 && nCopied < nLen) {
 			sShortPath.ReleaseBuffer();
@@ -851,8 +851,8 @@ CString GetShortFilePath(LPCTSTR sPath) {
 }
 
 // Returns the short form of the path but the file name remains untouched
-CString ReplacePathByShortForm(LPCTSTR sPath) {
-	LPCTSTR sLast = _tcsrchr(sPath, _T('\\'));
+CString ReplacePathByShortForm(LPCWSTR sPath) {
+	LPCWSTR sLast = wcsrchr(sPath, L'\\');
 	if (sLast != NULL) {
 		CString sShortPath = GetShortFilePath(CString(sPath).Left((int)(sLast - sPath)));
 		return sShortPath + sLast;
@@ -861,32 +861,32 @@ CString ReplacePathByShortForm(LPCTSTR sPath) {
 }
 
 // strstr() ignoring case
-LPTSTR stristr(LPCTSTR szStringToBeSearched, LPCTSTR szSubstringToSearchFor) {
-	LPCTSTR pPos = NULL;
-	LPCTSTR szCopy1 = NULL;
-	LPCTSTR szCopy2 = NULL;
+LPWSTR stristr(LPCWSTR szStringToBeSearched, LPCWSTR szSubstringToSearchFor) {
+	LPCWSTR pPos = NULL;
+	LPCWSTR szCopy1 = NULL;
+	LPCWSTR szCopy2 = NULL;
 	 
 	// verify parameters
 	if ( szStringToBeSearched == NULL || szSubstringToSearchFor == NULL ) {
-		return (LPTSTR)szStringToBeSearched;
+		return (LPWSTR)szStringToBeSearched;
 	}
 	 
 	// empty substring - return input (consistent with strstr)
-	if ( _tcslen(szSubstringToSearchFor) == 0 ) {
-		return (LPTSTR)szStringToBeSearched;
+	if ( wcslen(szSubstringToSearchFor) == 0 ) {
+		return (LPWSTR)szStringToBeSearched;
 	}
 	 
-	LPTSTR szDup1 = _tcsdup(szStringToBeSearched);
-	LPTSTR szDup2 = _tcsdup(szSubstringToSearchFor);
+	LPWSTR szDup1 = _wcsdup(szStringToBeSearched);
+	LPWSTR szDup2 = _wcsdup(szSubstringToSearchFor);
 	if ( szDup1 == NULL || szDup2 == NULL ) {
 		free(szDup1);
 		free(szDup2);
 		return NULL;
 	}
-	szCopy1 = _tcslwr(szDup1);
-	szCopy2 = _tcslwr(szDup2);
+	szCopy1 = _wcslwr(szDup1);
+	szCopy2 = _wcslwr(szDup2);
 	 
-	pPos = _tcsstr(szCopy1, szCopy2);
+	pPos = wcsstr(szCopy1, szCopy2);
 	 
 	if ( pPos != NULL ) {
 		// map to the original string
@@ -896,10 +896,10 @@ LPTSTR stristr(LPCTSTR szStringToBeSearched, LPCTSTR szSubstringToSearchFor) {
 	free((void*)szCopy1);
 	free((void*)szCopy2);
 	 
-	return (LPTSTR)pPos;
+	return (LPWSTR)pPos;
  } // stristr(...)
 
-__int64 GetFileSize(LPCTSTR sPath) {
+__int64 GetFileSize(LPCWSTR sPath) {
 	HANDLE hFile = ::CreateFile(sPath, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
 	if (hFile == INVALID_HANDLE_VALUE) {
 		return 0;
@@ -955,67 +955,67 @@ CString GetMultiframeIndex(CJPEGImage* pImage) {
 	bool isMultiFrame = pImage != NULL && pImage->NumberOfFrames() > 1;
 	if (isMultiFrame && !pImage->IsAnimation()) {
 		CString s;
-		s.Format(_T(" [%d/%d]"), pImage->FrameIndex() + 1, pImage->NumberOfFrames());
+		s.Format(L" [%d/%d]", pImage->FrameIndex() + 1, pImage->NumberOfFrames());
 		return s;
 	}
-	return CString(_T(""));
+	return CString(L"");
 }
 
-CString GetFileInfoString(LPCTSTR sFormat, CJPEGImage* pImage, CFileList* pFilelist, double dZoom) {
+CString GetFileInfoString(LPCWSTR sFormat, CJPEGImage* pImage, CFileList* pFilelist, double dZoom) {
 	if (pImage == NULL) {
-		return CString(_T(""));
+		return CString(L"");
 	}
 	bool isClipboardImage = pImage->IsClipboardImage();
-	if (_tcscmp(sFormat, _T("<i>  <p>")) == 0) {
-		if (isClipboardImage) return CString(CNLS::GetString(_T("Clipboard Image")));
-		LPCTSTR sCurrent = (pFilelist != NULL) ? pFilelist->Current() : NULL;
+	if (wcscmp(sFormat, L"<i>  <p>") == 0) {
+		if (isClipboardImage) return CString(CNLS::GetString(L"Clipboard Image"));
+		LPCWSTR sCurrent = (pFilelist != NULL) ? pFilelist->Current() : NULL;
 		CString sFileInfo;
-		sFileInfo.Format(_T("[%d/%d]  %s"),
+		sFileInfo.Format(L"[%d/%d]  %s",
 			(pFilelist != NULL) ? pFilelist->CurrentIndex() + 1 : 0,
 			(pFilelist != NULL) ? pFilelist->Size() : 0,
-			(LPCTSTR)(CString(sCurrent != NULL ? sCurrent : _T("")) + GetMultiframeIndex(pImage)));
+			(LPCWSTR)(CString(sCurrent != NULL ? sCurrent : L"") + GetMultiframeIndex(pImage)));
 		return sFileInfo;
 	}
 	
 	CString sFileInfo(sFormat);
-	sFileInfo.Replace(_T("\\t"), _T("        "));
-	if (_tcsstr(sFormat, _T("<f>")) != NULL) {
-		LPCTSTR sTitle = (pFilelist != NULL) ? pFilelist->CurrentFileTitle() : NULL;
-		CString sFileName = isClipboardImage ? CString(CNLS::GetString(_T("Clipboard Image"))) : (CString(sTitle != NULL ? sTitle : _T("")) + GetMultiframeIndex(pImage));
-		sFileInfo.Replace(_T("<f>"), sFileName);
+	sFileInfo.Replace(L"\\t", L"        ");
+	if (wcsstr(sFormat, L"<f>") != NULL) {
+		LPCWSTR sTitle = (pFilelist != NULL) ? pFilelist->CurrentFileTitle() : NULL;
+		CString sFileName = isClipboardImage ? CString(CNLS::GetString(L"Clipboard Image")) : (CString(sTitle != NULL ? sTitle : L"") + GetMultiframeIndex(pImage));
+		sFileInfo.Replace(L"<f>", sFileName);
 	}
-	if (_tcsstr(sFormat, _T("<p>")) != NULL) {
-		LPCTSTR sCurrent = (pFilelist != NULL) ? pFilelist->Current() : NULL;
-		CString sFilePath = isClipboardImage ? CString(CNLS::GetString(_T("Clipboard Image"))) : (CString(sCurrent != NULL ? sCurrent : _T("")) + GetMultiframeIndex(pImage));
-		sFileInfo.Replace(_T("<p>"), sFilePath);
+	if (wcsstr(sFormat, L"<p>") != NULL) {
+		LPCWSTR sCurrent = (pFilelist != NULL) ? pFilelist->Current() : NULL;
+		CString sFilePath = isClipboardImage ? CString(CNLS::GetString(L"Clipboard Image")) : (CString(sCurrent != NULL ? sCurrent : L"") + GetMultiframeIndex(pImage));
+		sFileInfo.Replace(L"<p>", sFilePath);
 	}
-	if (_tcsstr(sFormat, _T("<i>")) != NULL) {
+	if (wcsstr(sFormat, L"<i>") != NULL) {
 		CString sIndex;
-		if (!isClipboardImage && pFilelist != NULL) sIndex.Format(_T("[%d/%d]"), pFilelist->CurrentIndex() + 1, pFilelist->Size());
-		sFileInfo.Replace(_T("<i>"), sIndex);
+		if (!isClipboardImage && pFilelist != NULL) sIndex.Format(L"[%d/%d]", pFilelist->CurrentIndex() + 1, pFilelist->Size());
+		sFileInfo.Replace(L"<i>", sIndex);
 	}
-	if (_tcsstr(sFormat, _T("<z>")) != NULL) {
-		TCHAR buff[32];
-		_stprintf_s(buff, 32, _T("%d %%"), int(dZoom*100 + 0.5));
-		sFileInfo.Replace(_T("<z>"), buff);
+	if (wcsstr(sFormat, L"<z>") != NULL) {
+		WCHAR buff[32];
+		swprintf_s(buff, 32, L"%d %%", int(dZoom*100 + 0.5));
+		sFileInfo.Replace(L"<z>", buff);
 	}
-	if (_tcsstr(sFormat, _T("<s>")) != NULL) {
-		TCHAR buff[48];
-		_stprintf_s(buff, 48, _T("%d x %d"), pImage->OrigWidth(), pImage->OrigHeight());
-		sFileInfo.Replace(_T("<s>"), buff);
+	if (wcsstr(sFormat, L"<s>") != NULL) {
+		WCHAR buff[48];
+		swprintf_s(buff, 48, L"%d x %d", pImage->OrigWidth(), pImage->OrigHeight());
+		sFileInfo.Replace(L"<s>", buff);
 	}
-	if (_tcsstr(sFormat, _T("<l>")) != NULL) {
-		LPCTSTR sCurrent = (pFilelist != NULL) ? pFilelist->Current() : NULL;
+	if (wcsstr(sFormat, L"<l>") != NULL) {
+		LPCWSTR sCurrent = (pFilelist != NULL) ? pFilelist->Current() : NULL;
 		__int64 fileSize = (isClipboardImage || sCurrent == NULL) ? 0 : GetFileSize(sCurrent);
 		CString sFileSize;
 		if (fileSize >= 1024 * 1024) {
-			sFileSize.Format(_T("%d MB"), (int)(fileSize >> 20));
+			sFileSize.Format(L"%d MB", (int)(fileSize >> 20));
 		} else if (fileSize >= 1024) {
-			sFileSize.Format(_T("%d KB"), (int)(fileSize >> 10));
+			sFileSize.Format(L"%d KB", (int)(fileSize >> 10));
 		} else if (fileSize > 0) {
-			sFileSize.Format(_T("%d b"), (int)fileSize);
+			sFileSize.Format(L"%d b", (int)fileSize);
 		}
-		sFileInfo.Replace(_T("<l>"), sFileSize);
+		sFileInfo.Replace(L"<l>", sFileSize);
 	}
 	sFileInfo.TrimLeft();
 	sFileInfo.TrimRight();

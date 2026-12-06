@@ -19,7 +19,7 @@ public:
 
 	// Returns the virtual key code for a key name of the form 'Alt+A'.
 	// Returns -1 if key name not valid
-	static int GetVirtualKeyCode(LPCTSTR keyName);
+	static int GetVirtualKeyCode(LPCWSTR keyName);
 
 	// gets a combined key code
 	static int GetCombinedKeyCode(int keyCode, bool alt, bool control, bool shift);

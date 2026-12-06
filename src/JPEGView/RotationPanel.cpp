@@ -9,9 +9,9 @@
 /////////////////////////////////////////////////////////////////////////////////////////////
 
 CRotationPanel::CRotationPanel(HWND hWnd, INotifiyMouseCapture* pNotifyMouseCapture, CPanel* pImageProcPanel) 
-: CTransformPanel(hWnd, pNotifyMouseCapture, pImageProcPanel, CNLS::GetString(_T("Rotate Image")),
-				  CNLS::GetString(_T("Auto crop rotated image (avoids black border)"))) {
-	AddUserPaintButton(ID_btnAssistMode, CNLS::GetString(_T("Align image to horizontal or vertical line")), &PaintAssistedModeBtn);
+: CTransformPanel(hWnd, pNotifyMouseCapture, pImageProcPanel, CNLS::GetString(L"Rotate Image"),
+				  CNLS::GetString(L"Auto crop rotated image (avoids black border)")) {
+	AddUserPaintButton(ID_btnAssistMode, CNLS::GetString(L"Align image to horizontal or vertical line"), &PaintAssistedModeBtn);
 }
 
 void CRotationPanel::PaintAssistedModeBtn(void* /*pContext*/, const CRect& rect, CDC& dc) {

@@ -5,27 +5,27 @@
 #include <shlobj.h>
 #include <algorithm>
 
-static const TCHAR* DEFAULT_INI_FILE_NAME = _T("JPEGView.ini");
-static const TCHAR* SECTION_NAME = _T("JPEGView");
+static const WCHAR* DEFAULT_INI_FILE_NAME = L"JPEGView.ini";
+static const WCHAR* SECTION_NAME = L"JPEGView";
 
 static float COLOR_CORR_DEFAULT_FACTORS[6] = {0.2f, 0.1f, 0.3f, 0.3f, 0.3f, 0.15f};
 
 CSettingsProvider* CSettingsProvider::sm_instance;
 
-static CString ParseCommandLineForIniName(LPCTSTR sCommandLine) {
+static CString ParseCommandLineForIniName(LPCWSTR sCommandLine) {
 	if (sCommandLine == NULL) {
 		return CString();
 	}
-	LPCTSTR iniFile = Helpers::stristr(sCommandLine, _T("/ini"));
+	LPCWSTR iniFile = Helpers::stristr(sCommandLine, L"/ini");
 	if (iniFile == NULL) {
 		return CString();
 	}
-	iniFile += _tcslen(_T("/ini"));
+	iniFile += wcslen(L"/ini");
 	if (*iniFile == 0) {
 		return CString();
 	}
 	iniFile++;
-	LPCTSTR posSpace = _tcschr(iniFile, _T(' '));
+	LPCWSTR posSpace = wcschr(iniFile, L' ');
 	CString iniFileName = (posSpace == NULL) ? CString(iniFile) : CString(iniFile, (int)(posSpace - iniFile));
 	return iniFileName;
 }
@@ -43,18 +43,18 @@ float* CSettingsProvider::ColorCorrectionAmounts() {
 
 CSettingsProvider::CSettingsProvider(void) {
 	// parse command line to find the process startup path
-	LPTSTR pCmdLine = ::GetCommandLine();
-	LPTSTR pStart = pCmdLine;
+	LPWSTR pCmdLine = ::GetCommandLine();
+	LPWSTR pStart = pCmdLine;
 	bool bQuot = false;
-	if (pCmdLine[0] == _T('"')) {
+	if (pCmdLine[0] == L'"') {
 		pStart++;
 		bQuot = true;
 	}
-	LPTSTR pEnd = pStart;
+	LPWSTR pEnd = pStart;
 	int nLastIdx = -1;
 	int nIdx = 0;
-	while (((bQuot && *pEnd != _T('"')) || (!bQuot && *pEnd != _T(' '))) && *pEnd != 0) {
-		if (*pEnd == _T('\\')) {
+	while (((bQuot && *pEnd != L'"') || (!bQuot && *pEnd != L' ')) && *pEnd != 0) {
+		if (*pEnd == L'\\') {
 			nLastIdx = nIdx;
 		}
 		pEnd++;
@@ -64,16 +64,16 @@ CSettingsProvider::CSettingsProvider(void) {
 	if (nIdx > 0 && nLastIdx > 0) {
 		m_sEXEPath = CString(pStart, nLastIdx+1);
 	} else {
-		m_sEXEPath = _T(".\\");
+		m_sEXEPath = L".\\";
 	}
 
 	// Check if a custom INI file name is specified on the command line
 	m_sIniFileTitle = DEFAULT_INI_FILE_NAME;
 	CString customIniFileName = ParseCommandLineForIniName(pEnd);
-	if (!customIniFileName.IsEmpty() && customIniFileName.FindOneOf(_T("/\\")) == -1)
+	if (!customIniFileName.IsEmpty() && customIniFileName.FindOneOf(L"/\\") == -1)
 	{
-		if (customIniFileName.GetLength() < 4 || customIniFileName.Right(4) != _T(".ini"))
-			customIniFileName = customIniFileName + _T(".ini");
+		if (customIniFileName.GetLength() < 4 || customIniFileName.Right(4) != L".ini")
+			customIniFileName = customIniFileName + L".ini";
 		m_sIniFileTitle = customIniFileName;
 	}
 
@@ -89,7 +89,7 @@ CSettingsProvider::CSettingsProvider(void) {
 	m_pGlobalKeys = NULL;
 	m_pUserKeys = NULL;
 	m_sIniNameUser = m_sIniNameGlobal;
-	m_bStoreToEXEPath = GetBool(_T("StoreToEXEPath"), false);
+	m_bStoreToEXEPath = GetBool(L"StoreToEXEPath", false);
 
 	if (!m_bStoreToEXEPath) {
 		// User INI file
@@ -102,7 +102,7 @@ CSettingsProvider::CSettingsProvider(void) {
 	// Get "My documents" path
 	CString sMyDocumentsFolder;
 	{
-		TCHAR szFolderBuffer[MAX_PATH] = {};
+		WCHAR szFolderBuffer[MAX_PATH] = {};
 		if (SUCCEEDED(::SHGetFolderPath(NULL, CSIDL_PERSONAL, NULL, SHGFP_TYPE_CURRENT, szFolderBuffer))) {
 			sMyDocumentsFolder = szFolderBuffer;
 		}
@@ -111,7 +111,7 @@ CSettingsProvider::CSettingsProvider(void) {
 	// Get "My pictures" path
 	CString sMyPicturesFolder;
 	{
-		TCHAR szPicturesBuffer[MAX_PATH] = {};
+		WCHAR szPicturesBuffer[MAX_PATH] = {};
 		if (SUCCEEDED(::SHGetFolderPath(NULL, CSIDL_MYPICTURES, NULL, SHGFP_TYPE_CURRENT, szPicturesBuffer))) {
 			sMyPicturesFolder = szPicturesBuffer;
 		}
@@ -120,123 +120,123 @@ CSettingsProvider::CSettingsProvider(void) {
 	// Read settings that can be written with SaveSettings()
 	ReadWriteableINISettings();
 
-	m_bAutoFullScreen = GetString(_T("ShowFullScreen"), _T("")).CompareNoCase(_T("auto")) == 0;
-	m_bShowFullScreen = m_bAutoFullScreen ? true : GetBool(_T("ShowFullScreen"), true);
-	m_bShowEXIFDateInTitle = GetBool(_T("ShowEXIFDateInTitle"), true);
-	m_bShowFullPathInTitle = GetBool(_T("ShowFilePathInTitle"), false);
-	m_bShowHistogram = GetBool(_T("ShowHistogram"), false);
-	m_bShowJPEGComments = GetBool(_T("ShowJPEGComments"), true);
-	m_bShowBottomPanel = GetBool(_T("ShowBottomPanel"), true);
-	m_bShowZoomNavigator = GetBool(_T("ShowZoomNavigator"), true);
-	m_fBlendFactorNavPanel = (float)GetDouble(_T("BlendFactorNavPanel"), 0.5, 0.0, 1.0);
-	m_fScaleFactorNavPanel = (float)GetDouble(_T("ScaleFactorNavPanel"), 1.0, 0.8, 2.5);
+	m_bAutoFullScreen = GetString(L"ShowFullScreen", L"").CompareNoCase(L"auto") == 0;
+	m_bShowFullScreen = m_bAutoFullScreen ? true : GetBool(L"ShowFullScreen", true);
+	m_bShowEXIFDateInTitle = GetBool(L"ShowEXIFDateInTitle", true);
+	m_bShowFullPathInTitle = GetBool(L"ShowFilePathInTitle", false);
+	m_bShowHistogram = GetBool(L"ShowHistogram", false);
+	m_bShowJPEGComments = GetBool(L"ShowJPEGComments", true);
+	m_bShowBottomPanel = GetBool(L"ShowBottomPanel", true);
+	m_bShowZoomNavigator = GetBool(L"ShowZoomNavigator", true);
+	m_fBlendFactorNavPanel = (float)GetDouble(L"BlendFactorNavPanel", 0.5, 0.0, 1.0);
+	m_fScaleFactorNavPanel = (float)GetDouble(L"ScaleFactorNavPanel", 1.0, 0.8, 2.5);
 
-	CString sCPU = GetString(_T("CPUType"), _T("AutoDetect"));
-	if (sCPU.CompareNoCase(_T("Generic")) == 0) {
+	CString sCPU = GetString(L"CPUType", L"AutoDetect");
+	if (sCPU.CompareNoCase(L"Generic") == 0) {
 		m_eCPUAlgorithm = Helpers::CPU_Generic;
 	}
-	else if (sCPU.CompareNoCase(_T("MMX")) == 0) {
+	else if (sCPU.CompareNoCase(L"MMX") == 0) {
 		m_eCPUAlgorithm = Helpers::CPU_MMX;
 	}
-	else if (sCPU.CompareNoCase(_T("SSE")) == 0) {
+	else if (sCPU.CompareNoCase(L"SSE") == 0) {
 		m_eCPUAlgorithm = Helpers::CPU_SSE;
 	}
-	else if (sCPU.CompareNoCase(_T("AVX2")) == 0) {
+	else if (sCPU.CompareNoCase(L"AVX2") == 0) {
 		m_eCPUAlgorithm = Helpers::CPU_AVX2;
 	}
 	else {
 		m_eCPUAlgorithm = Helpers::ProbeCPU();
 	}
-	m_nNumCores = GetInt(_T("CPUCoresUsed"), 0, 0, 64);
+	m_nNumCores = GetInt(L"CPUCoresUsed", 0, 0, 64);
 	if (m_nNumCores == 0) {
 		m_nNumCores = Helpers::NumCoresPerPhysicalProc();
 		m_nNumCores = max(1, min(m_nNumCores, 16));
 	}
 
-	CString sDownSampling = GetString(_T("DownSamplingFilter"), _T("BestQuality"));
-	if (sDownSampling.CompareNoCase(_T("NoAliasing")) == 0) {
+	CString sDownSampling = GetString(L"DownSamplingFilter", L"BestQuality");
+	if (sDownSampling.CompareNoCase(L"NoAliasing") == 0) {
 		m_eDownsamplingFilter = Filter_Downsampling_No_Aliasing;
 	}
-	else if (sDownSampling.CompareNoCase(_T("Narrow")) == 0) {
+	else if (sDownSampling.CompareNoCase(L"Narrow") == 0) {
 		m_eDownsamplingFilter = Filter_Downsampling_Narrow;
 	}
 	else {
 		m_eDownsamplingFilter = Filter_Downsampling_Best_Quality;
 	}
 
-	m_bNavigateMouseWheel = GetBool(_T("NavigateWithMouseWheel"), false);
-	m_dMouseWheelZoomSpeed = GetDouble(_T("MouseWheelZoomSpeed"), 1.0, 0.1, 10);
+	m_bNavigateMouseWheel = GetBool(L"NavigateWithMouseWheel", false);
+	m_dMouseWheelZoomSpeed = GetDouble(L"MouseWheelZoomSpeed", 1.0, 0.1, 10);
 
-	CString sDeleteConfirmation = GetString(_T("DeleteConfirmation"), _T("OnlyWhenNoRecycleBin"));
-	if (sDeleteConfirmation.CompareNoCase(_T("OnlyWhenNoRecycleBin")) == 0) {
+	CString sDeleteConfirmation = GetString(L"DeleteConfirmation", L"OnlyWhenNoRecycleBin");
+	if (sDeleteConfirmation.CompareNoCase(L"OnlyWhenNoRecycleBin") == 0) {
 		m_eDeleteConfirmation = Helpers::DC_OnlyWhenNoRecycleBin;
 	}
-	else if (sDeleteConfirmation.CompareNoCase(_T("Never")) == 0) {
+	else if (sDeleteConfirmation.CompareNoCase(L"Never") == 0) {
 		m_eDeleteConfirmation = Helpers::DC_Never;
 	}
 	else {
 		m_eDeleteConfirmation = Helpers::DC_Always;
 	}
 
-	m_nMaxSlideShowFileListSize = GetInt(_T("MaxSlideShowFileListSizeKB"), 200, 100, 10000);
-	m_nSlideShowEffectTimeMs = GetInt(_T("SlideShowEffectTime"), 200, 100, 5000);
-	m_bForceGDIPlus = GetBool(_T("ForceGDIPlus"), false);
-	m_bSingleInstance = GetBool(_T("SingleInstance"), false);
-	m_bSingleFullScreenInstance = GetBool(_T("SingleFullScreenInstance"), true);
-	m_nJPEGSaveQuality = GetInt(_T("JPEGSaveQuality"), 85, 0, 100);
-	m_nWEBPSaveQuality = GetInt(_T("WEBPSaveQuality"), 85, 0, 100);
-	m_sDefaultSaveFormat = GetString(_T("DefaultSaveFormat"), _T("jpg"));
-	m_sFilesProcessedByWIC = GetString(_T("FilesProcessedByWIC"), _T("*.wdp;*.mdp;*.hdp"));
-	m_sFileEndingsRAW = GetString(_T("FileEndingsRAW"), _T("*.pef;*.dng;*.crw;*.nef;*.cr2;*.mrw;*.rw2;*.orf;*.x3f;*.arw;*.kdc;*.nrw;*.dcr;*.sr2;*.raf;*.kc2;*.erf;*.3fr;*.raw;*.mef;*.mos;*.mdc;*.cr3"));
-	m_nDisplayFullSizeRAW = GetInt(_T("DisplayFullSizeRAW"), 0, 0, 3);
-	m_bCreateParamDBEntryOnSave = GetBool(_T("CreateParamDBEntryOnSave"), true);
-	m_bWrapAroundFolder = GetBool(_T("WrapAroundFolder"), true);
-	m_bFlashWindowAlert = GetBool(_T("FlashWindowAlert"), true);
-	m_bBeepSoundAlert = GetBool(_T("BeepSoundAlert"), false);  // don't make it default on... too much sound feedback is pretty annoying
-	m_bWindowBorderlessOnStartup = GetBool(_T("WindowBorderlessOnStartup"), false);
-	m_bWindowAlwaysOnTopOnStartup = GetBool(_T("WindowAlwaysOnTopOnStartup"), false);
-	m_zoomPauseFactor = GetInt(_T("ZoomPausePercent"), 100, 0, 6553500) / 100.0;  // can't have a % larger than the MAX_IMAGE_DIMENSION %, and convert to a scale factor (double/double division) only once
-	LPCTSTR sSaveWithoutPrompt = NULL;
+	m_nMaxSlideShowFileListSize = GetInt(L"MaxSlideShowFileListSizeKB", 200, 100, 10000);
+	m_nSlideShowEffectTimeMs = GetInt(L"SlideShowEffectTime", 200, 100, 5000);
+	m_bForceGDIPlus = GetBool(L"ForceGDIPlus", false);
+	m_bSingleInstance = GetBool(L"SingleInstance", false);
+	m_bSingleFullScreenInstance = GetBool(L"SingleFullScreenInstance", true);
+	m_nJPEGSaveQuality = GetInt(L"JPEGSaveQuality", 85, 0, 100);
+	m_nWEBPSaveQuality = GetInt(L"WEBPSaveQuality", 85, 0, 100);
+	m_sDefaultSaveFormat = GetString(L"DefaultSaveFormat", L"jpg");
+	m_sFilesProcessedByWIC = GetString(L"FilesProcessedByWIC", L"*.wdp;*.mdp;*.hdp");
+	m_sFileEndingsRAW = GetString(L"FileEndingsRAW", L"*.pef;*.dng;*.crw;*.nef;*.cr2;*.mrw;*.rw2;*.orf;*.x3f;*.arw;*.kdc;*.nrw;*.dcr;*.sr2;*.raf;*.kc2;*.erf;*.3fr;*.raw;*.mef;*.mos;*.mdc;*.cr3");
+	m_nDisplayFullSizeRAW = GetInt(L"DisplayFullSizeRAW", 0, 0, 3);
+	m_bCreateParamDBEntryOnSave = GetBool(L"CreateParamDBEntryOnSave", true);
+	m_bWrapAroundFolder = GetBool(L"WrapAroundFolder", true);
+	m_bFlashWindowAlert = GetBool(L"FlashWindowAlert", true);
+	m_bBeepSoundAlert = GetBool(L"BeepSoundAlert", false);  // don't make it default on... too much sound feedback is pretty annoying
+	m_bWindowBorderlessOnStartup = GetBool(L"WindowBorderlessOnStartup", false);
+	m_bWindowAlwaysOnTopOnStartup = GetBool(L"WindowAlwaysOnTopOnStartup", false);
+	m_zoomPauseFactor = GetInt(L"ZoomPausePercent", 100, 0, 6553500) / 100.0;  // can't have a % larger than the MAX_IMAGE_DIMENSION %, and convert to a scale factor (double/double division) only once
+	LPCWSTR sSaveWithoutPrompt = NULL;
 	if (m_bUserINIExists) {
-		sSaveWithoutPrompt = ReadUserIniString(_T("OverwriteOriginalFileWithoutSaveDialog"));
+		sSaveWithoutPrompt = ReadUserIniString(L"OverwriteOriginalFileWithoutSaveDialog");
 		if (sSaveWithoutPrompt == NULL) {
-			sSaveWithoutPrompt = ReadUserIniString(_T("OverrideOriginalFileWithoutSaveDialog"));
+			sSaveWithoutPrompt = ReadUserIniString(L"OverrideOriginalFileWithoutSaveDialog");
 		}
 	}
 	if (sSaveWithoutPrompt == NULL) {
-		sSaveWithoutPrompt = ReadGlobalIniString(_T("OverwriteOriginalFileWithoutSaveDialog"));
+		sSaveWithoutPrompt = ReadGlobalIniString(L"OverwriteOriginalFileWithoutSaveDialog");
 		if (sSaveWithoutPrompt == NULL) {
-			sSaveWithoutPrompt = ReadGlobalIniString(_T("OverrideOriginalFileWithoutSaveDialog"));
+			sSaveWithoutPrompt = ReadGlobalIniString(L"OverrideOriginalFileWithoutSaveDialog");
 		}
 	}
-	m_bSaveWithoutPrompt = (sSaveWithoutPrompt != NULL && _tcsicmp(sSaveWithoutPrompt, _T("true")) == 0);
-	m_bCropWithoutPromptLosslessJPEG = GetBool(_T("CropWithoutPromptLosslessJPEG"), false);
-	m_bAllowFileDeletion = GetBool(_T("AllowFileDeletion"), true);
-	m_bExchangeXButtons = GetBool(_T("ExchangeXButtons"), true);
-	m_bAutoRotateEXIF = GetBool(_T("AutoRotateEXIF"), true);
-	m_bUseEmbeddedColorProfiles = GetBool(_T("UseEmbeddedColorProfiles"), false);
-	m_nDisplayMonitor = GetInt(_T("DisplayMonitor"), -1, -1, 16);
-	m_dAutoContrastAmount = GetDouble(_T("AutoContrastCorrectionAmount"), 0.5, 0.0, 1.0);
-	m_dAutoBrightnessAmount = GetDouble(_T("AutoBrightnessCorrectionAmount"), 0.2, 0.0, 1.0);
-	m_sLandscapeModeParams = GetString(_T("LandscapeModeParams"), _T("-1 -1 -1 -1 0.5 1.0 0.75 0.4 -1 -1 -1"));
-	m_bLandscapeMode = GetBool(_T("LandscapeMode"), false);
-	m_sCopyRenamePattern = GetString(_T("CopyRenamePattern"), _T(""));
-	m_defaultWindowRect = GetRect(_T("DefaultWindowRect"), CRect(0, 0, 0, 0));
-	m_stickyWindowRect = GetRect(_T("StickyWindowRect"), CRect(0, 0, 0, 0));
-	m_bStickyWindowMaximized = GetBool(_T("StickyWindowMaximized"), false);
+	m_bSaveWithoutPrompt = (sSaveWithoutPrompt != NULL && _wcsicmp(sSaveWithoutPrompt, L"true") == 0);
+	m_bCropWithoutPromptLosslessJPEG = GetBool(L"CropWithoutPromptLosslessJPEG", false);
+	m_bAllowFileDeletion = GetBool(L"AllowFileDeletion", true);
+	m_bExchangeXButtons = GetBool(L"ExchangeXButtons", true);
+	m_bAutoRotateEXIF = GetBool(L"AutoRotateEXIF", true);
+	m_bUseEmbeddedColorProfiles = GetBool(L"UseEmbeddedColorProfiles", false);
+	m_nDisplayMonitor = GetInt(L"DisplayMonitor", -1, -1, 16);
+	m_dAutoContrastAmount = GetDouble(L"AutoContrastCorrectionAmount", 0.5, 0.0, 1.0);
+	m_dAutoBrightnessAmount = GetDouble(L"AutoBrightnessCorrectionAmount", 0.2, 0.0, 1.0);
+	m_sLandscapeModeParams = GetString(L"LandscapeModeParams", L"-1 -1 -1 -1 0.5 1.0 0.75 0.4 -1 -1 -1");
+	m_bLandscapeMode = GetBool(L"LandscapeMode", false);
+	m_sCopyRenamePattern = GetString(L"CopyRenamePattern", L"");
+	m_defaultWindowRect = GetRect(L"DefaultWindowRect", CRect(0, 0, 0, 0));
+	m_stickyWindowRect = GetRect(L"StickyWindowRect", CRect(0, 0, 0, 0));
+	m_bStickyWindowMaximized = GetBool(L"StickyWindowMaximized", false);
 	m_bDefaultMaximized = false;
 	m_bDefaultWndToImage = false;
 	m_bStickyWindowSize = false;
 	m_bExplicitWindowRect = false;
 	if (m_defaultWindowRect.IsRectEmpty()) {
-		CString sAuto = GetString(_T("DefaultWindowRect"), _T(""));
-		if (sAuto.CompareNoCase(_T("max")) == 0) {
+		CString sAuto = GetString(L"DefaultWindowRect", L"");
+		if (sAuto.CompareNoCase(L"max") == 0) {
 			m_bDefaultMaximized = true;
 		}
-		else if (sAuto.CompareNoCase(_T("image")) == 0) {
+		else if (sAuto.CompareNoCase(L"image") == 0) {
 			m_bDefaultWndToImage = true;
 		}
-		else if (sAuto.CompareNoCase(_T("sticky")) == 0) {
+		else if (sAuto.CompareNoCase(L"sticky") == 0) {
 			m_bStickyWindowSize = true;
 			m_bExplicitWindowRect = !m_stickyWindowRect.IsRectEmpty();
 		}
@@ -245,20 +245,20 @@ CSettingsProvider::CSettingsProvider(void) {
 		m_bExplicitWindowRect = true;
 	}
 
-	m_colorBackground = GetColor(_T("BackgroundColor"), 0);
-	m_colorGUI = GetColor(_T("GUIColor"), RGB(243, 242, 231));
-	m_colorHighlight = GetColor(_T("HighlightColor"), RGB(255, 205, 0));
-	m_colorSelected = GetColor(_T("SelectionColor"), RGB(255, 205, 0));
-	m_colorSlider = GetColor(_T("SliderColor"), RGB(255, 0, 80));
-	m_colorFileName = GetColor(_T("FileNameColor"), m_colorGUI);
-	m_colorTransparency = GetColor(_T("TransparencyColor"), m_colorBackground);
+	m_colorBackground = GetColor(L"BackgroundColor", 0);
+	m_colorGUI = GetColor(L"GUIColor", RGB(243, 242, 231));
+	m_colorHighlight = GetColor(L"HighlightColor", RGB(255, 205, 0));
+	m_colorSelected = GetColor(L"SelectionColor", RGB(255, 205, 0));
+	m_colorSlider = GetColor(L"SliderColor", RGB(255, 0, 80));
+	m_colorFileName = GetColor(L"FileNameColor", m_colorGUI);
+	m_colorTransparency = GetColor(L"TransparencyColor", m_colorBackground);
 
-	m_defaultGUIFont = GetString(_T("DefaultGUIFont"), _T("Default"));
-	m_fileNameFont = GetString(_T("FileNameFont"), _T("Default"));
+	m_defaultGUIFont = GetString(L"DefaultGUIFont", L"Default");
+	m_fileNameFont = GetString(L"FileNameFont", L"Default");
 
-	CString sUnsharpMaskParams = GetString(_T("UnsharpMaskParameters"), _T(""));
+	CString sUnsharpMaskParams = GetString(L"UnsharpMaskParameters", L"");
 	float fRadius, fAmount, fThreshold;
-	if (_stscanf(sUnsharpMaskParams, _T(" %f %f %f "), &fRadius, &fAmount, &fThreshold) == 3) {
+	if (swscanf(sUnsharpMaskParams, L" %f %f %f ", &fRadius, &fAmount, &fThreshold) == 3) {
 		m_unsharpMaskParms.Radius = fRadius;
 		m_unsharpMaskParms.Amount = fAmount;
 		m_unsharpMaskParms.Threshold = fThreshold;
@@ -268,53 +268,53 @@ CSettingsProvider::CSettingsProvider(void) {
 		m_unsharpMaskParms.Amount = 1.0;
 		m_unsharpMaskParms.Threshold = 4.0;
 	}
-	m_bRTShowGridLines = GetBool(_T("RTShowGridLines"), true);
-	m_bRTAutoCrop = GetBool(_T("RTAutoCrop"), true);
-	m_bRTPreserveAspectRatio = GetBool(_T("RTPreserveAspectRatio"), true);
-	m_sFileNameFormat = GetString(_T("FileNameFormat"), _T("%index% %filepath%"));
+	m_bRTShowGridLines = GetBool(L"RTShowGridLines", true);
+	m_bRTAutoCrop = GetBool(L"RTAutoCrop", true);
+	m_bRTPreserveAspectRatio = GetBool(L"RTPreserveAspectRatio", true);
+	m_sFileNameFormat = GetString(L"FileNameFormat", L"%index% %filepath%");
 	m_sFileNameFormat = ReplacePlaceholdersFileNameFormat(m_sFileNameFormat);
-	m_bReloadWhenDisplayedImageChanged = GetBool(_T("ReloadWhenDisplayedImageChanged"), true);
-	m_bAllowEditGlobalSettings = GetBool(_T("AllowEditGlobalSettings"), false);
-	m_dPrintMargin = GetDouble(_T("PrintMargin"), 1.0, 0.0, 100.0);
-	m_dDefaultPrintWidth = GetDouble(_T("PrintWidth"), -15.0, -1000, 1000);
+	m_bReloadWhenDisplayedImageChanged = GetBool(L"ReloadWhenDisplayedImageChanged", true);
+	m_bAllowEditGlobalSettings = GetBool(L"AllowEditGlobalSettings", false);
+	m_dPrintMargin = GetDouble(L"PrintMargin", 1.0, 0.0, 100.0);
+	m_dDefaultPrintWidth = GetDouble(L"PrintWidth", -15.0, -1000, 1000);
 
-	m_sIniEditor = GetString(_T("IniEditor"), _T("notepad"));
-	if (m_sIniEditor.CompareNoCase(_T("notepad")) == 0) {
+	m_sIniEditor = GetString(L"IniEditor", L"notepad");
+	if (m_sIniEditor.CompareNoCase(L"notepad") == 0) {
 		m_eIniEditor = Helpers::INI_Notepad;
 	}
-	else if (m_sIniEditor.CompareNoCase(_T("system")) == 0) {
+	else if (m_sIniEditor.CompareNoCase(L"system") == 0) {
 		m_eIniEditor = Helpers::INI_System;
 	}
 	else {
 		m_eIniEditor = Helpers::INI_Custom;
 	}
 
-	CString sUnit = GetString(_T("Units"), _T("auto"));
-	if (sUnit.CompareNoCase(_T("auto")) == 0) {
-		TCHAR buffer[2] = {};
+	CString sUnit = GetString(L"Units", L"auto");
+	if (sUnit.CompareNoCase(L"auto") == 0) {
+		WCHAR buffer[2] = {};
 		if (::GetLocaleInfo(LOCALE_USER_DEFAULT, LOCALE_IMEASURE, buffer, _countof(buffer)) > 0) {
-			m_eMeasureUnit = (buffer[0] == _T('1')) ? Helpers::MU_English : Helpers::MU_Metric;
+			m_eMeasureUnit = (buffer[0] == L'1') ? Helpers::MU_English : Helpers::MU_Metric;
 		} else {
 			m_eMeasureUnit = Helpers::MU_Metric;
 		}
 	}
-	else if (sUnit.CompareNoCase(_T("english")) == 0) {
+	else if (sUnit.CompareNoCase(L"english") == 0) {
 		m_eMeasureUnit = Helpers::MU_English;
 	}
 	else {
 		m_eMeasureUnit = Helpers::MU_Metric;
 	}
 
-	m_minimalWindowSize = GetSize(_T("MinimalWindowSize"), CSize(320, 240));
-	m_minimalDisplayTime = GetInt(_T("MinimalDisplayTime"), 0, 0, 1000);
-	m_userCropAspectRatio = GetSize(_T("UserCropAspectRatio"), CSize(1, 1));
+	m_minimalWindowSize = GetSize(L"MinimalWindowSize", CSize(320, 240));
+	m_minimalDisplayTime = GetInt(L"MinimalDisplayTime", 0, 0, 1000);
+	m_userCropAspectRatio = GetSize(L"UserCropAspectRatio", CSize(1, 1));
 	if (m_userCropAspectRatio.cx <= 0 || m_userCropAspectRatio.cy <= 0) {
 		m_userCropAspectRatio = CSize(1, 1);
 	}
 
-	m_sWallpaperPath = GetString(_T("WallpaperPath"), _T("%temp%"));
-	if (m_sWallpaperPath == _T("%temp%")) {
-		TCHAR tempPath[MAX_PATH];
+	m_sWallpaperPath = GetString(L"WallpaperPath", L"%temp%");
+	if (m_sWallpaperPath == L"%temp%") {
+		WCHAR tempPath[MAX_PATH];
 		tempPath[0] = 0;
 		::GetTempPath(MAX_PATH, tempPath);
 		m_sWallpaperPath = tempPath;
@@ -323,7 +323,7 @@ CSettingsProvider::CSettingsProvider(void) {
 		DWORD nRequired = ::ExpandEnvironmentStrings(m_sWallpaperPath, NULL, 0);
 		if (nRequired > 0) {
 			CString sExpanded;
-			LPTSTR pBuf = sExpanded.GetBuffer(nRequired);
+			LPWSTR pBuf = sExpanded.GetBuffer(nRequired);
 			DWORD nWritten = ::ExpandEnvironmentStrings(m_sWallpaperPath, pBuf, nRequired);
 			if (nWritten > 0 && nWritten <= nRequired) {
 				sExpanded.ReleaseBuffer();
@@ -333,29 +333,29 @@ CSettingsProvider::CSettingsProvider(void) {
 			}
 		}
 	}
-	m_sWallpaperPath.TrimRight(_T("\\/"));
+	m_sWallpaperPath.TrimRight(L"\\/");
 
-	m_bSkipFileOpenDialogOnStartup = GetBool(_T("SkipFileOpenDialogOnStartup"), false);
+	m_bSkipFileOpenDialogOnStartup = GetBool(L"SkipFileOpenDialogOnStartup", false);
 
-	m_sLanguage = GetString(_T("Language"), _T("auto"));
-	m_sGPSMapProvider = GetString(_T("GPSMapProvider"), _T("https://opentopomap.org/#marker=15/{lat}/{lng}"));
+	m_sLanguage = GetString(L"Language", L"auto");
+	m_sGPSMapProvider = GetString(L"GPSMapProvider", L"https://opentopomap.org/#marker=15/{lat}/{lng}");
 
-	m_sACCExclude = GetString(_T("ACCExclude"), _T("")); 
-	m_sACCExclude.Replace(_T("%mydocuments%"), sMyDocumentsFolder);
-	m_sACCExclude.Replace(_T("%mypictures%"), sMyPicturesFolder);
-	m_sACCInclude = GetString(_T("ACCInclude"), _T("")); 
-	m_sACCInclude.Replace(_T("%mydocuments%"), sMyDocumentsFolder);
-	m_sACCInclude.Replace(_T("%mypictures%"), sMyPicturesFolder);
-	m_sLDCExclude = GetString(_T("LDCExclude"), _T(""));
-	m_sLDCExclude.Replace(_T("%mydocuments%"), sMyDocumentsFolder);
-	m_sLDCExclude.Replace(_T("%mypictures%"), sMyPicturesFolder);
-	m_sLDCInclude = GetString(_T("LDCInclude"), _T(""));
-	m_sLDCInclude.Replace(_T("%mydocuments%"), sMyDocumentsFolder);
-	m_sLDCInclude.Replace(_T("%mypictures%"), sMyPicturesFolder);
+	m_sACCExclude = GetString(L"ACCExclude", L""); 
+	m_sACCExclude.Replace(L"%mydocuments%", sMyDocumentsFolder);
+	m_sACCExclude.Replace(L"%mypictures%", sMyPicturesFolder);
+	m_sACCInclude = GetString(L"ACCInclude", L""); 
+	m_sACCInclude.Replace(L"%mydocuments%", sMyDocumentsFolder);
+	m_sACCInclude.Replace(L"%mypictures%", sMyPicturesFolder);
+	m_sLDCExclude = GetString(L"LDCExclude", L"");
+	m_sLDCExclude.Replace(L"%mydocuments%", sMyDocumentsFolder);
+	m_sLDCExclude.Replace(L"%mypictures%", sMyPicturesFolder);
+	m_sLDCInclude = GetString(L"LDCInclude", L"");
+	m_sLDCInclude.Replace(L"%mydocuments%", sMyDocumentsFolder);
+	m_sLDCInclude.Replace(L"%mypictures%", sMyPicturesFolder);
 
-	CString sColorCorrections = GetString(_T("ColorCorrection"), _T(""));
+	CString sColorCorrections = GetString(L"ColorCorrection", L"");
 	if (sColorCorrections.GetLength() > 0 &&
-		_stscanf(sColorCorrections, _T("R: %f G: %f B: %f C: %f M: %f Y: %f"), 
+		swscanf(sColorCorrections, L"R: %f G: %f B: %f C: %f M: %f Y: %f", 
 		&m_fColorCorrections[0], &m_fColorCorrections[1], &m_fColorCorrections[2],
 		&m_fColorCorrections[3], &m_fColorCorrections[4], &m_fColorCorrections[5]) == 6) {
 		for (int i = 0; i < 6; i++) {
@@ -367,15 +367,15 @@ CSettingsProvider::CSettingsProvider(void) {
 		}
 	}
 
-	m_DefaultFixedCropSize = GetSize(_T("DefaultFixedCropSize"), CSize(320, 200));
+	m_DefaultFixedCropSize = GetSize(L"DefaultFixedCropSize", CSize(320, 200));
 
 	// read all user commands
 	CString sCmd;
 	int nIndex = 0;
 	do {
 		CString sKey;
-		sKey.Format(_T("UserCmd%d"), nIndex++);
-		sCmd = GetString(sKey, _T(""));
+		sKey.Format(L"UserCmd%d", nIndex++);
+		sCmd = GetString(sKey, L"");
 		if (sCmd.GetLength() > 0) {
 			CUserCommand* pUserCmd = new CUserCommand(nIndex - 1, sCmd, true);
 			if (pUserCmd->IsValid()) {
@@ -392,10 +392,10 @@ CSettingsProvider::CSettingsProvider(void) {
 	int nGapIndex = 0;
 	do {
 		CString sKey;
-		sKey.Format(_T("OpenWith%d"), nIndex++);
-		sCmd = GetString(sKey, _T(""));
+		sKey.Format(L"OpenWith%d", nIndex++);
+		sCmd = GetString(sKey, L"");
 		if (!sCmd.IsEmpty()) {
-			if (sCmd != _T("[deleted]")) {
+			if (sCmd != L"[deleted]") {
 				CUserCommand* pOpenWithCmd = new CUserCommand(nIndex - 1, sCmd, false);
 				if (pOpenWithCmd->IsValid()) {
 					m_openWithCommands.push_back(pOpenWithCmd);
@@ -417,7 +417,7 @@ CImageProcessingParams CSettingsProvider::LandscapeModeParams(const CImageProces
 	const int cnParams = 12;
 	float fParams[cnParams];
 	for (int i = 0; i < cnParams; i++) fParams[i] = cfUndefined;
-	_stscanf(m_sLandscapeModeParams, _T("%f %f %f %f %f %f %f %f %f %f %f %f"), &fParams[0], &fParams[1], &fParams[2], 
+	swscanf(m_sLandscapeModeParams, L"%f %f %f %f %f %f %f %f %f %f %f %f", &fParams[0], &fParams[1], &fParams[2], 
 		&fParams[3], &fParams[4], &fParams[5], &fParams[6], &fParams[7], &fParams[8], &fParams[9], &fParams[10], &fParams[11]);
 	return CImageProcessingParams(
 		(fParams[0] == cfUndefined) ? templParams.Contrast : fParams[0],
@@ -435,55 +435,55 @@ CImageProcessingParams CSettingsProvider::LandscapeModeParams(const CImageProces
 }
 
 void CSettingsProvider::ReadWriteableINISettings() {
-	m_dContrast = GetDouble(_T("Contrast"), 0.0, -0.5, 0.5);
-	m_dGamma = GetDouble(_T("Gamma"), 1.0, 0.1, 10.0);
-	m_dSaturation = GetDouble(_T("Saturation"), 1.0, 0.0, 2.0);
-	m_dSharpen = GetDouble(_T("Sharpen"), 0.3, 0.0, 0.5);
-	m_dCyanRed = GetDouble(_T("CyanRed"), 0.0, -1.0, 1.0);
-	m_dMagentaGreen = GetDouble(_T("MagentaGreen"), 0.0, -1.0, 1.0);
-	m_dYellowBlue = GetDouble(_T("YellowBlue"), 0.0, -1.0, 1.0);
-	m_bAutoContrastCorrection = GetBool(_T("AutoContrastCorrection"), false);
-	m_bLocalDensityCorrection = GetBool(_T("LocalDensityCorrection"), false);
-	m_dBrightenShadows = GetDouble(_T("LDCBrightenShadows"), 0.5, 0.0, 1.0);
-	m_dDarkenHighlights = GetDouble(_T("LDCDarkenHighlights"), 0.25, 0.0, 1.0);
-	m_dBrightenShadowsSteepness = GetDouble(_T("LDCBrightenShadowsSteepness"), 0.5, 0.0, 1.0);
-	CString sNavigation = GetString(_T("FolderNavigation"), _T("LoopFolder"));
-	if (sNavigation.CompareNoCase(_T("LoopSameFolderLevel")) == 0) {
+	m_dContrast = GetDouble(L"Contrast", 0.0, -0.5, 0.5);
+	m_dGamma = GetDouble(L"Gamma", 1.0, 0.1, 10.0);
+	m_dSaturation = GetDouble(L"Saturation", 1.0, 0.0, 2.0);
+	m_dSharpen = GetDouble(L"Sharpen", 0.3, 0.0, 0.5);
+	m_dCyanRed = GetDouble(L"CyanRed", 0.0, -1.0, 1.0);
+	m_dMagentaGreen = GetDouble(L"MagentaGreen", 0.0, -1.0, 1.0);
+	m_dYellowBlue = GetDouble(L"YellowBlue", 0.0, -1.0, 1.0);
+	m_bAutoContrastCorrection = GetBool(L"AutoContrastCorrection", false);
+	m_bLocalDensityCorrection = GetBool(L"LocalDensityCorrection", false);
+	m_dBrightenShadows = GetDouble(L"LDCBrightenShadows", 0.5, 0.0, 1.0);
+	m_dDarkenHighlights = GetDouble(L"LDCDarkenHighlights", 0.25, 0.0, 1.0);
+	m_dBrightenShadowsSteepness = GetDouble(L"LDCBrightenShadowsSteepness", 0.5, 0.0, 1.0);
+	CString sNavigation = GetString(L"FolderNavigation", L"LoopFolder");
+	if (sNavigation.CompareNoCase(L"LoopSameFolderLevel") == 0) {
 		m_eNavigation = Helpers::NM_LoopSameDirectoryLevel;
 	}
-	else if (sNavigation.CompareNoCase(_T("LoopSubFolders")) == 0) {
+	else if (sNavigation.CompareNoCase(L"LoopSubFolders") == 0) {
 		m_eNavigation = Helpers::NM_LoopSubDirectories;
 	}
 	else {
 		m_eNavigation = Helpers::NM_LoopDirectory;
 	}
-	CString sSorting = GetString(_T("FileDisplayOrder"), _T("LastModDate"));
-	if (sSorting.CompareNoCase(_T("CreationDate")) == 0) {
+	CString sSorting = GetString(L"FileDisplayOrder", L"LastModDate");
+	if (sSorting.CompareNoCase(L"CreationDate") == 0) {
 		m_eSorting = Helpers::FS_CreationTime;
 	}
-	else if (sSorting.CompareNoCase(_T("FileName")) == 0) {
+	else if (sSorting.CompareNoCase(L"FileName") == 0) {
 		m_eSorting = Helpers::FS_FileName;
 	}
-	else if (sSorting.CompareNoCase(_T("Random")) == 0) {
+	else if (sSorting.CompareNoCase(L"Random") == 0) {
 		m_eSorting = Helpers::FS_Random;
 	}
-	else if (sSorting.CompareNoCase(_T("FileSize")) == 0) {
+	else if (sSorting.CompareNoCase(L"FileSize") == 0) {
 		m_eSorting = Helpers::FS_FileSize;
 	}
 	else {
 		m_eSorting = Helpers::FS_LastModTime;
 	}
-	m_bIsSortedAscending = GetBool(_T("FileSortAscending"), true);
-	m_eAutoZoomMode = GetAutoZoomMode(_T("AutoZoomMode"), Helpers::ZM_FitToScreenNoZoom);
-	m_eAutoZoomModeFullscreen = GetAutoZoomMode(_T("AutoZoomModeFullscreen"), m_eAutoZoomMode);
-	m_bShowNavPanel = GetBool(_T("ShowNavPanel"), true);
+	m_bIsSortedAscending = GetBool(L"FileSortAscending", true);
+	m_eAutoZoomMode = GetAutoZoomMode(L"AutoZoomMode", Helpers::ZM_FitToScreenNoZoom);
+	m_eAutoZoomModeFullscreen = GetAutoZoomMode(L"AutoZoomModeFullscreen", m_eAutoZoomMode);
+	m_bShowNavPanel = GetBool(L"ShowNavPanel", true);
 
-	m_bHQRS = GetBool(_T("HighQualityResampling"), true);
-	m_bDefaultSelectionMode = GetBool(_T("DefaultSelectionMode"), true);
-	m_bShowFileName = GetBool(_T("ShowFileName"), false);
-	m_bShowFileInfo = GetBool(_T("ShowFileInfo"), false);
-	m_bKeepParams = GetBool(_T("KeepParameters"), false);
-	m_eSlideShowTransitionEffect = Helpers::ConvertTransitionEffectFromString(GetString(_T("SlideShowTransitionEffect"), _T("")));
+	m_bHQRS = GetBool(L"HighQualityResampling", true);
+	m_bDefaultSelectionMode = GetBool(L"DefaultSelectionMode", true);
+	m_bShowFileName = GetBool(L"ShowFileName", false);
+	m_bShowFileInfo = GetBool(L"ShowFileInfo", false);
+	m_bKeepParams = GetBool(L"KeepParameters", false);
+	m_eSlideShowTransitionEffect = Helpers::ConvertTransitionEffectFromString(GetString(L"SlideShowTransitionEffect", L""));
 }
 
 void CSettingsProvider::SaveSettings(const CImageProcessingParams& procParams, 
@@ -494,55 +494,55 @@ void CSettingsProvider::SaveSettings(const CImageProcessingParams& procParams,
 									 Helpers::ETransitionEffect eSlideShowTransitionEffect) {
 	MakeSureUserINIExists();
 
-	WriteDouble(_T("Contrast"), procParams.Contrast);
-	WriteDouble(_T("Gamma"), procParams.Gamma);
-	WriteDouble(_T("Saturation"), procParams.Saturation);
-	WriteDouble(_T("Sharpen"), procParams.Sharpen);
-	WriteDouble(_T("CyanRed"), procParams.CyanRed);
-	WriteDouble(_T("MagentaGreen"), procParams.MagentaGreen);
-	WriteDouble(_T("YellowBlue"), procParams.YellowBlue);
-	WriteBool(_T("AutoContrastCorrection"), GetProcessingFlag(eProcFlags, PFLAG_AutoContrast));
-	WriteBool(_T("LocalDensityCorrection"), GetProcessingFlag(eProcFlags, PFLAG_LDC));
+	WriteDouble(L"Contrast", procParams.Contrast);
+	WriteDouble(L"Gamma", procParams.Gamma);
+	WriteDouble(L"Saturation", procParams.Saturation);
+	WriteDouble(L"Sharpen", procParams.Sharpen);
+	WriteDouble(L"CyanRed", procParams.CyanRed);
+	WriteDouble(L"MagentaGreen", procParams.MagentaGreen);
+	WriteDouble(L"YellowBlue", procParams.YellowBlue);
+	WriteBool(L"AutoContrastCorrection", GetProcessingFlag(eProcFlags, PFLAG_AutoContrast));
+	WriteBool(L"LocalDensityCorrection", GetProcessingFlag(eProcFlags, PFLAG_LDC));
 	if (GetProcessingFlag(eProcFlags, PFLAG_LDC)) {
-		WriteDouble(_T("LDCBrightenShadows"), procParams.LightenShadows);
-		WriteDouble(_T("LDCDarkenHighlights"), procParams.DarkenHighlights);
-		WriteDouble(_T("LDCBrightenShadowsSteepness"), procParams.LightenShadowSteepness);
+		WriteDouble(L"LDCBrightenShadows", procParams.LightenShadows);
+		WriteDouble(L"LDCDarkenHighlights", procParams.DarkenHighlights);
+		WriteDouble(L"LDCBrightenShadowsSteepness", procParams.LightenShadowSteepness);
 	}
 
-	LPCTSTR sNavigation = _T("LoopFolder");
+	LPCWSTR sNavigation = L"LoopFolder";
 	if (eNavigationMode == Helpers::NM_LoopSameDirectoryLevel) {
-		sNavigation = _T("LoopSameFolderLevel");
+		sNavigation = L"LoopSameFolderLevel";
 	}
 	else if (eNavigationMode == Helpers::NM_LoopSubDirectories) {
-		sNavigation = _T("LoopSubFolders");
+		sNavigation = L"LoopSubFolders";
 	}
-	WriteString(_T("FolderNavigation"), sNavigation);
+	WriteString(L"FolderNavigation", sNavigation);
 
-	LPCTSTR sSorting = _T("FileName");
+	LPCWSTR sSorting = L"FileName";
 	if (eFileSorting == Helpers::FS_CreationTime) {
-		sSorting = _T("CreationDate");
+		sSorting = L"CreationDate";
 	} else if (eFileSorting == Helpers::FS_LastModTime) {
-		sSorting = _T("LastModDate");
+		sSorting = L"LastModDate";
 	} else if (eFileSorting == Helpers::FS_Random) {
-		sSorting = _T("Random");
+		sSorting = L"Random";
 	} else if (eFileSorting == Helpers::FS_FileSize) {
-		sSorting = _T("FileSize");
+		sSorting = L"FileSize";
 	}
-	WriteString(_T("FileDisplayOrder"), sSorting);
+	WriteString(L"FileDisplayOrder", sSorting);
 
-	WriteBool(_T("FileSortAscending"), isSortedAscending);
+	WriteBool(L"FileSortAscending", isSortedAscending);
 
-	WriteString(_T("AutoZoomMode"), GetAutoZoomModeString(eAutoZoomMode));
-	WriteString(_T("AutoZoomModeFullscreen"), GetAutoZoomModeString(eAutoZoomModeFullScreen));
+	WriteString(L"AutoZoomMode", GetAutoZoomModeString(eAutoZoomMode));
+	WriteString(L"AutoZoomModeFullscreen", GetAutoZoomModeString(eAutoZoomModeFullScreen));
 
-	WriteBool(_T("ShowNavPanel"), bShowNavPanel);
+	WriteBool(L"ShowNavPanel", bShowNavPanel);
 
-	WriteBool(_T("HighQualityResampling"), GetProcessingFlag(eProcFlags, PFLAG_HighQualityResampling));
-	WriteBool(_T("KeepParameters"), GetProcessingFlag(eProcFlags, PFLAG_KeepParams));
-	WriteBool(_T("ShowFileName"), bShowFileName);
-	WriteBool(_T("ShowFileInfo"), bShowFileInfo);
+	WriteBool(L"HighQualityResampling", GetProcessingFlag(eProcFlags, PFLAG_HighQualityResampling));
+	WriteBool(L"KeepParameters", GetProcessingFlag(eProcFlags, PFLAG_KeepParams));
+	WriteBool(L"ShowFileName", bShowFileName);
+	WriteBool(L"ShowFileInfo", bShowFileInfo);
 
-	WriteString(_T("SlideShowTransitionEffect"), Helpers::ConvertTransitionEffectToString(eSlideShowTransitionEffect));
+	WriteString(L"SlideShowTransitionEffect", Helpers::ConvertTransitionEffectToString(eSlideShowTransitionEffect));
 
 	m_bUserINIExists = true;
 	ReadWriteableINISettings();
@@ -552,7 +552,7 @@ void CSettingsProvider::SaveCopyRenamePattern(const CString& sPattern) {
 	MakeSureUserINIExists();
 
 	m_sCopyRenamePattern = sPattern;
-	WriteString(_T("CopyRenamePattern"), sPattern);
+	WriteString(L"CopyRenamePattern", sPattern);
 
 	m_bUserINIExists = true;
 }
@@ -566,13 +566,13 @@ void CSettingsProvider::SaveStickyWindowRect(CRect rect, bool bMaximized) {
 		}
 		if (bRectChanged) {
 			const int BUFF_SIZE = 64;
-			TCHAR buff[BUFF_SIZE];
-			_sntprintf(buff, BUFF_SIZE, _T("%d %d %d %d"), rect.left, rect.top, rect.right, rect.bottom);
-			WriteString(_T("StickyWindowRect"), buff);
+			WCHAR buff[BUFF_SIZE];
+			_snwprintf(buff, BUFF_SIZE, L"%d %d %d %d", rect.left, rect.top, rect.right, rect.bottom);
+			WriteString(L"StickyWindowRect", buff);
 			m_stickyWindowRect = rect;
 		}
 		if (bMaxChanged) {
-			WriteBool(_T("StickyWindowMaximized"), bMaximized);
+			WriteBool(L"StickyWindowMaximized", bMaximized);
 			m_bStickyWindowMaximized = bMaximized;
 		}
 		m_bUserINIExists = true;
@@ -580,7 +580,7 @@ void CSettingsProvider::SaveStickyWindowRect(CRect rect, bool bMaximized) {
 }
 
 bool CSettingsProvider::ExistsUserINI() {
-	LPCTSTR sINIFileName = GetUserINIFileName();
+	LPCWSTR sINIFileName = GetUserINIFileName();
 	return ::GetFileAttributes(sINIFileName) != INVALID_FILE_ATTRIBUTES;
 }
 
@@ -589,7 +589,7 @@ void CSettingsProvider::CopyUserINIFromTemplate() {
 		return; // no user INI file
 	}
 
-	LPCTSTR sINIFileName = GetUserINIFileName();
+	LPCWSTR sINIFileName = GetUserINIFileName();
 	::CreateDirectory(Helpers::JPEGViewAppDataPath(), NULL);
 	::CopyFile(GetINITemplateName(), sINIFileName, TRUE);
 }
@@ -600,29 +600,29 @@ void CSettingsProvider::UpdateUserSettings() {
 	}
 
 	CString sINIFileName = CString(GetUserINIFileName());
-	::DeleteFile(sINIFileName + _T(".old"));
+	::DeleteFile(sINIFileName + L".old");
 	if (!ExistsUserINI()) {
 		CopyUserINIFromTemplate();
 		return;
 	}
 
 	const int BUFFER_LEN = 16000;
-	TCHAR* buffer = new TCHAR[BUFFER_LEN];
-	if (::GetPrivateProfileString(SECTION_NAME, NULL, _T(""), buffer, BUFFER_LEN, sINIFileName) == BUFFER_LEN - 2) {
+	WCHAR* buffer = new WCHAR[BUFFER_LEN];
+	if (::GetPrivateProfileString(SECTION_NAME, NULL, L"", buffer, BUFFER_LEN, sINIFileName) == BUFFER_LEN - 2) {
 		// buffer was too small, maybe INI file corrupt, do not touch
 		delete[] buffer;
 		return;
 	}
 
-	CString newINIFileName = sINIFileName + _T(".new");
+	CString newINIFileName = sINIFileName + L".new";
 	if (!::CopyFile(GetINITemplateName(), newINIFileName, FALSE)){
 		delete[] buffer;
 		return;
 	}
 
-	TCHAR* currentKey = buffer;
+	WCHAR* currentKey = buffer;
 	while (*currentKey != 0) {
-		CString value = GetString(currentKey, _T(""));
+		CString value = GetString(currentKey, L"");
 		if (!::WritePrivateProfileString(SECTION_NAME, currentKey, value, newINIFileName)) {
 			delete[] buffer;
 			return;
@@ -633,7 +633,7 @@ void CSettingsProvider::UpdateUserSettings() {
 	}
 
 	delete[] buffer;
-	if (::MoveFile(sINIFileName, sINIFileName + _T(".old"))) {
+	if (::MoveFile(sINIFileName, sINIFileName + L".old")) {
 		::MoveFile(newINIFileName, sINIFileName);
 	}
 }
@@ -651,9 +651,9 @@ int CSettingsProvider::DeleteOpenWithCommand(CUserCommand* pCommand) {
 
 	if ((size_t)index < m_openWithCommands.size()) {
 		CString sKey;
-		sKey.Format(_T("OpenWith%d"), pCommand->GetIndex());
+		sKey.Format(L"OpenWith%d", pCommand->GetIndex());
 
-		WriteString(sKey, _T("[deleted]"));
+		WriteString(sKey, L"[deleted]");
 
 		m_openWithCommands.remove(pCommand);
 		delete pCommand;
@@ -672,7 +672,7 @@ void CSettingsProvider::AddOpenWithCommand(const CString& sCommandString) {
 	m_openWithCommands.push_back(pNewCommand);
 
 	CString sKey;
-	sKey.Format(_T("OpenWith%d"), m_nNextOpenWithIndex);
+	sKey.Format(L"OpenWith%d", m_nNextOpenWithIndex);
 
 	WriteString(sKey, sCommandString);
 
@@ -687,7 +687,7 @@ void CSettingsProvider::ChangeOpenWithCommand(CUserCommand* pCommand, const CStr
 	delete pCommand;
 
 	CString sKey;
-	sKey.Format(_T("OpenWith%d"), pChangedCommand->GetIndex());
+	sKey.Format(L"OpenWith%d", pChangedCommand->GetIndex());
 
 	WriteString(sKey, sCommandString);
 }
@@ -695,12 +695,12 @@ void CSettingsProvider::ChangeOpenWithCommand(CUserCommand* pCommand, const CStr
 CString CSettingsProvider::ReplacePlaceholdersFileNameFormat(const CString& sFileNameFormat) {
 	// needed because a file name may contains the original placeholders from INI file
 	CString sNewString = sFileNameFormat;
-	sNewString.Replace(_T("%filename%"), _T("<f>"));
-	sNewString.Replace(_T("%filepath%"), _T("<p>"));
-	sNewString.Replace(_T("%index%"), _T("<i>"));
-	sNewString.Replace(_T("%zoom%"), _T("<z>"));
-	sNewString.Replace(_T("%size%"), _T("<s>"));
-	sNewString.Replace(_T("%filesize%"), _T("<l>"));
+	sNewString.Replace(L"%filename%", L"<f>");
+	sNewString.Replace(L"%filepath%", L"<p>");
+	sNewString.Replace(L"%index%", L"<i>");
+	sNewString.Replace(L"%zoom%", L"<z>");
+	sNewString.Replace(L"%size%", L"<s>");
+	sNewString.Replace(L"%filesize%", L"<l>");
 	return sNewString;
 }
 
@@ -718,22 +718,22 @@ void CSettingsProvider::MakeSureUserINIExists() {
 
 CString CSettingsProvider::GetINITemplateName() {
 	CString defaultGlobalIniName = m_sEXEPath + DEFAULT_INI_FILE_NAME;
-	CString localizedTemplate = CNLS::GetLocalizedFileName(defaultGlobalIniName, _T(""), _T("tpl"), Language());
+	CString localizedTemplate = CNLS::GetLocalizedFileName(defaultGlobalIniName, L"", L"tpl", Language());
 	if (::GetFileAttributes(localizedTemplate) != INVALID_FILE_ATTRIBUTES) {
 		return localizedTemplate;
 	}
-	return defaultGlobalIniName + _T(".tpl");
+	return defaultGlobalIniName + L".tpl";
 }
 
-LPCTSTR CSettingsProvider::ReadUserIniString(LPCTSTR key) {
+LPCWSTR CSettingsProvider::ReadUserIniString(LPCWSTR key) {
 	return ReadIniString(key, m_sIniNameUser, m_pUserKeys, m_pIniUserSectionBuffer);
 }
 
-LPCTSTR CSettingsProvider::ReadGlobalIniString(LPCTSTR key) {
+LPCWSTR CSettingsProvider::ReadGlobalIniString(LPCWSTR key) {
 	return ReadIniString(key, m_sIniNameGlobal, m_pGlobalKeys, m_pIniGlobalSectionBuffer);
 }
 
-LPCTSTR CSettingsProvider::ReadIniString(LPCTSTR key, LPCTSTR fileName, IniHashMap*& keyMap, TCHAR*& pBuffer) {
+LPCWSTR CSettingsProvider::ReadIniString(LPCWSTR key, LPCWSTR fileName, IniHashMap*& keyMap, WCHAR*& pBuffer) {
 	if (keyMap == NULL) {
 		keyMap = new IniHashMap();
 		ReadIniFile(fileName, keyMap, pBuffer);
@@ -747,7 +747,7 @@ LPCTSTR CSettingsProvider::ReadIniString(LPCTSTR key, LPCTSTR fileName, IniHashM
 	}
 }
 
-void CSettingsProvider::ReadIniFile(LPCTSTR fileName, IniHashMap* keyMap, TCHAR*& pBuffer) {
+void CSettingsProvider::ReadIniFile(LPCWSTR fileName, IniHashMap* keyMap, WCHAR*& pBuffer) {
 	int bufferSize = 1024 * 2;
 
 	pBuffer = NULL;
@@ -755,17 +755,17 @@ void CSettingsProvider::ReadIniFile(LPCTSTR fileName, IniHashMap* keyMap, TCHAR*
 	do {
 		delete[] pBuffer;
 		bufferSize = bufferSize * 2;
-		pBuffer = new TCHAR[bufferSize];
+		pBuffer = new WCHAR[bufferSize];
 		actualSize = ::GetPrivateProfileSection(SECTION_NAME, pBuffer, bufferSize, fileName);
 	} while (actualSize == bufferSize - 2);
 
-	LPTSTR current = pBuffer;
+	LPWSTR current = pBuffer;
 	// TODO not sure why the original author manually parses the file instead of using GetPrivateProfileString/Int APIs
 	while (*current != 0) {
 		while (*current != 0 && _istspace(*current)) current++;
-		LPCTSTR key = current;
-		while (*current != 0 && !_istspace(*current) && *current != _T('=')) current++;
-		LPCTSTR value = current;
+		LPCWSTR key = current;
+		while (*current != 0 && !_istspace(*current) && *current != L'=') current++;
+		LPCWSTR value = current;
 		if (*current != 0) {
 			*current++ = 0;
 			while (*current != 0 && _istspace(*current)) current++;
@@ -774,65 +774,65 @@ void CSettingsProvider::ReadIniFile(LPCTSTR fileName, IniHashMap* keyMap, TCHAR*
 		if (*key != 0) {
 			(*keyMap)[key] = value;
 		}
-		current += _tcslen(value) + 1;
+		current += wcslen(value) + 1;
 	}
 }
 
-CString CSettingsProvider::GetString(LPCTSTR sKey, LPCTSTR sDefault) {
+CString CSettingsProvider::GetString(LPCWSTR sKey, LPCWSTR sDefault) {
 	if (m_bUserINIExists) {
 		// try first user path
-		LPCTSTR value = ReadUserIniString(sKey);
+		LPCWSTR value = ReadUserIniString(sKey);
 		if (value != NULL) {
 			return CString(value);
 		}
 	}
 	// finally global path if not found in user path
-	LPCTSTR value = ReadGlobalIniString(sKey);
+	LPCWSTR value = ReadGlobalIniString(sKey);
 	if (value == NULL) {
 		return CString(sDefault);
 	}
 	return CString(value);
 }
 
-int CSettingsProvider::GetInt(LPCTSTR sKey, int nDefault, int nMin, int nMax) {
-	CString s = GetString(sKey, _T(""));
+int CSettingsProvider::GetInt(LPCWSTR sKey, int nDefault, int nMin, int nMax) {
+	CString s = GetString(sKey, L"");
 	if (s.IsEmpty()) {
 		return nDefault;
 	}
-	int nValue = (int)_wtof((LPCTSTR)s);
+	int nValue = (int)_wtof((LPCWSTR)s);
 	return min(nMax, max(nMin, nValue));
 }
 
-double CSettingsProvider::GetDouble(LPCTSTR sKey, double dDefault, double dMin, double dMax) {
-	CString s = GetString(sKey, _T(""));
+double CSettingsProvider::GetDouble(LPCWSTR sKey, double dDefault, double dMin, double dMax) {
+	CString s = GetString(sKey, L"");
 	if (s.IsEmpty()) {
 		return dDefault;
 	}
-	double dValue = _wtof((LPCTSTR)s);
+	double dValue = _wtof((LPCWSTR)s);
 	return min(dMax, max(dMin, dValue));
 }
 
-bool CSettingsProvider::GetBool(LPCTSTR sKey, bool bDefault) {
-	CString s = GetString(sKey, _T(""));
+bool CSettingsProvider::GetBool(LPCWSTR sKey, bool bDefault) {
+	CString s = GetString(sKey, L"");
 	if (s.IsEmpty()) {
 		return bDefault;
 	}
-	if (s.CompareNoCase(_T("true")) == 0) {
+	if (s.CompareNoCase(L"true") == 0) {
 		return true;
-	} else if (s.CompareNoCase(_T("false")) == 0) {
+	} else if (s.CompareNoCase(L"false") == 0) {
 		return false;
 	} else {
 		return bDefault;
 	}
 }
 
-CRect CSettingsProvider::GetRect(LPCTSTR sKey, const CRect& defaultRect) {
-	CString s = GetString(sKey, _T(""));
+CRect CSettingsProvider::GetRect(LPCWSTR sKey, const CRect& defaultRect) {
+	CString s = GetString(sKey, L"");
 	if (s.IsEmpty()) {
 		return defaultRect;
 	}
 	int nLeft, nTop, nRight, nBottom;
-	if (_stscanf((LPCTSTR)s, _T(" %d %d %d %d "), &nLeft, &nTop, &nRight, &nBottom) == 4) {
+	if (swscanf((LPCWSTR)s, L" %d %d %d %d ", &nLeft, &nTop, &nRight, &nBottom) == 4) {
 		CRect newRect = CRect(nLeft, nTop, nRight, nBottom);
 		newRect.NormalizeRect();
 		return newRect;
@@ -841,13 +841,13 @@ CRect CSettingsProvider::GetRect(LPCTSTR sKey, const CRect& defaultRect) {
 	}
 }
 
-CSize CSettingsProvider::GetSize(LPCTSTR sKey, const CSize& defaultSize) {
-	CString s = GetString(sKey, _T(""));
+CSize CSettingsProvider::GetSize(LPCWSTR sKey, const CSize& defaultSize) {
+	CString s = GetString(sKey, L"");
 	if (s.IsEmpty()) {
 		return defaultSize;
 	}
 	int nWidth, nHeight;
-	if (_stscanf((LPCTSTR)s, _T(" %d %d "), &nWidth, &nHeight) == 2) {
+	if (swscanf((LPCWSTR)s, L" %d %d ", &nWidth, &nHeight) == 2) {
 		nWidth = max(1, nWidth);
 		nHeight = max(1, nHeight);
 		return CSize(nWidth, nHeight);
@@ -856,28 +856,28 @@ CSize CSettingsProvider::GetSize(LPCTSTR sKey, const CSize& defaultSize) {
 	}
 }
 
-COLORREF CSettingsProvider::GetColor(LPCTSTR sKey, COLORREF defaultColor) {
+COLORREF CSettingsProvider::GetColor(LPCWSTR sKey, COLORREF defaultColor) {
 	int nRed, nGreen, nBlue;
-	CString sColor = GetString(sKey, _T(""));
+	CString sColor = GetString(sKey, L"");
 	if (sColor.IsEmpty()) {
 		return defaultColor;
 	}
-	if (_stscanf(sColor, _T(" %d %d %d"), &nRed, &nGreen, &nBlue) == 3) {
+	if (swscanf(sColor, L" %d %d %d", &nRed, &nGreen, &nBlue) == 3) {
 		return RGB(nRed, nGreen, nBlue);
 	} else {
 		return defaultColor;
 	}
 }
 
-Helpers::EAutoZoomMode CSettingsProvider::GetAutoZoomMode(LPCTSTR sKey, Helpers::EAutoZoomMode defaultZoomMode) {
-	CString sAutoZoomMode = GetString(sKey, _T("FitNoZoom"));
-	if (sAutoZoomMode.CompareNoCase(_T("Fit")) == 0) {
+Helpers::EAutoZoomMode CSettingsProvider::GetAutoZoomMode(LPCWSTR sKey, Helpers::EAutoZoomMode defaultZoomMode) {
+	CString sAutoZoomMode = GetString(sKey, L"FitNoZoom");
+	if (sAutoZoomMode.CompareNoCase(L"Fit") == 0) {
 		return Helpers::ZM_FitToScreen;
 	}
-	else if (sAutoZoomMode.CompareNoCase(_T("Fill")) == 0) {
+	else if (sAutoZoomMode.CompareNoCase(L"Fill") == 0) {
 		return Helpers::ZM_FillScreen;
 	}
-	else if (sAutoZoomMode.CompareNoCase(_T("FillNoZoom")) == 0) {
+	else if (sAutoZoomMode.CompareNoCase(L"FillNoZoom") == 0) {
 		return Helpers::ZM_FillScreenNoZoom;
 	}
 	else {
@@ -885,35 +885,35 @@ Helpers::EAutoZoomMode CSettingsProvider::GetAutoZoomMode(LPCTSTR sKey, Helpers:
 	}
 }
 
-LPCTSTR CSettingsProvider::GetAutoZoomModeString(Helpers::EAutoZoomMode autoZoomMode) {
+LPCWSTR CSettingsProvider::GetAutoZoomModeString(Helpers::EAutoZoomMode autoZoomMode) {
 	if (autoZoomMode == Helpers::ZM_FillScreen) {
-		return _T("Fill");
+		return L"Fill";
 	}
 	else if (autoZoomMode == Helpers::ZM_FitToScreen) {
-		return _T("Fit");
+		return L"Fit";
 	}
 	else if (autoZoomMode == Helpers::ZM_FillScreenNoZoom) {
-		return _T("FillNoZoom");
+		return L"FillNoZoom";
 	}
-	return _T("FitNoZoom");
+	return L"FitNoZoom";
 }
 
-void CSettingsProvider::WriteString(LPCTSTR sKey, LPCTSTR sString) {
+void CSettingsProvider::WriteString(LPCWSTR sKey, LPCWSTR sString) {
 	::WritePrivateProfileString(SECTION_NAME, sKey, sString, m_sIniNameUser);
 }
 
-void CSettingsProvider::WriteDouble(LPCTSTR sKey, double dValue) {
-	TCHAR buff[32];
-	_stprintf_s(buff, 32, _T("%.2f"), dValue);
+void CSettingsProvider::WriteDouble(LPCWSTR sKey, double dValue) {
+	WCHAR buff[32];
+	swprintf_s(buff, 32, L"%.2f", dValue);
 	WriteString(sKey, buff);
 }
 
-void CSettingsProvider::WriteBool(LPCTSTR sKey, bool bValue) {
-	WriteString(sKey, bValue ? _T("true") : _T("false"));
+void CSettingsProvider::WriteBool(LPCWSTR sKey, bool bValue) {
+	WriteString(sKey, bValue ? L"true" : L"false");
 }
 
-void CSettingsProvider::WriteInt(LPCTSTR sKey, int nValue) {
-	TCHAR buff[32];
-	_stprintf_s(buff, 32, _T("%d"), nValue);
+void CSettingsProvider::WriteInt(LPCWSTR sKey, int nValue) {
+	WCHAR buff[32];
+	swprintf_s(buff, 32, L"%d", nValue);
 	WriteString(sKey, buff);
 }

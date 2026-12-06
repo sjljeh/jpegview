@@ -16,11 +16,11 @@
 // Helpers
 //////////////////////////////////////////////////////////////////////////////////////////////
 
-static HANDLE CreateSiblingTempFile(LPCTSTR sTargetFileName, CString& sTempFileName) {
+static HANDLE CreateSiblingTempFile(LPCWSTR sTargetFileName, CString& sTempFileName) {
 	DWORD pid = ::GetCurrentProcessId();
 	DWORD tick = ::GetTickCount();
 	for (unsigned int attempt = 0; attempt < 100; ++attempt) {
-		sTempFileName.Format(_T("%s.%x.%u.tmp"), sTargetFileName, (unsigned int)(pid ^ tick), attempt);
+		sTempFileName.Format(L"%s.%x.%u.tmp", sTargetFileName, (unsigned int)(pid ^ tick), attempt);
 		HANDLE hFile = ::CreateFile(sTempFileName, GENERIC_WRITE, 0, NULL, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, NULL);
 		if (hFile != INVALID_HANDLE_VALUE) {
 			return hFile;
@@ -33,7 +33,7 @@ static HANDLE CreateSiblingTempFile(LPCTSTR sTargetFileName, CString& sTempFileN
 	return INVALID_HANDLE_VALUE;
 }
 
-static bool WriteBufferAtomically(LPCTSTR sFileName, const void* pBuffer, size_t nLengthBytes) {
+static bool WriteBufferAtomically(LPCWSTR sFileName, const void* pBuffer, size_t nLengthBytes) {
 	if (pBuffer == NULL || nLengthBytes == 0) {
 		return false;
 	}
@@ -115,14 +115,14 @@ static uint8* FindFirstJPEGMarker(void* pJPEGStream, int nStreamLength) {
 
 // Inserts the specified string as a JPEG comment into the JPEG stream. Returns NULL in case of errors, a new JPEG stream otherwise
 // The string is written as UTF-8
-static uint8* InsertCommentBlock(void* pJPEGStream, int& nStreamLength, LPCTSTR comment) {
+static uint8* InsertCommentBlock(void* pJPEGStream, int& nStreamLength, LPCWSTR comment) {
 	const int MAX_COMMENT_LEN = 4096;
 	uint8* pFirstJPGMarker = FindFirstJPEGMarker(pJPEGStream, nStreamLength);
 	if (pFirstJPGMarker == NULL) {
 		return NULL;
 	}
 
-	int numberOfCharsToConvert = min(MAX_COMMENT_LEN, (int)_tcslen(comment));
+	int numberOfCharsToConvert = min(MAX_COMMENT_LEN, (int)wcslen(comment));
 	int utf8Length = ::WideCharToMultiByte(CP_UTF8, 0, comment, numberOfCharsToConvert, NULL, 0, NULL, NULL);
 	if (utf8Length <= 0 || utf8Length > 65533) {
 		return NULL;
@@ -202,7 +202,7 @@ static int GetJFIFBlockLength(unsigned char* pJPEGStream, int nStreamLength) {
 }
 
 // Returns the compressed JPEG stream that must be freed by the caller. NULL in case of error.
-static void* CompressAndSave(LPCTSTR sFileName, CJPEGImage * pImage, 
+static void* CompressAndSave(LPCWSTR sFileName, CJPEGImage * pImage, 
 							 void* pData, int nWidth, int nHeight, int nQuality, int& nJPEGStreamLen, 
 							 bool& tjFreeNeeded, bool bCopyEXIF, bool bDeleteThumbnail) {
 	nJPEGStreamLen = 0;
@@ -262,7 +262,7 @@ static void* CompressAndSave(LPCTSTR sFileName, CJPEGImage * pImage,
 	}
 
 	// Take over existing JPEG comment from the old image
-	LPCTSTR sComment = pImage->GetJPEGComment();
+	LPCWSTR sComment = pImage->GetJPEGComment();
 	if (sComment != NULL && sComment[0] != 0) {
 		uint8* pNewStream = RemoveExistingCommentSegment(pTargetStream, nJPEGStreamLen);
 		if (pNewStream != NULL) {
@@ -289,7 +289,7 @@ static void* CompressAndSave(LPCTSTR sFileName, CJPEGImage * pImage,
 }
 
 // pData must point to 24 bit BGR DIB
-static bool SaveWebP(LPCTSTR sFileName, void* pData, int nWidth, int nHeight, bool bUseLosslessWEBP) {
+static bool SaveWebP(LPCWSTR sFileName, void* pData, int nWidth, int nHeight, bool bUseLosslessWEBP) {
 	bool bSuccess = false;
 	uint8* pOutput = NULL;
 	try {
@@ -309,7 +309,7 @@ static bool SaveWebP(LPCTSTR sFileName, void* pData, int nWidth, int nHeight, bo
 }
 
 // pData must point to 24 bit BGR DIB
-static bool SaveQOI(LPCTSTR sFileName, void* pData, int nWidth, int nHeight) {
+static bool SaveQOI(LPCWSTR sFileName, void* pData, int nWidth, int nHeight) {
 	bool bSuccess = false;
 	uint8* pOutput = NULL;
 	try {
@@ -359,7 +359,7 @@ static int GetEncoderClsid(const WCHAR* format, CLSID* pClsid) {
 }
 
 // Saves the given 24 bpp DIB data to the file name given using GDI+
-static bool SaveGDIPlus(LPCTSTR sFileName, EImageFormat eFileFormat, void* pData, int nWidth, int nHeight) {
+static bool SaveGDIPlus(LPCWSTR sFileName, EImageFormat eFileFormat, void* pData, int nWidth, int nHeight) {
 	Gdiplus::Bitmap* pBitmap = new Gdiplus::Bitmap(nWidth, nHeight, Helpers::DoPadding(nWidth*3, 4), PixelFormat24bppRGB, (BYTE*)pData);
 	if (pBitmap->GetLastStatus() != Gdiplus::Ok) {
 		delete pBitmap;
@@ -415,7 +415,7 @@ static bool SaveGDIPlus(LPCTSTR sFileName, EImageFormat eFileFormat, void* pData
 // CSaveImage
 //////////////////////////////////////////////////////////////////////////////////////////////
 
-bool CSaveImage::SaveImage(LPCTSTR sFileName, CJPEGImage * pImage, const CImageProcessingParams& procParams,
+bool CSaveImage::SaveImage(LPCWSTR sFileName, CJPEGImage * pImage, const CImageProcessingParams& procParams,
 			 EProcessingFlags eFlags, bool bFullSize, bool bUseLosslessWEBP, bool bCreateParameterDBEntry) {
 	pImage->EnableDimming(false);
 
@@ -500,7 +500,7 @@ bool CSaveImage::SaveImage(LPCTSTR sFileName, CJPEGImage * pImage, const CImageP
 	return bSuccess;
 }
 
-bool CSaveImage::SaveImage(LPCTSTR sFileName, CJPEGImage * pImage, bool bUseLosslessWEBP)
+bool CSaveImage::SaveImage(LPCWSTR sFileName, CJPEGImage * pImage, bool bUseLosslessWEBP)
 {
 	CImageProcessingParams paramsNotUsed;
 	return SaveImage(sFileName, pImage, paramsNotUsed, PFLAG_None, false, bUseLosslessWEBP, false);

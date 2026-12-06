@@ -34,7 +34,7 @@ static bool IsAlphaChannelValid(int width, int height, uint32* pImageData)
 }
 
 
-CJPEGImage* CReaderTGA::ReadTgaImage(LPCTSTR strFileName, COLORREF backgroundColor, bool& bOutOfMemory) {
+CJPEGImage* CReaderTGA::ReadTgaImage(LPCWSTR strFileName, COLORREF backgroundColor, bool& bOutOfMemory) {
 
 	bOutOfMemory = false;
 
@@ -51,7 +51,7 @@ CJPEGImage* CReaderTGA::ReadTgaImage(LPCTSTR strFileName, COLORREF backgroundCol
 	int stride = 0;						// The stride (channels * width)
 
 	// Open a file pointer to the targa file and check if it was found and opened 
-	if((pFile = _tfopen(strFileName, _T("rb"))) == NULL) 
+	if((pFile = _wfopen(strFileName, L"rb")) == NULL) 
 	{
 		return NULL;
 	}

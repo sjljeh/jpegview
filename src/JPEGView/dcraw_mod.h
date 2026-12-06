@@ -9,7 +9,7 @@
 class CReaderRAW
 {
 public:
-	static CJPEGImage* ReadRawImage(LPCTSTR strFileName, bool& bOutOfMemory);
+	static CJPEGImage* ReadRawImage(LPCWSTR strFileName, bool& bOutOfMemory);
 private:
 	CReaderRAW(void);
 };

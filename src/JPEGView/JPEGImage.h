@@ -258,16 +258,16 @@ public:
 
 	// Restores the initial parameters to the parameters dependent on the directory (not the file)
 	// Outputs the processing flags set for this directory
-	void RestoreInitialParameters(LPCTSTR sFileName, const CImageProcessingParams& imageProcParams, 
+	void RestoreInitialParameters(LPCWSTR sFileName, const CImageProcessingParams& imageProcParams, 
 		EProcessingFlags & procFlags, int nRotation, double dZoom, CPoint offsets, CSize targetSize, CSize monitorSize);
 
 	// Gets the processing parameters and flags according to param DB or file path.
-	void GetFileParams(LPCTSTR sFileName, EProcessingFlags& eFlags, CImageProcessingParams& params) const;
+	void GetFileParams(LPCWSTR sFileName, EProcessingFlags& eFlags, CImageProcessingParams& params) const;
 
 	// To be called after creation of the object to initialize the initial processing parameters.
 	// Input are the global defaults for the processing parameters, output (in pParams) are the
 	// processing parameters for this file (maybe different from the global ones)
-	void SetFileDependentProcessParams(LPCTSTR sFileName, CProcessParams* pParams);
+	void SetFileDependentProcessParams(LPCWSTR sFileName, CProcessParams* pParams);
 
 	// Sets the regions of the returned DIB that are dimmed out (set dimRects to NULL for no dimming)
 	void SetDimRects(const CDimRect* dimRects, int numberOfRects);
@@ -324,8 +324,8 @@ public:
 	bool IsRotationByEXIF() const { return m_bRotationByEXIF; }
 
 	// Sets and gets the JPEG comment of this image (COM marker).
-	void SetJPEGComment(LPCTSTR sComment) { m_sJPEGComment = CString(sComment); }
-	LPCTSTR GetJPEGComment() { return m_sJPEGComment; }
+	void SetJPEGComment(LPCWSTR sComment) { m_sJPEGComment = CString(sComment); }
+	LPCWSTR GetJPEGComment() { return m_sJPEGComment; }
 
 	// Gets the metadata for RAW camera images, NULL if none
 	CRawMetadata* GetRawMetadata() { return m_pRawMetadata; }
@@ -499,7 +499,7 @@ private:
 	bool ConvertSrcTo4Channels();
 
 	// Gets the processing flags according to the inclusion/exclusion list in INI file
-	EProcessingFlags GetProcFlagsIncludeExcludeFolders(LPCTSTR sFileName, EProcessingFlags procFlags) const;
+	EProcessingFlags GetProcFlagsIncludeExcludeFolders(LPCWSTR sFileName, EProcessingFlags procFlags) const;
 
 	// Return size of original image if the image would be rotated the given amount
 	CSize SizeAfterRotation(const CRotationParams& rotationParams);

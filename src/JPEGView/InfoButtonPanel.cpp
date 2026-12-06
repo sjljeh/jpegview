@@ -19,7 +19,7 @@ CInfoButtonPanel::CInfoButtonPanel(HWND hWnd, INotifiyMouseCapture* pNotifyMouse
 	m_nWidth = 0;
 	m_nHeight = (int)(WNDBUTTON_PANEL_HEIGHT*m_fDPIScale);
 
-	CButtonCtrl* pInfoBtn = AddUserPaintButton(ID_btnEXIFInfo, CNLS::GetString(_T("Display image (EXIF) information")), &PaintInfoBtn);
+	CButtonCtrl* pInfoBtn = AddUserPaintButton(ID_btnEXIFInfo, CNLS::GetString(L"Display image (EXIF) information"), &PaintInfoBtn);
 	pInfoBtn->SetExtendedActiveArea(CRect(-2, -2, 0, 0));
 }
 
@@ -55,8 +55,8 @@ void CInfoButtonPanel::RepositionAll() {
 
 void CInfoButtonPanel::PaintInfoBtn(void* /*pContext*/, const CRect& rect, CDC& dc) {
 	CFont font;
-	font.CreatePointFont(min(rect.Width() * 6, 160), _T("Courier New"), dc, true, true);
+	font.CreatePointFont(min(rect.Width() * 6, 160), L"Courier New", dc, true, true);
 	HFONT oldFont = dc.SelectFont(font);
-	dc.DrawText(_T("i"), 1, (LPRECT)&rect, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOCLIP);
+	dc.DrawText(L"i", 1, (LPRECT)&rect, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOCLIP);
 	dc.SelectFont(oldFont);
 }

@@ -27,42 +27,42 @@ CNavigationPanel::CNavigationPanel(HWND hWnd, INotifiyMouseCapture* pNotifyMouse
 	m_keyMap = keyMap;
 	m_pFullScreenMode = pFullScreenMode;
 
-	AddUserPaintButton(ID_btnHome, GetTooltip(keyMap, _T("Show first image in folder"), IDM_FIRST), &PaintHomeBtn);
-	AddUserPaintButton(ID_btnPrev, GetTooltip(keyMap, _T("Show previous image"), IDM_PREV), &PaintPrevBtn);
+	AddUserPaintButton(ID_btnHome, GetTooltip(keyMap, L"Show first image in folder", IDM_FIRST), &PaintHomeBtn);
+	AddUserPaintButton(ID_btnPrev, GetTooltip(keyMap, L"Show previous image", IDM_PREV), &PaintPrevBtn);
 	AddGap(ID_gap1, 4);
-	AddUserPaintButton(ID_btnNext, GetTooltip(keyMap, _T("Show next image"), IDM_NEXT), &PaintNextBtn);
-	AddUserPaintButton(ID_btnEnd, GetTooltip(keyMap, _T("Show last image in folder"), IDM_LAST), &PaintEndBtn);
+	AddUserPaintButton(ID_btnNext, GetTooltip(keyMap, L"Show next image", IDM_NEXT), &PaintNextBtn);
+	AddUserPaintButton(ID_btnEnd, GetTooltip(keyMap, L"Show last image in folder", IDM_LAST), &PaintEndBtn);
 	AddGap(ID_gap2, 8);
 	if (CSettingsProvider::This().AllowFileDeletion()) {
-		AddUserPaintButton(ID_btnDelete, GetTooltip(keyMap, _T("Delete image file"),
+		AddUserPaintButton(ID_btnDelete, GetTooltip(keyMap, L"Delete image file",
 			keyMap->GetKeyStringForCommand(IDM_MOVE_TO_RECYCLE_BIN).IsEmpty() ? IDM_MOVE_TO_RECYCLE_BIN_CONFIRM : IDM_MOVE_TO_RECYCLE_BIN), &PaintDeleteBtn); 
 		AddGap(ID_gap3, 8);
 	}
-	AddUserPaintButton(ID_btnZoomMode, GetTooltip(keyMap, _T("Zoom mode (drag mouse to zoom)"), IDM_ZOOM_MODE), &PaintZoomModeBtn);
+	AddUserPaintButton(ID_btnZoomMode, GetTooltip(keyMap, L"Zoom mode (drag mouse to zoom)", IDM_ZOOM_MODE), &PaintZoomModeBtn);
 	AddUserPaintButton(ID_btnFitToScreen, &ZoomFitToggleTooltip, &PaintZoomFitToggleBtn, NULL, this);
 	AddUserPaintButton(ID_btnWindowMode, &WindowModeTooltip, &PaintWindowModeBtn, NULL, this);
 	AddGap(ID_gap4, 8);
-	AddUserPaintButton(ID_btnRotateCW, GetTooltip(keyMap, _T("Rotate image 90 deg clockwise"), IDM_ROTATE_90), &PaintRotateCWBtn);
-	AddUserPaintButton(ID_btnRotateCCW, GetTooltip(keyMap, _T("Rotate image 90 deg counter-clockwise"), IDM_ROTATE_270), &PaintRotateCCWBtn);
-	AddUserPaintButton(ID_btnRotateFree, GetTooltip(keyMap, _T("Rotate image by user-defined angle"), IDM_ROTATE), &PaintFreeRotBtn);
-	AddUserPaintButton(ID_btnPerspectiveCorrection, GetTooltip(keyMap, _T("Correct converging lines (perspective correction)"), IDM_PERSPECTIVE), &PaintPerspectiveBtn);
+	AddUserPaintButton(ID_btnRotateCW, GetTooltip(keyMap, L"Rotate image 90 deg clockwise", IDM_ROTATE_90), &PaintRotateCWBtn);
+	AddUserPaintButton(ID_btnRotateCCW, GetTooltip(keyMap, L"Rotate image 90 deg counter-clockwise", IDM_ROTATE_270), &PaintRotateCCWBtn);
+	AddUserPaintButton(ID_btnRotateFree, GetTooltip(keyMap, L"Rotate image by user-defined angle", IDM_ROTATE), &PaintFreeRotBtn);
+	AddUserPaintButton(ID_btnPerspectiveCorrection, GetTooltip(keyMap, L"Correct converging lines (perspective correction)", IDM_PERSPECTIVE), &PaintPerspectiveBtn);
 	AddGap(ID_gap5, 8);
-	AddUserPaintButton(ID_btnKeepParams, GetTooltip(keyMap, _T("Keep processing parameters between images"), IDM_KEEP_PARAMETERS), &PaintKeepParamsBtn);
-	AddUserPaintButton(ID_btnLandscapeMode, GetTooltip(keyMap, _T("Landscape picture enhancement mode"), IDM_LANDSCAPE_MODE), &PaintLandscapeModeBtn);
+	AddUserPaintButton(ID_btnKeepParams, GetTooltip(keyMap, L"Keep processing parameters between images", IDM_KEEP_PARAMETERS), &PaintKeepParamsBtn);
+	AddUserPaintButton(ID_btnLandscapeMode, GetTooltip(keyMap, L"Landscape picture enhancement mode", IDM_LANDSCAPE_MODE), &PaintLandscapeModeBtn);
 	AddGap(ID_gap6, 16);
-	AddUserPaintButton(ID_btnShowInfo, GetTooltip(keyMap, _T("Display image (EXIF) information"), IDM_SHOW_FILEINFO), &PaintInfoBtn);
+	AddUserPaintButton(ID_btnShowInfo, GetTooltip(keyMap, L"Display image (EXIF) information", IDM_SHOW_FILEINFO), &PaintInfoBtn);
 
 	m_nOptimalWidth = PanelRect().Width();
 }
 
-CString CNavigationPanel::GetTooltip(CKeyMap* keyMap, LPCTSTR tooltip, int command)
+CString CNavigationPanel::GetTooltip(CKeyMap* keyMap, LPCWSTR tooltip, int command)
 {
 	CString shortCut = keyMap->GetKeyStringForCommand(command);
 	if (shortCut.IsEmpty()) {
 		return CString(CNLS::GetString(tooltip));
 	}
 	CString result;
-	result.Format(_T("%s (%s)"), CNLS::GetString(tooltip), (LPCTSTR)shortCut);
+	result.Format(L"%s (%s)", CNLS::GetString(tooltip), (LPCWSTR)shortCut);
 	return result;
 }
 
@@ -267,9 +267,9 @@ void CNavigationPanel::PaintZoomToFitBtn(void* /*pContext*/, const CRect& rect, 
 
 void CNavigationPanel::PaintZoomTo1to1Btn(void* /*pContext*/, const CRect& rect, CDC& dc) {
 	CFont font;
-	font.CreatePointFont(min(rect.Width() * 3, 80), _T("Microsoft Sans Serif"), dc, true, false);
+	font.CreatePointFont(min(rect.Width() * 3, 80), L"Microsoft Sans Serif", dc, true, false);
 	HFONT oldFont = dc.SelectFont(font);
-	dc.DrawText(_T("1:1"), 3, (LPRECT)&rect, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOCLIP);
+	dc.DrawText(L"1:1", 3, (LPRECT)&rect, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOCLIP);
 	dc.SelectFont(oldFont);
 }
 
@@ -385,30 +385,30 @@ void CNavigationPanel::PaintLandscapeModeBtn(void* /*pContext*/, const CRect& re
 
 void CNavigationPanel::PaintInfoBtn(void* /*pContext*/, const CRect& rect, CDC& dc) {
 	CFont font;
-	font.CreatePointFont(min(rect.Width() * 6, 160), _T("Times New Roman"), dc, false, true);
+	font.CreatePointFont(min(rect.Width() * 6, 160), L"Times New Roman", dc, false, true);
 	HFONT oldFont = dc.SelectFont(font);
-	dc.DrawText(_T("i"), 1, (LPRECT)&rect, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOCLIP);
+	dc.DrawText(L"i", 1, (LPRECT)&rect, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOCLIP);
 	dc.SelectFont(oldFont);
 }
 
 static CString staticTooltip;
 
-LPCTSTR CNavigationPanel::WindowModeTooltip(void* pContext) {
+LPCWSTR CNavigationPanel::WindowModeTooltip(void* pContext) {
 	CNavigationPanel* pNavPanel = (CNavigationPanel*)pContext;
 	if (*(pNavPanel->m_pFullScreenMode)) {
-		staticTooltip = pNavPanel->GetTooltip(pNavPanel->m_keyMap, _T("Window mode"), IDM_FULL_SCREEN_MODE);
+		staticTooltip = pNavPanel->GetTooltip(pNavPanel->m_keyMap, L"Window mode", IDM_FULL_SCREEN_MODE);
 	} else {
-		staticTooltip = pNavPanel->GetTooltip(pNavPanel->m_keyMap, _T("Full screen mode"), IDM_FULL_SCREEN_MODE);
+		staticTooltip = pNavPanel->GetTooltip(pNavPanel->m_keyMap, L"Full screen mode", IDM_FULL_SCREEN_MODE);
 	}
 	return staticTooltip;
 }
 
-LPCTSTR CNavigationPanel::ZoomFitToggleTooltip(void* pContext) {
+LPCWSTR CNavigationPanel::ZoomFitToggleTooltip(void* pContext) {
 	CNavigationPanel* pNavPanel = (CNavigationPanel*)pContext;
 	if (pNavPanel->m_isCurrentImageFitToScreen(pNavPanel->m_pDecisionMethodParam)) {
-		staticTooltip = pNavPanel->GetTooltip(pNavPanel->m_keyMap, _T("Actual size of image"), IDM_TOGGLE_FIT_TO_SCREEN_100_PERCENTS);
+		staticTooltip = pNavPanel->GetTooltip(pNavPanel->m_keyMap, L"Actual size of image", IDM_TOGGLE_FIT_TO_SCREEN_100_PERCENTS);
 	} else {
-		staticTooltip = pNavPanel->GetTooltip(pNavPanel->m_keyMap, _T("Fit image to screen"), IDM_TOGGLE_FIT_TO_SCREEN_100_PERCENTS);
+		staticTooltip = pNavPanel->GetTooltip(pNavPanel->m_keyMap, L"Fit image to screen", IDM_TOGGLE_FIT_TO_SCREEN_100_PERCENTS);
 	}
 	return staticTooltip;
 }

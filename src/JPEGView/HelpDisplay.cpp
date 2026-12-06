@@ -11,7 +11,7 @@ CHelpDisplay::CHelpDisplay(CDC & dc) : m_dc(dc) {
 	m_fScaling = HelpersGUI::ScreenScaling;
 	CSize size;
 	HelpersGUI::SelectDefaultGUIFont(dc);
-	dc.GetTextExtent(_T("teststring"), 10, &size);
+	dc.GetTextExtent(L"teststring", 10, &size);
 	m_nTab1 =  (int) (size.cx * 2.1f);
 	m_nTab2 = (int) (size.cx * 4.2f);
 	m_nSizeX = m_nSizeY = m_nIncY = 0;
@@ -20,29 +20,29 @@ CHelpDisplay::CHelpDisplay(CDC & dc) : m_dc(dc) {
 CHelpDisplay::~CHelpDisplay() {
 }
 
-void CHelpDisplay::AddLine(LPCTSTR sLine) {
+void CHelpDisplay::AddLine(LPCWSTR sLine) {
 	AddTextLine(colorLines, colorInfo, sLine, NULL, NULL);
 }
 
-bool CHelpDisplay::AddLine(LPCTSTR sKey, LPCTSTR sHelp) {
-	if (sKey != NULL && _tcscmp(sKey, _T("n.a.")) != 0) {
+bool CHelpDisplay::AddLine(LPCWSTR sKey, LPCWSTR sHelp) {
+	if (sKey != NULL && wcscmp(sKey, L"n.a.") != 0) {
 		AddTextLine(colorLines, colorInfo, sKey, NULL, sHelp);
 		return true;
 	}
 	return false;
 }
 
-bool CHelpDisplay::AddLineInfo(LPCTSTR sKey, LPCTSTR sInfo, LPCTSTR sHelp) {
-	if (sKey != NULL && _tcscmp(sKey, _T("n.a.")) != 0) {
+bool CHelpDisplay::AddLineInfo(LPCWSTR sKey, LPCWSTR sInfo, LPCWSTR sHelp) {
+	if (sKey != NULL && wcscmp(sKey, L"n.a.") != 0) {
 		AddTextLine(colorLines, colorInfo, sKey, sInfo, sHelp);
 		return true;
 	}
 	return false;
 }
 
-bool CHelpDisplay::AddLineInfo(LPCTSTR sKey, bool bInfo, LPCTSTR sHelp) {
-	if (sKey != NULL && _tcscmp(sKey, _T("n.a.")) != 0) {
-		AddTextLine(colorLines, bInfo ? colorInfoLight : colorInfo, sKey, bInfo ? CNLS::GetString(_T("on")) : CNLS::GetString(_T("off")), sHelp);
+bool CHelpDisplay::AddLineInfo(LPCWSTR sKey, bool bInfo, LPCWSTR sHelp) {
+	if (sKey != NULL && wcscmp(sKey, L"n.a.") != 0) {
+		AddTextLine(colorLines, bInfo ? colorInfoLight : colorInfo, sKey, bInfo ? CNLS::GetString(L"on") : CNLS::GetString(L"off"), sHelp);
 		return true;
 	}
 	return false;
@@ -114,7 +114,7 @@ void CHelpDisplay::Show() {
 	m_dc.FillRect(CRect(fullRect.left, nStartY, fullRect.right, nStartY + m_nIncY), brushBk1);
 }
 
-void CHelpDisplay::AddTextLine(COLORREF color, COLORREF colorinfo, LPCTSTR key, LPCTSTR info, LPCTSTR help) {
+void CHelpDisplay::AddTextLine(COLORREF color, COLORREF colorinfo, LPCWSTR key, LPCWSTR info, LPCWSTR help) {
 	m_nSizeX = 0;
 	m_lines.push_back(TextLine(color, colorinfo, key, info, help));
 }

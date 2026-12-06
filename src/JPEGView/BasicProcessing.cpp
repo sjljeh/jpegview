@@ -23,7 +23,7 @@
 
 // holds last resize timing info
 static std::mutex s_timingInfoMutex;
-static TCHAR s_TimingInfo[256];
+static WCHAR s_TimingInfo[256];
 
 static inline bool CalcElementCount(int nWidth, int nHeight, size_t nElemSize, size_t& nOutCount) {
 	if (nWidth <= 0 || nHeight <= 0 || nElemSize == 0) {
@@ -2604,7 +2604,7 @@ void* SampleDown_HQ_MMX_SSE_Core(CSize fullTargetSize, CPoint fullTargetOffset, 
 
 	{
 		std::lock_guard<std::mutex> lock(s_timingInfoMutex);
-		_stprintf_s(s_TimingInfo, 256, _T("Create: %.2f, Filter1: %.2f, Rotate: %.2f, Filter2: %.2f, Rotate: %.2f"), t2 - t1, t3 - t2, t4 - t3, t5 - t4, t6 - t5);
+		swprintf_s(s_TimingInfo, 256, L"Create: %.2f, Filter1: %.2f, Rotate: %.2f, Filter2: %.2f, Rotate: %.2f", t2 - t1, t3 - t2, t4 - t3, t5 - t4, t6 - t5);
 	}
 	
 	return pTargetDIB;
@@ -2672,7 +2672,7 @@ void* SampleDown_HQ_AVX_Core(CSize fullTargetSize, CPoint fullTargetOffset, CSiz
 
 	{
 		std::lock_guard<std::mutex> lock(s_timingInfoMutex);
-		_stprintf_s(s_TimingInfo, 256, _T("Create: %.2f, Filter1: %.2f, Rotate: %.2f, Filter2: %.2f, Rotate: %.2f"), t2 - t1, t3 - t2, t4 - t3, t5 - t4, t6 - t5);
+		swprintf_s(s_TimingInfo, 256, L"Create: %.2f, Filter1: %.2f, Rotate: %.2f, Filter2: %.2f, Rotate: %.2f", t2 - t1, t3 - t2, t4 - t3, t5 - t4, t6 - t5);
 	}
 
 	return pTargetDIB;

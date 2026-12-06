@@ -16,14 +16,14 @@ bool CFileDesc::sm_bSortAscending = true;
 Helpers::ENavigationMode CFileList::sm_eMode = Helpers::NM_LoopDirectory;
 
 // Helper to add the current file of filefind object to the list
-static void AddToFileList(std::list<CFileDesc> & fileList, CFindFile & fileFind, LPCTSTR expectedExtension) {
+static void AddToFileList(std::list<CFileDesc> & fileList, CFindFile & fileFind, LPCWSTR expectedExtension) {
 	if (!fileFind.IsDirectory()) {
 		if (expectedExtension != NULL) {
 			// compare if the extension is the expected extension
 			// this is required because a strange behavior of CFindFile: If searching for "*.tif", .tiff files are also found
 			CString fileName = fileFind.GetFileName();
-			int lastDot = fileName.ReverseFind(_T('.'));
-			if (_tcsicmp(((LPCTSTR)fileName) + lastDot + 1, expectedExtension) != 0) {
+			int lastDot = fileName.ReverseFind(L'.');
+			if (_wcsicmp(((LPCWSTR)fileName) + lastDot + 1, expectedExtension) != 0) {
 				return;
 			}
 		}
@@ -41,11 +41,11 @@ static bool s_bUseLogicalStringCompareValid = false;
 // Used by method below
 static bool IsNoLogicalStrCmpSetInRegistryHive(HKEY hKeyRoot) {
 	HKEY key;
-	if (RegOpenKeyEx(hKeyRoot, _T("Software\\Microsoft\\Windows\\CurrentVersion\\Policies\\Explorer"), 0, KEY_READ, &key) == ERROR_SUCCESS) {
+	if (RegOpenKeyEx(hKeyRoot, L"Software\\Microsoft\\Windows\\CurrentVersion\\Policies\\Explorer", 0, KEY_READ, &key) == ERROR_SUCCESS) {
 		DWORD value;
 		DWORD size = sizeof(DWORD);
 		DWORD type;
-		if (RegQueryValueEx(key, _T("NoStrCmpLogical"), NULL, &type, (LPBYTE)&value, &size) == ERROR_SUCCESS) {
+		if (RegQueryValueEx(key, L"NoStrCmpLogical", NULL, &type, (LPBYTE)&value, &size) == ERROR_SUCCESS) {
 			if (type == REG_DWORD) {
 				RegCloseKey(key);
 				return value == 1;
@@ -73,7 +73,7 @@ static bool UseLogicalStringCompare() {
 
 CFileDesc::CFileDesc(const CString & sName, const FILETIME* lastModTime, const FILETIME* creationTime, __int64 fileSize) {
 	m_sName = sName;
-	m_sTitle = (LPCTSTR)m_sName + sName.ReverseFind(_T('\\')) + 1;
+	m_sTitle = (LPCWSTR)m_sName + sName.ReverseFind(L'\\') + 1;
 	memcpy(&m_lastModTime, lastModTime, sizeof(FILETIME));
 	memcpy(&m_creationTime, creationTime, sizeof(FILETIME));
 	m_nRandomOrderNumber = rand();
@@ -101,7 +101,7 @@ bool CFileDesc::SortAscending(const CFileDesc& other) const {
 			// according to the numbers to place 'File9' before 'File10'
 			return StrCmpLogicalW(m_sTitle, other.m_sTitle) < 0;
 		} else {
-			return _tcsicoll(m_sTitle, other.m_sTitle) < 0;
+			return _wcsicoll(m_sTitle, other.m_sTitle) < 0;
 		}
 	}
 }
@@ -111,9 +111,9 @@ bool CFileDesc::operator < (const CFileDesc& other) const {
 }
 
 
-void CFileDesc::SetName(LPCTSTR sNewName) {
+void CFileDesc::SetName(LPCWSTR sNewName) {
 	m_sName = sNewName;
-	m_sTitle = (LPCTSTR)m_sName + m_sName.ReverseFind(_T('\\')) + 1;
+	m_sTitle = (LPCWSTR)m_sName + m_sName.ReverseFind(L'\\') + 1;
 }
 
 void CFileDesc::SetModificationDate(const FILETIME& lastModDate) {
@@ -127,15 +127,15 @@ void CFileDesc::SetModificationDate(const FILETIME& lastModDate) {
 // image file types supported internally (there are additional endings for RAW and WIC - these come from INI file)
 // NOTE: when adding more supported filetypes, update installer to add another extension for "SupportedTypes"
 static const int cnNumEndingsInternal = 18;
-static const TCHAR* csFileEndingsInternal[cnNumEndingsInternal] = {_T("jpg"), _T("jpeg"), _T("jfif"), _T("bmp"), _T("png"),
-	_T("tif"), _T("tiff"), _T("gif"), _T("webp"), _T("jxl"), _T("avif"), _T("heif"), _T("heic"), _T("hif"), _T("tga"), _T("qoi"), _T("psd"), _T("psb") };
+static const WCHAR* csFileEndingsInternal[cnNumEndingsInternal] = {L"jpg", L"jpeg", L"jfif", L"bmp", L"png",
+	L"tif", L"tiff", L"gif", L"webp", L"jxl", L"avif", L"heif", L"heic", L"hif", L"tga", L"qoi", L"psd", L"psb" };
 // supported camera RAW formats
-static const TCHAR* csFileEndingsRAW = _T("*.pef;*.dng;*.crw;*.nef;*.cr2;*.mrw;*.rw2;*.orf;*.x3f;*.arw;*.kdc;*.nrw;*.dcr;*.sr2;*.raf;*.kc2;*.erf;*.3fr;*.raw;*.mef;*.mos;*.mdc;*.cr3");
+static const WCHAR* csFileEndingsRAW = L"*.pef;*.dng;*.crw;*.nef;*.cr2;*.mrw;*.rw2;*.orf;*.x3f;*.arw;*.kdc;*.nrw;*.dcr;*.sr2;*.raf;*.kc2;*.erf;*.3fr;*.raw;*.mef;*.mos;*.mdc;*.cr3";
 
 
 static const int MAX_ENDINGS = 96;
 static int nNumEndings;
-static LPCTSTR* sFileEndings;
+static LPCWSTR* sFileEndings;
 
 __declspec(dllimport) bool __stdcall WICPresent(void);
 
@@ -149,20 +149,20 @@ static bool WICPresentGuarded(void) {
 }
 
 // Parses a semicolon separated list of file endings of the form "*.nef;*.cr2;*.dng"
-static void ParseAndAddFileEndings(LPCTSTR sEndings) {
-	if (_tcslen(sEndings) > 2) {
-		LPTSTR buffer = new TCHAR[_tcslen(sEndings) + 1]; // this buffer will not be freed deliberately!
-		_tcscpy(buffer, sEndings);
-		LPTSTR sStart = buffer, sCurrent = buffer;
+static void ParseAndAddFileEndings(LPCWSTR sEndings) {
+	if (wcslen(sEndings) > 2) {
+		LPWSTR buffer = new WCHAR[wcslen(sEndings) + 1]; // this buffer will not be freed deliberately!
+		wcscpy(buffer, sEndings);
+		LPWSTR sStart = buffer, sCurrent = buffer;
 		while (*sCurrent != 0 && nNumEndings < MAX_ENDINGS) {
-			while (*sCurrent != 0 && *sCurrent != _T(';')) {
+			while (*sCurrent != 0 && *sCurrent != L';') {
 				sCurrent++;
 			}
-			if (*sCurrent == _T(';')) {
+			if (*sCurrent == L';') {
 				*sCurrent = 0;
 				sCurrent++;
 			}
-			if (_tcslen(sStart) > 2) {
+			if (wcslen(sStart) > 2) {
 				sFileEndings[nNumEndings++] = sStart + 2;
 			}
 			sStart = sCurrent;
@@ -172,15 +172,15 @@ static void ParseAndAddFileEndings(LPCTSTR sEndings) {
 
 // Gets all supported file endings, including the ones from WIC.
 // The length of the returned list is nNumEndings
-static LPCTSTR* GetSupportedFileEndingList() {
+static LPCWSTR* GetSupportedFileEndingList() {
 	if (sFileEndings == NULL) {
-		sFileEndings = new LPCTSTR[MAX_ENDINGS];
+		sFileEndings = new LPCWSTR[MAX_ENDINGS];
 		for (nNumEndings = 0; nNumEndings < cnNumEndingsInternal; nNumEndings++) {
 			sFileEndings[nNumEndings] = csFileEndingsInternal[nNumEndings];
 		}
 
-		LPCTSTR sFileEndingsWIC = CSettingsProvider::This().FilesProcessedByWIC();
-		if (_tcslen(sFileEndingsWIC) > 2 && WICPresentGuarded()) {
+		LPCWSTR sFileEndingsWIC = CSettingsProvider::This().FilesProcessedByWIC();
+		if (wcslen(sFileEndingsWIC) > 2 && WICPresentGuarded()) {
 			ParseAndAddFileEndings(sFileEndingsWIC);
 		}
 		ParseAndAddFileEndings(CSettingsProvider::This().FileEndingsRAW());
@@ -198,17 +198,17 @@ CFileList::CFileList(const CString & sInitialFile, CDirectoryWatcher & directory
 	m_sInitialFile = sInitialFile;
 	m_nLevel = nLevel;
 	m_next = m_prev = NULL;
-	int nPos = sInitialFile.ReverseFind(_T('\\'));
-	m_sDirectory = (nPos > 0) ? sInitialFile.Left(nPos) : _T(""); // the backslash is stripped away!
-	nPos = sInitialFile.ReverseFind(_T('.'));
+	int nPos = sInitialFile.ReverseFind(L'\\');
+	m_sDirectory = (nPos > 0) ? sInitialFile.Left(nPos) : L""; // the backslash is stripped away!
+	nPos = sInitialFile.ReverseFind(L'.');
 	DWORD dwAttrs = ::GetFileAttributes(sInitialFile);
 	bool bIsDirectory = (dwAttrs != INVALID_FILE_ATTRIBUTES) && ((dwAttrs & FILE_ATTRIBUTE_DIRECTORY) != 0);
-	CString sExtensionInitialFile = (nPos > 0) ? sInitialFile.Right(sInitialFile.GetLength()-nPos-1) : _T("");
+	CString sExtensionInitialFile = (nPos > 0) ? sInitialFile.Right(sInitialFile.GetLength()-nPos-1) : L"";
 	sExtensionInitialFile.MakeLower();
 	bool bImageFile = !bIsDirectory && IsImageFile(sExtensionInitialFile);
-	if (!bIsDirectory && !bImageFile && !sExtensionInitialFile.IsEmpty() && _tcsstr(csFileEndingsRAW, _T("*.") + sExtensionInitialFile) != NULL) {
+	if (!bIsDirectory && !bImageFile && !sExtensionInitialFile.IsEmpty() && wcsstr(csFileEndingsRAW, L"*." + sExtensionInitialFile) != NULL) {
 		// initial file is a supported camera raw file but was excluded in INI file - add temporarily to file ending list
-		ParseAndAddFileEndings(_T("*.") + sExtensionInitialFile);
+		ParseAndAddFileEndings(L"*." + sExtensionInitialFile);
 		CSettingsProvider::This().AddTemporaryRAWFileEnding(sExtensionInitialFile);
 		bImageFile = true;
 	}
@@ -245,18 +245,18 @@ CFileList::~CFileList() {
 }
 
 CString CFileList::GetSupportedFileEndings() {
-	LPCTSTR* allFileEndings = GetSupportedFileEndingList();
+	LPCWSTR* allFileEndings = GetSupportedFileEndingList();
 	CString sList;
 	for (int i = 0; i < nNumEndings; i++) {
-		sList += _T("*.");
+		sList += L"*.";
 		sList += allFileEndings[i];
-		if (i+1 < nNumEndings) sList += _T(";");
+		if (i+1 < nNumEndings) sList += L";";
 	}
 	return sList;
 }
 
-void CFileList::Reload(LPCTSTR sFileName, bool clearForwardHistory) {
-	LPCTSTR sCurrent = sFileName;
+void CFileList::Reload(LPCWSTR sFileName, bool clearForwardHistory) {
+	LPCWSTR sCurrent = sFileName;
 	if (sCurrent == NULL) {
 		sCurrent = Current();
 		if (sCurrent == NULL) {
@@ -296,16 +296,16 @@ bool CFileList::CurrentFileExists() const {
 	return false;
 }
 
-bool CFileList::DriveHasRecycleBin(LPCTSTR filePath) {
-	TCHAR driveLetter[3];
-	if (_tcslen(filePath) < 3) return false;
+bool CFileList::DriveHasRecycleBin(LPCWSTR filePath) {
+	WCHAR driveLetter[3];
+	if (wcslen(filePath) < 3) return false;
 	driveLetter[0] = filePath[0];
 	driveLetter[1] = filePath[1];
 	driveLetter[2] = 0;
 
-	if (driveLetter[0] == _T('\\') && driveLetter[1] == _T('\\')) return false; // remote drive, no recycle bin
+	if (driveLetter[0] == L'\\' && driveLetter[1] == L'\\') return false; // remote drive, no recycle bin
 
-	CString recycleBin = CString((LPCTSTR(driveLetter))) + _T("\\$Recycle.Bin\\");
+	CString recycleBin = CString((LPCWSTR(driveLetter))) + L"\\$Recycle.Bin\\";
 
 	DWORD attributes = ::GetFileAttributes(recycleBin);
 	if (attributes == INVALID_FILE_ATTRIBUTES) return false;
@@ -314,12 +314,12 @@ bool CFileList::DriveHasRecycleBin(LPCTSTR filePath) {
 	return false; // this is not a directory!
 }
 
-bool CFileList::DeleteFile(LPCTSTR fileNameWithPath) const {
+bool CFileList::DeleteFile(LPCWSTR fileNameWithPath) const {
 	if (fileNameWithPath != NULL) {
 		// append a double null character
-		size_t len = _tcslen(fileNameWithPath);
-		std::vector<TCHAR> fileName(len + 2, 0);
-		memcpy(fileName.data(), fileNameWithPath, len * sizeof(TCHAR));
+		size_t len = wcslen(fileNameWithPath);
+		std::vector<WCHAR> fileName(len + 2, 0);
+		memcpy(fileName.data(), fileNameWithPath, len * sizeof(WCHAR));
 
 		SHFILEOPSTRUCT fileOp{};
 		fileOp.hwnd = NULL;
@@ -335,13 +335,13 @@ bool CFileList::DeleteFile(LPCTSTR fileNameWithPath) const {
 	return false;
 }
 
-void CFileList::FileHasRenamed(LPCTSTR sOldFileName, LPCTSTR sNewFileName) {
-	if (_tcsicmp(sOldFileName, m_sInitialFile) == 0) {
+void CFileList::FileHasRenamed(LPCWSTR sOldFileName, LPCWSTR sNewFileName) {
+	if (_wcsicmp(sOldFileName, m_sInitialFile) == 0) {
 		m_sInitialFile = sNewFileName;
 	}
 	std::list<CFileDesc>::iterator iter;
 	for (iter = m_fileList.begin( ); iter != m_fileList.end( ); iter++ ) {
-		if (_tcsicmp(sOldFileName, iter->GetName()) == 0) {
+		if (_wcsicmp(sOldFileName, iter->GetName()) == 0) {
 			iter->SetName(sNewFileName);
 		}
 	}
@@ -349,7 +349,7 @@ void CFileList::FileHasRenamed(LPCTSTR sOldFileName, LPCTSTR sNewFileName) {
 
 void CFileList::ModificationTimeChanged() {
 	if (m_iter != m_fileList.end()) {
-		LPCTSTR sName = m_iter->GetName();
+		LPCWSTR sName = m_iter->GetName();
 		HANDLE hFile = ::CreateFile(sName, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
 		if (hFile != INVALID_HANDLE_VALUE) {
 			FILETIME lastModTime;
@@ -441,11 +441,11 @@ void CFileList::Last() {
 }
 
 CFileList* CFileList::AwayFromCurrent() {
-	LPCTSTR sCurrentFile = Current();
-	LPCTSTR sNextFile = PeekNextPrev(1, true, false);
-	if (sCurrentFile == NULL || sNextFile == NULL || _tcscmp(sCurrentFile, sNextFile) == 0) {
+	LPCWSTR sCurrentFile = Current();
+	LPCWSTR sNextFile = PeekNextPrev(1, true, false);
+	if (sCurrentFile == NULL || sNextFile == NULL || wcscmp(sCurrentFile, sNextFile) == 0) {
 		CFileList* pFileList = Prev();
-		if (Current() != NULL && sCurrentFile != NULL && _tcscmp(sCurrentFile, Current()) == 0) {
+		if (Current() != NULL && sCurrentFile != NULL && wcscmp(sCurrentFile, Current()) == 0) {
 			// not moved away, only one image
 			m_iter = m_fileList.end();
 		}
@@ -455,7 +455,7 @@ CFileList* CFileList::AwayFromCurrent() {
 	}
 }
 
-LPCTSTR CFileList::Current() const {
+LPCWSTR CFileList::Current() const {
 	if (m_iter != m_fileList.end()) {
 		return m_iter->GetName();
 	} else {
@@ -463,10 +463,10 @@ LPCTSTR CFileList::Current() const {
 	}
 }
 
-LPCTSTR CFileList::CurrentFileTitle() const {
-	LPCTSTR sCurrent = Current();
+LPCWSTR CFileList::CurrentFileTitle() const {
+	LPCWSTR sCurrent = Current();
 	if (sCurrent != NULL) {
-		LPCTSTR sTitle = _tcsrchr(sCurrent, _T('\\'));
+		LPCWSTR sTitle = wcsrchr(sCurrent, L'\\');
 		if (sTitle == NULL) sTitle = sCurrent; else sTitle++;
 		return sTitle;
 	} else {
@@ -474,7 +474,7 @@ LPCTSTR CFileList::CurrentFileTitle() const {
 	}
 }
 
-LPCTSTR CFileList::CurrentDirectory() const {
+LPCWSTR CFileList::CurrentDirectory() const {
 	if (m_sDirectory.GetLength() > 0) {
 		return m_sDirectory;
 	} else {
@@ -502,12 +502,12 @@ const FILETIME* CFileList::CurrentModificationTime() const {
 	}
 }
 
-LPCTSTR CFileList::PeekNextPrev(int nIndex, bool bForward, bool bToggle) {
+LPCWSTR CFileList::PeekNextPrev(int nIndex, bool bForward, bool bToggle) {
 	if (bToggle) {
 		return (m_nMarkedIndexShow == 0) ? m_sMarkedFile : m_sMarkedFileCurrent;
 	} else {
 		std::list<CFileDesc>::iterator thisIter = m_iter;
-		LPCTSTR sFileName;
+		LPCWSTR sFileName;
 		if (nIndex != 0) {
 			CFileList* pFL = bForward ? Next() : Prev();
 			sFileName = pFL->PeekNextPrev(nIndex-1, bForward, bToggle);
@@ -549,10 +549,10 @@ void CFileList::SetNavigationMode(Helpers::ENavigationMode eMode) {
 }
 
 void CFileList::MarkCurrentFile() {
-	LPCTSTR sCurrent = Current();
+	LPCWSTR sCurrent = Current();
 	if (::GetFileAttributes(sCurrent) != INVALID_FILE_ATTRIBUTES) {
 		m_sMarkedFile = CString(sCurrent);
-		m_sMarkedFileCurrent = _T("");
+		m_sMarkedFileCurrent = L"";
 		m_nMarkedIndexShow = -1;
 	}
 }
@@ -565,7 +565,7 @@ void CFileList::ToggleBetweenMarkedAndCurrentFile() {
 	if (m_nMarkedIndexShow == -1) {
 		m_nMarkedIndexShow = 0;
 	}
-	LPCTSTR sNewFile = (m_nMarkedIndexShow == 0) ? m_sMarkedFile : m_sMarkedFileCurrent;
+	LPCWSTR sNewFile = (m_nMarkedIndexShow == 0) ? m_sMarkedFile : m_sMarkedFileCurrent;
 	if (sNewFile[0] == 0) {
 		return;
 	}
@@ -574,8 +574,8 @@ void CFileList::ToggleBetweenMarkedAndCurrentFile() {
 	}
 
 	m_sInitialFile = sNewFile;
-	int nPos = m_sInitialFile.ReverseFind(_T('\\'));
-	m_sDirectory = (nPos > 0) ? m_sInitialFile.Left(nPos) : _T(""); // the backslash is stripped away!
+	int nPos = m_sInitialFile.ReverseFind(L'\\');
+	m_sDirectory = (nPos > 0) ? m_sInitialFile.Left(nPos) : L""; // the backslash is stripped away!
 
 	DeleteHistory();
 	Reload(m_sInitialFile);
@@ -585,7 +585,7 @@ void CFileList::ToggleBetweenMarkedAndCurrentFile() {
 
 bool CFileList::CanOpenCurrentFileForReading() const
 {
-	LPCTSTR sCurrentFile = Current();
+	LPCWSTR sCurrentFile = Current();
 	if (sCurrentFile != NULL && sCurrentFile[0] != 0) {
 		HANDLE hFile = ::CreateFile(sCurrentFile, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
 		if (hFile != INVALID_HANDLE_VALUE) {
@@ -633,13 +633,13 @@ void CFileList::MoveIterToLast() {
 }
 
 std::list<CFileDesc>::iterator CFileList::FindFile(const CString& sName) {
-	int nStart = sName.ReverseFind(_T('\\')) + 1;
+	int nStart = sName.ReverseFind(L'\\') + 1;
 	if (nStart == sName.GetLength()) {
 		return m_fileList.begin();
 	}
 	std::list<CFileDesc>::iterator iter;
 	for (iter = m_fileList.begin( ); iter != m_fileList.end( ); iter++ ) {
-		if (_tcsicmp((LPCTSTR)sName + nStart, iter->GetTitle()) == 0) {
+		if (_wcsicmp((LPCWSTR)sName + nStart, iter->GetTitle()) == 0) {
 			return iter;
 		}
 	}
@@ -655,7 +655,7 @@ CFileList* CFileList::WrapToNextImage() {
 	if (sm_eMode == Helpers::NM_LoopDirectory) {
 		return NULL;
 	} else if (sm_eMode == Helpers::NM_LoopSameDirectoryLevel) {
-		int nPos = m_sDirectory.ReverseFind(_T('\\'));
+		int nPos = m_sDirectory.ReverseFind(L'\\');
 		if (nPos <= 0) {
 			return NULL; // root dir - no siblings
 		}
@@ -696,7 +696,7 @@ CFileList* CFileList::WrapToNextImage() {
 			}
 		}
 	} else if (sm_eMode == Helpers::NM_LoopSubDirectories) {
-		CFileList* pFileList = FindFileRecursively(m_sDirectory, _T(""), false, m_nLevel, 0);
+		CFileList* pFileList = FindFileRecursively(m_sDirectory, L"", false, m_nLevel, 0);
 		return pFileList;
 	}
 	return NULL;
@@ -731,7 +731,7 @@ CFileList* CFileList::FindFileRecursively (const CString& sDirectory, const CStr
 		std::list<CString>::iterator iter;
 		for (iter = dirList.begin( ); iter != dirList.end( ); iter++ ) {
 			if (bStart) {
-				CFileList* pFileList = FindFileRecursively(sDirectory + "\\" + *iter, _T(""), true, nLevel+1, nRecursion+1);
+				CFileList* pFileList = FindFileRecursively(sDirectory + "\\" + *iter, L"", true, nLevel+1, nRecursion+1);
 				if (pFileList != NULL) {
 					return pFileList;
 				}
@@ -751,8 +751,8 @@ CFileList* CFileList::FindFileRecursively (const CString& sDirectory, const CStr
 		return NULL; // this branch is not containing any images
 	} else {
 		// backtrack
-		int nPos = sDirectory.ReverseFind(_T('\\'));
-		CString sParentDir = (nPos > 0) ? sDirectory.Left(nPos) : _T("");
+		int nPos = sDirectory.ReverseFind(L'\\');
+		CString sParentDir = (nPos > 0) ? sDirectory.Left(nPos) : L"";
 		CString sThisDir = sDirectory.Right(sDirectory.GetLength() - nPos - 1);
 		return FindFileRecursively(sParentDir, sThisDir, false, nLevel - 1, max(0, nRecursion - 1));
 	}
@@ -779,15 +779,15 @@ CFileList* CFileList::GotoFirstShown() {
 	if (sm_eMode == Helpers::NM_LoopDirectory)
 		return this;
 
-	LPCTSTR thisFile, prevFile;
-	LPCTSTR firstFile = Current();
+	LPCWSTR thisFile, prevFile;
+	LPCWSTR firstFile = Current();
 	CFileList* pThis = this;
 	do {
 		thisFile = pThis->Current();
 		CFileList* pPrev = pThis->Prev();
 		pThis = pPrev;
 		prevFile = pThis->Current();
-	} while (thisFile != NULL && prevFile != NULL && firstFile != NULL && _tcscmp(thisFile, prevFile) != 0 && _tcscmp(prevFile, firstFile) != 0);
+	} while (thisFile != NULL && prevFile != NULL && firstFile != NULL && wcscmp(thisFile, prevFile) != 0 && wcscmp(prevFile, firstFile) != 0);
 
 	return pThis;
 }
@@ -817,9 +817,9 @@ void CFileList::FindFiles() {
 	m_fileList.clear();
 	if (!m_sDirectory.IsEmpty()) {
 		CFindFile fileFind;
-		LPCTSTR* allFileEndings = GetSupportedFileEndingList();
+		LPCWSTR* allFileEndings = GetSupportedFileEndingList();
 		for (int i = 0; i < nNumEndings; i++) {
-			if (fileFind.FindFile(m_sDirectory + _T("\\*.") + allFileEndings[i])) {
+			if (fileFind.FindFile(m_sDirectory + L"\\*." + allFileEndings[i])) {
 				AddToFileList(m_fileList, fileFind, allFileEndings[i]);
 				while (fileFind.FindNextFile()) {
 					AddToFileList(m_fileList, fileFind, allFileEndings[i]);
@@ -845,7 +845,7 @@ void CFileList::VerifyFiles() {
 bool CFileList::IsImageFile(const CString & sEnding) {
 	CString sEndingLC = sEnding;
 	sEndingLC.MakeLower();
-	LPCTSTR* allFileEndings = GetSupportedFileEndingList();
+	LPCWSTR* allFileEndings = GetSupportedFileEndingList();
 	for (int i = 0; i < nNumEndings; i++) {
 		if (allFileEndings[i] == sEndingLC) {
 			return true;
@@ -856,7 +856,7 @@ bool CFileList::IsImageFile(const CString & sEnding) {
 
 bool CFileList::TryReadingSlideShowList(const CString & sSlideShowFile) {
 	FILE *fptr;
-	if ((fptr = _tfopen(sSlideShowFile,_T("rb"))) == NULL) {
+	if ((fptr = _wfopen(sSlideShowFile,L"rb")) == NULL) {
 		return false;
 	}
 	// Try to detect if this is a UTF16 Unicode text file or a ANSI or UTF-8 coded file
@@ -896,7 +896,7 @@ bool CFileList::TryReadingSlideShowList(const CString & sSlideShowFile) {
 	if (bUTF8Marker || bIsUTF8EncodedXML) {
 		// UTF-8 encoded text file, open the file in UTF-8 mode, it will be read as Unicode
 		fclose(fptr);
-		if ((fptr = _tfopen(sSlideShowFile,_T("r, ccs=UTF-8"))) == NULL) {
+		if ((fptr = _wfopen(sSlideShowFile,L"r, ccs=UTF-8")) == NULL) {
 			return false;
 		}
 		if (bIsUTF8EncodedXML) {
@@ -917,7 +917,7 @@ bool CFileList::TryReadingSlideShowList(const CString & sSlideShowFile) {
 	if (bUnicode) nRealFileSizeChars = nRealFileSizeChars/2;
 
 	const int LINE_BUFF_SIZE = 512;
-	TCHAR lineBuff[LINE_BUFF_SIZE + 1];
+	WCHAR lineBuff[LINE_BUFF_SIZE + 1];
 	bool bValid = true;
 	int nTotalChars = 0;
 
@@ -934,7 +934,7 @@ bool CFileList::TryReadingSlideShowList(const CString & sSlideShowFile) {
 			}
 			bValid = nNumChars < 512 && !bIsNull;
 			if (bValid) {
-				memcpy(lineBuff, wideFileBuff, (pRunning - wideFileBuff)*sizeof(TCHAR));
+				memcpy(lineBuff, wideFileBuff, (pRunning - wideFileBuff)*sizeof(WCHAR));
 			}
 			wideFileBuff = pRunning+1;
 			nTotalChars++;
@@ -963,20 +963,20 @@ bool CFileList::TryReadingSlideShowList(const CString & sSlideShowFile) {
 		}
 		// one line in lineBuff, check if there is a valid file name
 		bool bRelativePath = false;
-		lineBuff[nNumChars] = _T('\n'); // force end
+		lineBuff[nNumChars] = L'\n'; // force end
 		lineBuff[nNumChars + 1] = 0; // terminate line string
-		TCHAR* pStart = _tcsstr(lineBuff, _T("\\\\"));
+		WCHAR* pStart = wcsstr(lineBuff, L"\\\\");
 		if (pStart == NULL) {
-			pStart = _tcsstr(lineBuff+1, _T(":\\"));
+			pStart = wcsstr(lineBuff+1, L":\\");
 			if (pStart != NULL) {
 				pStart--;
 			} else {
 				// try to find file name with relative path
-				LPCTSTR* allFileEndings = GetSupportedFileEndingList();
+				LPCWSTR* allFileEndings = GetSupportedFileEndingList();
 				for (int i = 0; i < nNumEndings; i++) {
-					pStart = Helpers::stristr(lineBuff, (LPCTSTR)(CString(_T(".")) + allFileEndings[i]));
+					pStart = Helpers::stristr(lineBuff, (LPCWSTR)(CString(L".") + allFileEndings[i]));
 					if (pStart != NULL) {
-						while (pStart >= lineBuff && *pStart != _T('"') && *pStart != _T('>')) pStart--;
+						while (pStart >= lineBuff && *pStart != L'"' && *pStart != L'>') pStart--;
 						pStart++;
 						bRelativePath = true;
 						break;
@@ -987,13 +987,13 @@ bool CFileList::TryReadingSlideShowList(const CString & sSlideShowFile) {
 		}
 		if (pStart != NULL) {
 			// extract file name and add to list of files to show
-			TCHAR* pEnd = pStart;
-			while (*pEnd != 0 && *pEnd != _T('\r') && *pEnd != _T('\n') && *pEnd != _T('"') && *pEnd != _T('<')) {
+			WCHAR* pEnd = pStart;
+			while (*pEnd != 0 && *pEnd != L'\r' && *pEnd != L'\n' && *pEnd != L'"' && *pEnd != L'<') {
 				pEnd++;
 			}
 			*pEnd = 0;
 			CFindFile fileFind;
-			CString sPath = bRelativePath ? (m_sDirectory + _T('\\') + pStart) : pStart;
+			CString sPath = bRelativePath ? (m_sDirectory + L'\\' + pStart) : pStart;
 			if (fileFind.FindFile(sPath)) {
 				AddToFileList(m_fileList, fileFind, NULL);
 			}

@@ -6,7 +6,7 @@ class CFileOpenDialog : public CFileDialog
 {
 public:
 	// The file extensions must be separated by pipe (|)
-	CFileOpenDialog(HWND parentWindow, LPCTSTR sInitialFileName, LPCTSTR sFileEndings, bool bFullScreen);
+	CFileOpenDialog(HWND parentWindow, LPCWSTR sInitialFileName, LPCWSTR sFileEndings, bool bFullScreen);
 
 	BEGIN_MSG_MAP(CFileOpenDialog)
 		MESSAGE_HANDLER(WM_INITDIALOG, OnInitDialog)

@@ -272,7 +272,7 @@ int CCropCtl::ShowCropContextMenu() {
 		return 0;
 	}
 	// Display the crop menu
-	HMENU hMenu = ::LoadMenu(_Module.m_hInst, _T("CropMenu"));
+	HMENU hMenu = ::LoadMenu(_Module.m_hInst, L"CropMenu");
 	int nMenuCmd = 0;
 	if (hMenu != NULL) {
 		HMENU hMenuTrackPopup = ::GetSubMenu(hMenu, 0);
@@ -292,15 +292,15 @@ int CCropCtl::ShowCropContextMenu() {
 
 		// set string to the user configured option
 		CString userCropString;
-		userCropString.Format(_T("%d : %d (") + CString(CNLS::GetString(_T("user-defined"))) + _T(")"), userCrop.cx, userCrop.cy);
+		userCropString.Format(L"%d : %d (" + CString(CNLS::GetString(L"user-defined")) + L")", userCrop.cx, userCrop.cy);
 		HelpersGUI::SetMenuTextById(hMenuCropMode, IDM_CROPMODE_USER, userCropString);
 
 		// set string to the actual image AR
 		CString sImageAR;
 #if _MSVC_LANG >= 201703L
-		sImageAR.Format(CString(CNLS::GetString(_T("Same as Image"))) + _T(" (%d : %d)"), m_sizeImageAspectRatio.cx, m_sizeImageAspectRatio.cy);
+		sImageAR.Format(CString(CNLS::GetString(L"Same as Image")) + L" (%d : %d)", m_sizeImageAspectRatio.cx, m_sizeImageAspectRatio.cy);
 #else
-		sImageAR = CNLS::GetString(_T("Same as Image"));
+		sImageAR = CNLS::GetString(L"Same as Image");
 #endif
 		HelpersGUI::SetMenuTextById(hMenuCropMode, IDM_CROPMODE_IMAGE, sImageAR);
 
@@ -384,7 +384,7 @@ void CCropCtl::TrackCroppingRect(int nX, int nY, Handle eHandle) {
 	// aka: TopRight moves the end, but doesn't move the start
 	// aka: BottomLeft moves the end, but doesn't move the start
 
-	CString a; a.Format(_T("m_startTrackMousePos x,y: %d,%d  cropstart x,y: %d,%d  cropend x,y: %d,%d  e-s x,y: %d,%d\n"),
+	CString a; a.Format(L"m_startTrackMousePos x,y: %d,%d  cropstart x,y: %d,%d  cropend x,y: %d,%d  e-s x,y: %d,%d\n",
 		m_startTrackMousePos.x - m_cropStart.x, m_startTrackMousePos.y - m_cropStart.y,
 		m_cropStart.x, m_cropStart.y,
 		m_cropEnd.x, m_cropEnd.y,
@@ -605,26 +605,26 @@ void CCropCtl::CropLossless() {
 
 	CString sCurrentFile = m_pMainDlg->CurrentFileName(false);
 
-	CFileDialog fileDlg(FALSE, _T(".jpg"), sCurrentFile, 
+	CFileDialog fileDlg(FALSE, L".jpg", sCurrentFile, 
 			OFN_EXPLORER | OFN_ENABLESIZING | OFN_HIDEREADONLY | OFN_NOREADONLYRETURN | OFN_OVERWRITEPROMPT,
-			Helpers::CReplacePipe(CString(_T("JPEG (*.jpg;*.jpeg)|*.jpg;*.jpeg|")) +
-			CNLS::GetString(_T("All Files")) + _T("|*.*|")), m_pMainDlg->GetHWND());
+			Helpers::CReplacePipe(CString(L"JPEG (*.jpg;*.jpeg)|*.jpg;*.jpeg|") +
+			CNLS::GetString(L"All Files") + L"|*.*|"), m_pMainDlg->GetHWND());
 
 	CString sDimension;
-	sDimension.Format(_T(" (%d x %d)"), cropRect.Width(), cropRect.Height());
-	CString sTitle = CNLS::GetString(_T("Save cropped image")) + sDimension;
+	sDimension.Format(L" (%d x %d)", cropRect.Width(), cropRect.Height());
+	CString sTitle = CNLS::GetString(L"Save cropped image") + sDimension;
 	fileDlg.m_ofn.lpstrTitle = sTitle;
 
 	if (IDOK == fileDlg.DoModal(m_pMainDlg->GetHWND())) {
-		LPCTSTR sInputFileName = m_pMainDlg->CurrentFileName(false);
-		LPCTSTR sCropFileName = fileDlg.m_szFileName;
+		LPCWSTR sInputFileName = m_pMainDlg->CurrentFileName(false);
+		LPCWSTR sCropFileName = fileDlg.m_szFileName;
 		CJPEGLosslessTransform::EResult eResult = CJPEGLosslessTransform::PerformCrop(sInputFileName, sCropFileName, cropRect);
 		if (eResult != CJPEGLosslessTransform::Success) {
-			::MessageBox(m_pMainDlg->GetHWND(), CString(CNLS::GetString(_T("Performing the lossless transformation failed!"))) + 
-				+ _T("\n") + CNLS::GetString(_T("Reason:")) + _T(" ") + HelpersGUI::LosslessTransformationResultToString(eResult),
-				CNLS::GetString(_T("Lossless JPEG transformations")), MB_OK | MB_ICONWARNING);
+			::MessageBox(m_pMainDlg->GetHWND(), CString(CNLS::GetString(L"Performing the lossless transformation failed!")) + 
+				+ L"\n" + CNLS::GetString(L"Reason:") + L" " + HelpersGUI::LosslessTransformationResultToString(eResult),
+				CNLS::GetString(L"Lossless JPEG transformations"), MB_OK | MB_ICONWARNING);
 		} else {
-			if (_tcscmp(sInputFileName, sCropFileName) == 0) {
+			if (wcscmp(sInputFileName, sCropFileName) == 0) {
 				m_pMainDlg->ExecuteCommand(IDM_RELOAD);
 			} else {
 				m_pMainDlg->GetFileList()->Reload();
@@ -736,7 +736,7 @@ void CCropCtl::SetMouseCursor(int nX, int nY) {
 		return;
 	}
 	Handle handle = HitHandle(nX, nY);
-	LPTSTR cursorId;
+	LPWSTR cursorId;
 	switch (handle) {
 		case HH_Border:
 			cursorId = IDC_SIZEALL;

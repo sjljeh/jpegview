@@ -18,7 +18,7 @@ public:
 	int GetKeyCode() const { return m_nKeyCode; }
 
 	// Gets the menu item text, null if command is not in the menu
-	LPCTSTR MenuItemText() const { return m_sMenuItemText.IsEmpty() ? (LPCTSTR)NULL : (LPCTSTR)m_sMenuItemText; }
+	LPCWSTR MenuItemText() const { return m_sMenuItemText.IsEmpty() ? (LPCWSTR)NULL : (LPCWSTR)m_sMenuItemText; }
 
 	// Returns if the current image and all cached image needs to be reloaded after executing the command
 	bool NeedsReloadAll() const { return m_bReloadAll; }
@@ -42,13 +42,13 @@ public:
 	CString GetExecutable() const;
 
 	// Checks if the command can execute by asking the user for confirmation if the command requires this
-	bool CanExecute(HWND hWnd, LPCTSTR sFileName) const;
+	bool CanExecute(HWND hWnd, LPCWSTR sFileName) const;
 
 	// Executes the command, the application main window and the current filename are passed
-	bool Execute(HWND hWnd, LPCTSTR sFileName) const;
+	bool Execute(HWND hWnd, LPCWSTR sFileName) const;
 
 	// Executes the command, the application main window, the current filename and the selection are passed
-	bool Execute(HWND hWnd, LPCTSTR sFileName, const CRect& selectionRect) const;
+	bool Execute(HWND hWnd, LPCWSTR sFileName, const CRect& selectionRect) const;
 
 private:
 	int m_nIndex;

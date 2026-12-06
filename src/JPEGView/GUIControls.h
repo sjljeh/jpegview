@@ -15,7 +15,7 @@ class CUICtrl;
 // Defines a handler procedure called by CTextCtrl when the text has changed
 // If true is returned, the text shall be set to the new text, if false, the text remains (or is set
 // by the handler procedure)
-typedef bool TextChangedHandler(void* pContext, CTextCtrl & sender, LPCTSTR sChangedText);
+typedef bool TextChangedHandler(void* pContext, CTextCtrl & sender, LPCWSTR sChangedText);
 
 // Defines a handler procedure called by CButtonCtrl when the button is pressed
 typedef void ButtonPressedHandler(void* pContext, int nParameter, CButtonCtrl & sender);
@@ -24,7 +24,7 @@ typedef void ButtonPressedHandler(void* pContext, int nParameter, CButtonCtrl & 
 typedef void PaintHandler(void* pContext, const CRect& rect, CDC& dc);
 
 // Defines a handler procedure for returning a tooltip for a button
-typedef LPCTSTR TooltipHandler(void* pContext);
+typedef LPCWSTR TooltipHandler(void* pContext);
 
 // Defines a method to decide something (returns a boolean)
 typedef bool DecisionMethod(void* pContext);
@@ -35,7 +35,7 @@ typedef bool DecisionMethod(void* pContext);
 // Tooltip class, draws the tooltip centered below the anchor rectangle (given by bounding box of pBoundCtrl)
 class CTooltip {
 public:
-	CTooltip(HWND hWnd, const CUICtrl* pBoundCtrl, LPCTSTR sTooltip); // static tooltip
+	CTooltip(HWND hWnd, const CUICtrl* pBoundCtrl, LPCWSTR sTooltip); // static tooltip
 	CTooltip(HWND hWnd, const CUICtrl* pBoundCtrl, TooltipHandler ttHandler, void* pContext = NULL); // dynamic tooltip
 
 	const CUICtrl* GetBoundCtrl() const { return m_pBoundCtrl; }
@@ -68,7 +68,7 @@ public:
 	void OnPaint(CDC & dc);
 
 	void AddTooltip(CUICtrl* pBoundCtrl, CTooltip* tooltip); // takes ownership of the tooltip
-	void AddTooltip(CUICtrl* pBoundCtrl, LPCTSTR sTooltip);
+	void AddTooltip(CUICtrl* pBoundCtrl, LPCWSTR sTooltip);
 	void AddTooltipHandler(CUICtrl* pBoundCtrl, TooltipHandler ttHandler, void* pContext = NULL);
 	void RemoveActiveTooltip();
 	void EnableTooltips(bool bEnable); // default is true
@@ -98,7 +98,7 @@ public:
 	bool IsShown() const { return m_bShow; }
 	void SetShow(bool bShow) { SetShow(bShow, true); }
 	void SetShow(bool bShow, bool bInvalidate);
-	void SetTooltip(LPCTSTR sTooltipText);
+	void SetTooltip(LPCWSTR sTooltipText);
 	void SetTooltipHandler(TooltipHandler ttHandler, void* pContext = NULL);
 
 public:
@@ -149,16 +149,16 @@ private:
 class CTextCtrl : public CUICtrl {
 public:
 	// The handler is called when the text has changed, passing pContext to the handler
-	CTextCtrl(CPanel* pPanel, LPCTSTR sTextInit, bool bEditable, TextChangedHandler* textChangedHandler = NULL, void* pContext = NULL);
+	CTextCtrl(CPanel* pPanel, LPCWSTR sTextInit, bool bEditable, TextChangedHandler* textChangedHandler = NULL, void* pContext = NULL);
 	~CTextCtrl();
 
 	// Replaces the TextChangedHandler
 	void SetTextChangedHandler(TextChangedHandler* textChangedHandler, void* pContext) { m_textChangedHandler = textChangedHandler; m_pContext = pContext; }
 
 	// sets the text of the text control
-	void SetText(LPCTSTR sText);
+	void SetText(LPCWSTR sText);
 	// gets the text of the text control
-	LPCTSTR GetText() { return m_sText; }
+	LPCWSTR GetText() { return m_sText; }
 	// gets the width of the text in pixels. In case of multiline, the returned size is the singleline size.
 	int GetTextLabelWidth() const { return m_textSize.cx; }
 	// gets the height of the text in pixels.
@@ -197,7 +197,7 @@ protected:
 	bool m_highlightOnMouseOver;
 private:
 	void CreateBoldFont(CDC & dc);
-	CSize GetTextRectangle(HWND hWnd, LPCTSTR sText);
+	CSize GetTextRectangle(HWND hWnd, LPCWSTR sText);
 
 	// Subclass procedure for EDIT control
 	static LRESULT APIENTRY EditSubclassProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam);
@@ -221,8 +221,8 @@ private:
 // Control for showing static text representing a clickable link to an URL
 class CURLCtrl : public CTextCtrl {
 public:
-	CURLCtrl(CPanel* pPanel, LPCTSTR sText, LPCTSTR sURL, bool outlineText, void* pContext = NULL);
-	void SetURL(LPCTSTR sURL);
+	CURLCtrl(CPanel* pPanel, LPCWSTR sText, LPCWSTR sURL, bool outlineText, void* pContext = NULL);
+	void SetURL(LPCWSTR sURL);
 public:
 	virtual bool OnMouseLButton(EMouseEvent eMouseEvent, int nX, int nY);
 	virtual bool OnMouseMove(int nX, int nY);
@@ -242,7 +242,7 @@ private:
 class CButtonCtrl : public CUICtrl {
 public:
 	// Text button: The handler is called when the button has been pressed, passing pContext and nParameter to the handler
-	CButtonCtrl(CPanel* pPanel, LPCTSTR sButtonText, ButtonPressedHandler* buttonPressedHandler = NULL, void* pContext = NULL, int nParameter = 0);
+	CButtonCtrl(CPanel* pPanel, LPCWSTR sButtonText, ButtonPressedHandler* buttonPressedHandler = NULL, void* pContext = NULL, int nParameter = 0);
 	// User painted button: The buttonPressedHandler is called when the button has been pressed, passing pContext and nParameter to the handler.
 	// Painting is done with the paintHandler, passing pPaintContext to the handler.
 	CButtonCtrl(CPanel* pPanel, PaintHandler* paintHandler, ButtonPressedHandler* buttonPressedHandler = NULL, void* pPaintContext = NULL, void* pContext = NULL, int nParameter = 0);
@@ -298,7 +298,7 @@ class CSliderDouble : public CUICtrl {
 public:
 	// The selected/changed value is pdValue, pdEnable represents a check box allowing to enable the slider
 	// pdEnable can be NULL, making this check-box invisible (the slider is then always enabled)
-	CSliderDouble(CPanel* pPanel, LPCTSTR sName, int nSliderLen, double* pdValue, bool* pbEnable,
+	CSliderDouble(CPanel* pPanel, LPCWSTR sName, int nSliderLen, double* pdValue, bool* pbEnable,
 		double dMin, double dMax, double dDefaultValue, bool bAllowPreviewAndReset, bool bLogarithmic, bool bInvert);
 
 	// Gets pointer to controlled double value

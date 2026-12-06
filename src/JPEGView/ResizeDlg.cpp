@@ -18,7 +18,7 @@ CResizeDlg::~CResizeDlg(void) {
 }
 
 LRESULT CResizeDlg::OnInitDialog(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM /*lParam*/, BOOL& /*bHandled*/) {
-	this->SetWindowText(CNLS::GetString(_T("Resize Image")));
+	this->SetWindowText(CNLS::GetString(L"Resize Image"));
 
 	m_btnOk.Attach(GetDlgItem(IDOK));
 	m_btnCancel.Attach(GetDlgItem(IDCANCEL));
@@ -40,19 +40,19 @@ LRESULT CResizeDlg::OnInitDialog(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM /*lPar
 
 	m_cbFilter.Attach(GetDlgItem(IDC_RS_CB_FILTER));
 
-	m_btnOk.SetWindowText(CNLS::GetString(_T("OK")));
-	m_btnCancel.SetWindowText(CNLS::GetString(_T("Cancel")));
-	m_lblPercents.SetWindowText(CNLS::GetString(_T("New size:")));
-	m_lblWidth.SetWindowText(CNLS::GetString(_T("New width:")));
-	m_lblHeight.SetWindowText(CNLS::GetString(_T("New height:")));
-	m_lblFilter.SetWindowText(CNLS::GetString(_T("Filter:")));
-	m_lblPixel.SetWindowText(CNLS::GetString(_T("Pixels")));
-	m_lblPixel2.SetWindowText(CNLS::GetString(_T("Pixels")));
+	m_btnOk.SetWindowText(CNLS::GetString(L"OK"));
+	m_btnCancel.SetWindowText(CNLS::GetString(L"Cancel"));
+	m_lblPercents.SetWindowText(CNLS::GetString(L"New size:"));
+	m_lblWidth.SetWindowText(CNLS::GetString(L"New width:"));
+	m_lblHeight.SetWindowText(CNLS::GetString(L"New height:"));
+	m_lblFilter.SetWindowText(CNLS::GetString(L"Filter:"));
+	m_lblPixel.SetWindowText(CNLS::GetString(L"Pixels"));
+	m_lblPixel2.SetWindowText(CNLS::GetString(L"Pixels"));
 
-	m_cbFilter.AddString(CNLS::GetString(_T("Box")));
-	m_cbFilter.AddString(CNLS::GetString(_T("Lanczos/Bicubic")));
-	m_cbFilter.AddString(CNLS::GetString(_T("Sharpen low")));
-	m_cbFilter.AddString(CNLS::GetString(_T("Sharpen medium")));
+	m_cbFilter.AddString(CNLS::GetString(L"Box"));
+	m_cbFilter.AddString(CNLS::GetString(L"Lanczos/Bicubic"));
+	m_cbFilter.AddString(CNLS::GetString(L"Sharpen low"));
+	m_cbFilter.AddString(CNLS::GetString(L"Sharpen medium"));
 
 	m_cbFilter.SetCurSel(sm_nSelectedFilter);
 
@@ -91,8 +91,8 @@ LRESULT CResizeDlg::OnResizeAndClose(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*
 
 	CSize newSize = CSize(ConvertToNumber(m_edtWidth), ConvertToNumber(m_edtHeight));
 	if (!CheckValidSize(newSize)) {
-		::MessageBox(m_hWnd, CNLS::GetString(_T("The new size is too large - width or height is larger than 65535 or total number of pixels is too large!")),
-			CNLS::GetString(_T("Error")), MB_OK | MB_ICONERROR);
+		::MessageBox(m_hWnd, CNLS::GetString(L"The new size is too large - width or height is larger than 65535 or total number of pixels is too large!"),
+			CNLS::GetString(L"Error"), MB_OK | MB_ICONERROR);
 		return 0;
 	}
 
@@ -141,17 +141,17 @@ LRESULT CResizeDlg::OnHeightChanged(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*h
 
 int CResizeDlg::ConvertToNumber(CEdit& editControl) {
 	const int MAX_LEN = 16;
-	TCHAR sPercents[MAX_LEN];
+	WCHAR sPercents[MAX_LEN];
 	editControl.GetWindowText(sPercents, MAX_LEN);
 	int value = -1;
-	_stscanf_s(sPercents, _T("%d"), &value);
+	swscanf_s(sPercents, L"%d", &value);
 	return value;
 }
 
 void CResizeDlg::SetNumber(CEdit& editControl, int number) {
 	CString strNumber;
 	if (number > 0) {
-		strNumber.Format(_T("%d"), number);
+		strNumber.Format(L"%d", number);
 	}
 	editControl.SetWindowText(strNumber);
 }

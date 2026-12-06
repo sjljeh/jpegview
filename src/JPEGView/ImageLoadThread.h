@@ -38,7 +38,7 @@ public:
 	// received or the event has been signaled.
 	// The file to load is given by its filename (with path) and the frame index (for multiframe images). The
 	// frame index needs to be zero when the image only has one frame.
-	int AsyncLoad(LPCTSTR strFileName, int nFrameIndex, const CProcessParams & processParams, HWND targetWnd, HANDLE eventFinished);
+	int AsyncLoad(LPCWSTR strFileName, int nFrameIndex, const CProcessParams & processParams, HWND targetWnd, HANDLE eventFinished);
 
 	// Get loaded image, CImageData::Image is null if not (yet) available - use handle returned by AsyncLoad().
 	// Call after having received the WM_IMAGE_LOAD_COMPLETED message to retrieve the loaded image.
@@ -46,7 +46,7 @@ public:
 	CImageData GetLoadedImage(int nHandle);
 
 	// Releases the cached image file if an image of the specified name is cached
-	void ReleaseFile(LPCTSTR strFileName);
+	void ReleaseFile(LPCWSTR strFileName);
 
 	// Gets the request handle value used for the last request
 	static int GetCurHandleValue() { return m_curHandle; }
@@ -56,7 +56,7 @@ private:
 	// Request for loading an image
 	class CRequest : public CRequestBase {
 	public:
-		CRequest(LPCTSTR strFileName, int nFrameIndex, HWND wndTarget, const CProcessParams& processParams, HANDLE eventFinished) 
+		CRequest(LPCWSTR strFileName, int nFrameIndex, HWND wndTarget, const CProcessParams& processParams, HANDLE eventFinished) 
 			: CRequestBase(eventFinished), ProcessParams(processParams) {
 			FileName = strFileName;
 			FrameIndex = nFrameIndex;
@@ -80,7 +80,7 @@ private:
 	// Request to release image file
 	class CReleaseFileRequest : public CRequestBase {
 	public:
-		CReleaseFileRequest(LPCTSTR strFileName) : CRequestBase() {
+		CReleaseFileRequest(LPCWSTR strFileName) : CRequestBase() {
 			FileName = strFileName;
 			Type = ReleaseFileRequest;
 		}

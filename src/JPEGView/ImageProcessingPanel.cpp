@@ -45,24 +45,24 @@ CImageProcessingPanel::CImageProcessingPanel(HWND hWnd, INotifiyMouseCapture* pN
 	m_nYStart = 0xFFFF;
 	m_nTotalSliders = 0;
 
-	AddSlider(ID_slContrast, CNLS::GetString(_T("Contrast")), &(pParams->Contrast), NULL, -0.5, 0.5, 0.0, true, false, false);
-	AddSlider(ID_slBrightness, CNLS::GetString(_T("Brightness")), &(pParams->Gamma), NULL, 0.5, 2.0, 1.0, true, true, true);
-	AddSlider(ID_slSaturation, CNLS::GetString(_T("Saturation")), &(pParams->Saturation), NULL, 0.0, 2.0, 1.0, true, false, false);
-	AddSlider(ID_slCR, CNLS::GetString(_T("C - R")), &(pParams->CyanRed), NULL, -1.0, 1.0, 0.0, true, false, false);
-	AddSlider(ID_slMG, CNLS::GetString(_T("M - G")), &(pParams->MagentaGreen), NULL, -1.0, 1.0, 0.0, true, false, false);
-	AddSlider(ID_slYB, CNLS::GetString(_T("Y - B")), &(pParams->YellowBlue), NULL, -1.0, 1.0, 0.0, true, false, false);
-	AddSlider(ID_slLightenShadows, CNLS::GetString(_T("Lighten Shadows")), &(pParams->LightenShadows), pEnableLDC, 0.0, 1.0, 0.0, true, false, false);
-	AddSlider(ID_slDarkenHighlights, CNLS::GetString(_T("Darken Highlights")), &(pParams->DarkenHighlights), pEnableLDC, 0.0, 1.0, 0.0, true, false, false);
-	AddSlider(ID_slDeepShadows, CNLS::GetString(_T("Deep Shadows")), &(pParams->LightenShadowSteepness), pEnableLDC, 0.0, 1.0, 0.0, true, false, false);
-	AddSlider(ID_slColorCorr, CNLS::GetString(_T("Color Correction")), &(pParams->ColorCorrectionFactor), pEnableContrastCorr, -0.5, 0.5, 0.0, true, false, false);
-	AddSlider(ID_slContrastCorr, CNLS::GetString(_T("Contrast Correction")), &(pParams->ContrastCorrectionFactor), pEnableContrastCorr, 0.0, 1.0, 0.0, true, false, false);
-	AddSlider(ID_slSharpen, CNLS::GetString(_T("Sharpen")), &(pParams->Sharpen), NULL, 0.0, 0.5, 0.0, false, false, false);
+	AddSlider(ID_slContrast, CNLS::GetString(L"Contrast"), &(pParams->Contrast), NULL, -0.5, 0.5, 0.0, true, false, false);
+	AddSlider(ID_slBrightness, CNLS::GetString(L"Brightness"), &(pParams->Gamma), NULL, 0.5, 2.0, 1.0, true, true, true);
+	AddSlider(ID_slSaturation, CNLS::GetString(L"Saturation"), &(pParams->Saturation), NULL, 0.0, 2.0, 1.0, true, false, false);
+	AddSlider(ID_slCR, CNLS::GetString(L"C - R"), &(pParams->CyanRed), NULL, -1.0, 1.0, 0.0, true, false, false);
+	AddSlider(ID_slMG, CNLS::GetString(L"M - G"), &(pParams->MagentaGreen), NULL, -1.0, 1.0, 0.0, true, false, false);
+	AddSlider(ID_slYB, CNLS::GetString(L"Y - B"), &(pParams->YellowBlue), NULL, -1.0, 1.0, 0.0, true, false, false);
+	AddSlider(ID_slLightenShadows, CNLS::GetString(L"Lighten Shadows"), &(pParams->LightenShadows), pEnableLDC, 0.0, 1.0, 0.0, true, false, false);
+	AddSlider(ID_slDarkenHighlights, CNLS::GetString(L"Darken Highlights"), &(pParams->DarkenHighlights), pEnableLDC, 0.0, 1.0, 0.0, true, false, false);
+	AddSlider(ID_slDeepShadows, CNLS::GetString(L"Deep Shadows"), &(pParams->LightenShadowSteepness), pEnableLDC, 0.0, 1.0, 0.0, true, false, false);
+	AddSlider(ID_slColorCorr, CNLS::GetString(L"Color Correction"), &(pParams->ColorCorrectionFactor), pEnableContrastCorr, -0.5, 0.5, 0.0, true, false, false);
+	AddSlider(ID_slContrastCorr, CNLS::GetString(L"Contrast Correction"), &(pParams->ContrastCorrectionFactor), pEnableContrastCorr, 0.0, 1.0, 0.0, true, false, false);
+	AddSlider(ID_slSharpen, CNLS::GetString(L"Sharpen"), &(pParams->Sharpen), NULL, 0.0, 0.5, 0.0, false, false, false);
 	
-	AddButton(ID_btnUnsharpMask, CNLS::GetString(_T("Unsharp mask...")));
-	AddText(ID_txtParamDB, CNLS::GetString(_T("Parameter DB")) + CString(_T(":")), false);
-	AddButton(ID_btnSaveTo, CNLS::GetString(_T("Save to")));
-	AddButton(ID_btnRemoveFrom, CNLS::GetString(_T("Remove from")));
-	AddText(ID_txtRename, CNLS::GetString(_T("Rename")) + CString(_T(":")), false);
+	AddButton(ID_btnUnsharpMask, CNLS::GetString(L"Unsharp mask..."));
+	AddText(ID_txtParamDB, CNLS::GetString(L"Parameter DB") + CString(L":"), false);
+	AddButton(ID_btnSaveTo, CNLS::GetString(L"Save to"));
+	AddButton(ID_btnRemoveFrom, CNLS::GetString(L"Remove from"));
+	AddText(ID_txtRename, CNLS::GetString(L"Rename") + CString(L":"), false);
 	AddText(ID_txtFilename, NULL, true);
 	CTextCtrl* pAcqDate = AddText(ID_txtAcqDate, NULL, false);
 	pAcqDate->SetRightAligned(true);
@@ -80,7 +80,7 @@ void CImageProcessingPanel::DetermineSliderWidth() {
 	HDC dc = ::GetDC(m_hWnd);
 	HelpersGUI::SelectDefaultGUIFont(dc);
 	CSize textlen;
-	::GetTextExtentPoint32(dc, _T("0.00"), 4, &textlen);
+	::GetTextExtentPoint32(dc, L"0.00", 4, &textlen);
 	::ReleaseDC(m_hWnd, dc);
 
 	m_nNoLabelWidth = m_nSliderWidth + textlen.cx + (int)(WIDTH_ADD_PIXELS*m_fDPIScale);
@@ -125,7 +125,7 @@ CRect CImageProcessingPanel::PanelRect() {
 	return m_sliderAreaRect;
 }
 
-void CImageProcessingPanel::AddSlider(int nID, LPCTSTR sName, double* pdValue, bool* pbEnable, 
+void CImageProcessingPanel::AddSlider(int nID, LPCWSTR sName, double* pdValue, bool* pbEnable, 
 						   double dMin, double dMax, double dDefaultValue, bool bAllowPreviewAndReset, bool bLogarithmic, bool bInvert) {
 	CPanel::AddSlider(nID, sName, pdValue, pbEnable, dMin, dMax, dDefaultValue, bAllowPreviewAndReset, bLogarithmic, bInvert, m_nSliderWidth);
 	m_nTotalSliders++;

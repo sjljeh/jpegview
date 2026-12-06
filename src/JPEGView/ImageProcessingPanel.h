@@ -56,7 +56,7 @@ protected:
 	virtual void RepositionAll();
 
 private:
-	void AddSlider(int nID, LPCTSTR sName, double* pdValue, bool* pbEnable, 
+	void AddSlider(int nID, LPCWSTR sName, double* pdValue, bool* pbEnable, 
 		 double dMin, double dMax, double dDefaultValue, bool bAllowPreviewAndReset, bool bLogarithmic, bool bInvert);
 
 	void DetermineSliderWidth();

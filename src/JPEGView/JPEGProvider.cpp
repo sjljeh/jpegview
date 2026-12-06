@@ -33,7 +33,7 @@ CJPEGProvider::~CJPEGProvider(void) {
 }
 
 CJPEGImage* CJPEGProvider::RequestImage(CFileList* pFileList, EReadAheadDirection eDirection,
-                                        LPCTSTR strFileName, int nFrameIndex, const CProcessParams & processParams,
+                                        LPCWSTR strFileName, int nFrameIndex, const CProcessParams & processParams,
                                         bool& bOutOfMemory, bool& bExceptionError) {
 	if (strFileName == NULL) {
 		bOutOfMemory = false;
@@ -61,7 +61,7 @@ CJPEGImage* CJPEGProvider::RequestImage(CFileList* pFileList, EReadAheadDirectio
 	// wait for request if not yet ready
 	if (!pRequest->Ready) {
 #ifdef DEBUG
-		::OutputDebugString(_T("Waiting for request: ")); ::OutputDebugString(pRequest->FileName); ::OutputDebugString(_T("\n"));
+		::OutputDebugString(L"Waiting for request: "); ::OutputDebugString(pRequest->FileName); ::OutputDebugString(L"\n");
 #endif
 		::WaitForSingleObject(pRequest->EventFinished, INFINITE);
 		GetLoadedImageFromWorkThread(pRequest);
@@ -75,7 +75,7 @@ CJPEGImage* CJPEGProvider::RequestImage(CFileList* pFileList, EReadAheadDirectio
 				CSize(processParams.TargetWidth, processParams.TargetHeight), processParams.MonitorSize);
 		}
 #ifdef DEBUG
-		::OutputDebugString(_T("Found in cache: ")); ::OutputDebugString(pRequest->FileName); ::OutputDebugString(_T("\n"));
+		::OutputDebugString(L"Found in cache: "); ::OutputDebugString(pRequest->FileName); ::OutputDebugString(L"\n");
 #endif
 	}
 
@@ -87,7 +87,7 @@ CJPEGImage* CJPEGProvider::RequestImage(CFileList* pFileList, EReadAheadDirectio
 		// The request could not be satisfied because the system is out of memory.
 		// Clear all memory and try again - maybe some readahead requests can be deleted
 #ifdef DEBUG
-		::OutputDebugString(_T("Retrying request because out of memory: ")); ::OutputDebugString(pRequest->FileName); ::OutputDebugString(_T("\n"));
+		::OutputDebugString(L"Retrying request because out of memory: "); ::OutputDebugString(pRequest->FileName); ::OutputDebugString(L"\n");
 #endif
 		bWasOutOfMemory = true;
 		if (FreeAllPossibleMemory()) {
@@ -155,10 +155,10 @@ bool CJPEGProvider::FreeAllPossibleMemory() {
 	return bCouldFreeMemory;
 }
 
-void CJPEGProvider::FileHasRenamed(LPCTSTR sOldFileName, LPCTSTR sNewFileName) {
+void CJPEGProvider::FileHasRenamed(LPCWSTR sOldFileName, LPCWSTR sNewFileName) {
 	std::list<CImageRequest*>::iterator iter;
 	for (iter = m_requestList.begin( ); iter != m_requestList.end( ); iter++ ) {
-		if (_tcsicmp(sOldFileName, (*iter)->FileName) == 0) {
+		if (_wcsicmp(sOldFileName, (*iter)->FileName) == 0) {
 			(*iter)->FileName = sNewFileName;
 		}
 	}
@@ -201,17 +201,17 @@ void CJPEGProvider::OnImageLoadCompleted(int nHandle) {
 	}
 }
 
-CJPEGProvider::CImageRequest* CJPEGProvider::FindRequest(LPCTSTR strFileName, int nFrameIndex) {
+CJPEGProvider::CImageRequest* CJPEGProvider::FindRequest(LPCWSTR strFileName, int nFrameIndex) {
 	std::list<CImageRequest*>::iterator iter;
 	for (iter = m_requestList.begin( ); iter != m_requestList.end( ); iter++ ) {
-		if (_tcsicmp((*iter)->FileName, strFileName) == 0 && (*iter)->FrameIndex == nFrameIndex && !(*iter)->Deleted) {
+		if (_wcsicmp((*iter)->FileName, strFileName) == 0 && (*iter)->FrameIndex == nFrameIndex && !(*iter)->Deleted) {
 			return *iter;
 		}
 	}
 	return NULL;
 }
 
-CJPEGProvider::CImageRequest* CJPEGProvider::StartRequestAndWaitUntilReady(LPCTSTR sFileName, int nFrameIndex, const CProcessParams & processParams) {
+CJPEGProvider::CImageRequest* CJPEGProvider::StartRequestAndWaitUntilReady(LPCWSTR sFileName, int nFrameIndex, const CProcessParams & processParams) {
 	CImageRequest* pRequest = StartNewRequest(sFileName, nFrameIndex, processParams);
 	::WaitForSingleObject(pRequest->EventFinished, INFINITE);
 	GetLoadedImageFromWorkThread(pRequest);
@@ -226,7 +226,7 @@ void CJPEGProvider::StartNewRequestBundle(CFileList* pFileList, EReadAheadDirect
 	for (int i = 0; i < nNumRequests; i++) {
 		bool bSwitchImage = true;
 		int nFrameIndex = (pLastReadyRequest != NULL) ? Helpers::GetFrameIndex(pLastReadyRequest->Image, eDirection == FORWARD, true, bSwitchImage) : 0;
-		LPCTSTR sFileName = bSwitchImage ? pFileList->PeekNextPrev(i + 1, eDirection == FORWARD, eDirection == TOGGLE) : pFileList->Current();
+		LPCWSTR sFileName = bSwitchImage ? pFileList->PeekNextPrev(i + 1, eDirection == FORWARD, eDirection == TOGGLE) : pFileList->Current();
 		if (sFileName != NULL && FindRequest(sFileName, nFrameIndex) == NULL) {
 			if (GetProcessingFlag(PFLAG_NoProcessingAfterLoad, processParams.ProcFlags)) {
 				// The read ahead threads need this flag to be deleted - we can speculatively process the image with good hit rate
@@ -240,9 +240,9 @@ void CJPEGProvider::StartNewRequestBundle(CFileList* pFileList, EReadAheadDirect
 	}
 }
 
-CJPEGProvider::CImageRequest* CJPEGProvider::StartNewRequest(LPCTSTR sFileName, int nFrameIndex, const CProcessParams & processParams) {
+CJPEGProvider::CImageRequest* CJPEGProvider::StartNewRequest(LPCWSTR sFileName, int nFrameIndex, const CProcessParams & processParams) {
 #ifdef DEBUG
-	::OutputDebugString(_T("Start new request: ")); ::OutputDebugString(sFileName); ::OutputDebugString(_T("\n"));
+	::OutputDebugString(L"Start new request: "); ::OutputDebugString(sFileName); ::OutputDebugString(L"\n");
 #endif
 	CImageRequest* pRequest = new CImageRequest(sFileName, nFrameIndex);
 	m_requestList.push_back(pRequest);
@@ -255,7 +255,7 @@ CJPEGProvider::CImageRequest* CJPEGProvider::StartNewRequest(LPCTSTR sFileName, 
 void CJPEGProvider::GetLoadedImageFromWorkThread(CImageRequest* pRequest) {
 	if (pRequest->HandlingThread != NULL) {
 #ifdef DEBUG
-		::OutputDebugString(_T("Finished request: ")); ::OutputDebugString(pRequest->FileName); ::OutputDebugString(_T("\n"));
+		::OutputDebugString(L"Finished request: "); ::OutputDebugString(pRequest->FileName); ::OutputDebugString(L"\n");
 #endif
 		CImageData imageData = pRequest->HandlingThread->GetLoadedImage(pRequest->Handle);
 		pRequest->Image = imageData.Image;
@@ -308,7 +308,7 @@ void CJPEGProvider::RemoveUnusedImages(bool bRemoveAlsoActiveRequests) {
 				// the read ahead image is not used.
 				if ((*iter)->AccessTimeStamp == nTimeStampToRemove || IsDestructivelyProcessed((*iter)->Image)) {
 #ifdef DEBUG
-					::OutputDebugString(_T("Delete request: ")); ::OutputDebugString((*iter)->FileName); ::OutputDebugString(_T("\n"));
+					::OutputDebugString(L"Delete request: "); ::OutputDebugString((*iter)->FileName); ::OutputDebugString(L"\n");
 #endif
 					DeleteElementAt(iter);
 					bRemoved = true;

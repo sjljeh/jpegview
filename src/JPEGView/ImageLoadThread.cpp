@@ -36,9 +36,9 @@ volatile int CImageLoadThread::m_curHandle = 0;
 /////////////////////////////////////////////////////////////////////////////////////////////
 
 // find image format of this image by reading some header bytes
-static EImageFormat GetImageFormat(LPCTSTR sFileName) {
+static EImageFormat GetImageFormat(LPCWSTR sFileName) {
 	FILE *fptr;
-	if ((fptr = _tfopen(sFileName, _T("rb"))) == NULL) {
+	if ((fptr = _wfopen(sFileName, L"rb")) == NULL) {
 		return IF_Unknown;
 	}
 	unsigned char header[16];
@@ -238,7 +238,7 @@ CImageLoadThread::~CImageLoadThread(void) {
 	DeleteCachedAvifDecoder();
 }
 
-int CImageLoadThread::AsyncLoad(LPCTSTR strFileName, int nFrameIndex, const CProcessParams & processParams, HWND targetWnd, HANDLE eventFinished) {
+int CImageLoadThread::AsyncLoad(LPCWSTR strFileName, int nFrameIndex, const CProcessParams & processParams, HWND targetWnd, HANDLE eventFinished) {
 	CRequest* pRequest = new CRequest(strFileName, nFrameIndex, targetWnd, processParams, eventFinished);
 
 	ProcessAsync(pRequest);
@@ -266,7 +266,7 @@ CImageData CImageLoadThread::GetLoadedImage(int nHandle) {
 	return CImageData(imageFound, bFailedMemory, bFailedException);
 }
 
-void CImageLoadThread::ReleaseFile(LPCTSTR strFileName) {
+void CImageLoadThread::ReleaseFile(LPCWSTR strFileName) {
 	CReleaseFileRequest* pRequest = new CReleaseFileRequest(strFileName);
 	ProcessAndWait(pRequest);
 }
@@ -703,12 +703,6 @@ void CImageLoadThread::ProcessReadJPEGRequest(CRequest * request) {
 
 				void* pPixelData = TurboJpeg::ReadImage(nWidth, nHeight, nBPP, eChromoSubSampling, bOutOfMemory,
 					pBuffer, nFileSize, &nDensityUnits, &nXDensity, &nYDensity);
-				
-				/*
-				TCHAR buffer[20];
-				_stprintf_s(buffer, 20, _T("%d"), ::GetTickCount() - nTicks);
-				::MessageBox(NULL, CString(_T("Elapsed ticks: ")) + buffer, _T("Time"), MB_OK);
-				*/
 
 				// Color and b/w JPEG is supported
 				if (pPixelData != NULL && (nBPP == 3 || nBPP == 1)) {

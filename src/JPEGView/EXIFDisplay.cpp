@@ -11,13 +11,13 @@
 #define MAX_WIDTH 320
 #define PREFIX_GAP 10
 
-static LPTSTR CopyStrAlloc(LPCTSTR str) {
+static LPWSTR CopyStrAlloc(LPCWSTR str) {
 	if (str == NULL) {
 		return NULL;
 	}
-	int nLen = (int)_tcslen(str);
-	TCHAR* pNewStr = new TCHAR[nLen + 1];
-	_tcscpy_s(pNewStr, nLen + 1, str);
+	int nLen = (int)wcslen(str);
+	WCHAR* pNewStr = new WCHAR[nLen + 1];
+	wcscpy_s(pNewStr, nLen + 1, str);
 	return pNewStr;
 }
 
@@ -45,8 +45,8 @@ CEXIFDisplay::CEXIFDisplay(HWND hWnd, INotifiyMouseCapture* pNotifyMouseCapture)
 	m_pHistogram = NULL;
 
 	AddUserPaintButton(ID_btnShowHideHistogram, &ShowHistogramTooltip, &PaintShowHistogramBtn, NULL, this, this);
-	AddUserPaintButton(ID_btnClose, CNLS::GetString(_T("Close")), &PaintCloseBtn, NULL, this, this);
-	CURLCtrl* pLinkLocation = AddURL(ID_urlLocation, _T(""), _T(""), false);
+	AddUserPaintButton(ID_btnClose, CNLS::GetString(L"Close"), &PaintCloseBtn, NULL, this, this);
+	CURLCtrl* pLinkLocation = AddURL(ID_urlLocation, L"", L"", false);
 	pLinkLocation->SetShow(false, false);
 }
 
@@ -80,17 +80,17 @@ void CEXIFDisplay::ClearTexts() {
 	RequestRepositioning();
 }
 
-void CEXIFDisplay::AddTitle(LPCTSTR sTitle) {
+void CEXIFDisplay::AddTitle(LPCWSTR sTitle) {
 	delete[] m_sTitle;
 	m_sTitle = CopyStrAlloc(sTitle);
 }
 
-void CEXIFDisplay::AddPrefix(LPCTSTR sPrefix) {
+void CEXIFDisplay::AddPrefix(LPCWSTR sPrefix) {
 	delete[] m_sPrefix;
 	m_sPrefix = CopyStrAlloc(sPrefix);
 }
 
-void CEXIFDisplay::SetComment(LPCTSTR sComment) {
+void CEXIFDisplay::SetComment(LPCWSTR sComment) {
 	delete[] m_sComment;
 	CString s(sComment);
 	s.TrimLeft();
@@ -98,37 +98,37 @@ void CEXIFDisplay::SetComment(LPCTSTR sComment) {
 	m_sComment = (s.GetLength() == 0) ? NULL : CopyStrAlloc(s);
 }
 
-void CEXIFDisplay::SetGPSLocation(LPCTSTR sLocation, LPCTSTR sURL) {
+void CEXIFDisplay::SetGPSLocation(LPCWSTR sLocation, LPCWSTR sURL) {
 	CURLCtrl* pLinkLocation = GetControl<CURLCtrl*>(CEXIFDisplay::ID_urlLocation);
 	pLinkLocation->SetText(sLocation);
 	pLinkLocation->SetURL(sURL);
 	pLinkLocation->SetShow(true, false);
 }
 
-void CEXIFDisplay::AddLine(LPCTSTR sDescription, LPCTSTR sValue, bool valueIsURL) {
+void CEXIFDisplay::AddLine(LPCWSTR sDescription, LPCWSTR sValue, bool valueIsURL) {
 	m_lines.push_back(TextLine(CopyStrAlloc(sDescription), CopyStrAlloc(sValue), valueIsURL));
 }
 
-void CEXIFDisplay::AddLine(LPCTSTR sDescription, double dValue, int nDigits) {
-	TCHAR buffFormat[8];
-	_stprintf_s(buffFormat, 8, _T("%%.%df"), nDigits);
-	TCHAR buff[32];
-	_stprintf_s(buff, 32, buffFormat, dValue);
+void CEXIFDisplay::AddLine(LPCWSTR sDescription, double dValue, int nDigits) {
+	WCHAR buffFormat[8];
+	swprintf_s(buffFormat, 8, L"%%.%df", nDigits);
+	WCHAR buff[32];
+	swprintf_s(buff, 32, buffFormat, dValue);
 	AddLine(sDescription, buff);
 }
 
-void CEXIFDisplay::AddLine(LPCTSTR sDescription, int nValue){
-	TCHAR buff[32];
-	_stprintf_s(buff, 32, _T("%d"), nValue);
+void CEXIFDisplay::AddLine(LPCWSTR sDescription, int nValue){
+	WCHAR buff[32];
+	swprintf_s(buff, 32, L"%d", nValue);
 	AddLine(sDescription, buff);
 }
 
-void CEXIFDisplay::AddLine(LPCTSTR sDescription, const SYSTEMTIME &time) {
+void CEXIFDisplay::AddLine(LPCWSTR sDescription, const SYSTEMTIME &time) {
 	CString sTime = Helpers::SystemTimeToString(time);
 	AddLine(sDescription, sTime);
 }
 
-void CEXIFDisplay::AddLine(LPCTSTR sDescription, const FILETIME &time) {
+void CEXIFDisplay::AddLine(LPCWSTR sDescription, const FILETIME &time) {
 	SYSTEMTIME systemTime;
 	::FileTimeToSystemTime(&time, &systemTime);
 	TIME_ZONE_INFORMATION tzi;
@@ -137,20 +137,20 @@ void CEXIFDisplay::AddLine(LPCTSTR sDescription, const FILETIME &time) {
 	AddLine(sDescription, systemTime);
 }
 
-void CEXIFDisplay::AddLine(LPCTSTR sDescription, const Rational &number) {
+void CEXIFDisplay::AddLine(LPCWSTR sDescription, const Rational &number) {
 	if (number.Denominator == 1) {
 		AddLine(sDescription, number.Numerator);
 	} else if (number.Numerator > 9) {
-		TCHAR buff[32];
+		WCHAR buff[32];
 		if (number.Numerator * 3 < number.Denominator) {
-			_stprintf_s(buff, 32, _T("1/%d"), number.Denominator / number.Numerator);
+			swprintf_s(buff, 32, L"1/%d", number.Denominator / number.Numerator);
 		} else {
-			_stprintf_s(buff, 32, _T("%.2f"), double(number.Numerator) / number.Denominator);
+			swprintf_s(buff, 32, L"%.2f", double(number.Numerator) / number.Denominator);
 		}
 		AddLine(sDescription, buff);
 	} else {
-		TCHAR buff[32];
-		_stprintf_s(buff, 32, _T("%d/%d"), number.Numerator, number.Denominator);
+		WCHAR buff[32];
+		swprintf_s(buff, 32, L"%d/%d", number.Numerator, number.Denominator);
 		AddLine(sDescription, buff);
 	}
 }
@@ -175,16 +175,16 @@ CRect CEXIFDisplay::PanelRect() {
 		int nMaxLength1 = 0, nMaxLength2 = 0;
 		CSize size;
 		if (m_sPrefix != NULL) {
-			::GetTextExtentPoint32(dc, m_sPrefix, (int)_tcslen(m_sPrefix), &size);
+			::GetTextExtentPoint32(dc, m_sPrefix, (int)wcslen(m_sPrefix), &size);
 			nTitleLength = m_nPrefixLength = size.cx;
 			m_nTitleHeight = size.cy + HelpersGUI::ScaleToScreen(9);
 		}
 		if (m_sTitle != NULL) {
-			::GetTextExtentPoint32(dc, m_sTitle, (int)_tcslen(m_sTitle), &size);
+			::GetTextExtentPoint32(dc, m_sTitle, (int)wcslen(m_sTitle), &size);
 			if (size.cx > HelpersGUI::ScaleToScreen(MAX_WIDTH)) {
 				m_titleIsSingleLine = false;
 				CRect rectTitle(0, 0, HelpersGUI::ScaleToScreen(MAX_WIDTH), HelpersGUI::ScaleToScreen(2));
-				::DrawText(dc, m_sTitle, (int)_tcslen(m_sTitle), &rectTitle, DT_CALCRECT | DT_NOPREFIX | DT_WORDBREAK | DT_WORD_ELLIPSIS);
+				::DrawText(dc, m_sTitle, (int)wcslen(m_sTitle), &rectTitle, DT_CALCRECT | DT_NOPREFIX | DT_WORDBREAK | DT_WORD_ELLIPSIS);
 				m_nTitleWidth = rectTitle.Width();
 				nTitleLength += m_nTitleWidth;
 				m_nTitleHeight = max(m_nTitleHeight, rectTitle.Height() + HelpersGUI::ScaleToScreen(9));
@@ -204,14 +204,14 @@ CRect CEXIFDisplay::PanelRect() {
 		std::list<TextLine>::iterator iter;
 		for (iter = m_lines.begin( ); iter != m_lines.end( ); iter++ ) {
 			if (iter->Desc != NULL) {
-				::GetTextExtentPoint32(dc, iter->Desc, (int)_tcslen(iter->Desc), &size);
+				::GetTextExtentPoint32(dc, iter->Desc, (int)wcslen(iter->Desc), &size);
 				m_nLineHeight = max(m_nLineHeight, size.cy);
 				nMaxLength1 = max(nMaxLength1, size.cx);
 			}
 			nLen2 = nLen1;
 			nLen1 = 0;
 			if (iter->Value != NULL) {
-				::GetTextExtentPoint32(dc, iter->Value, (int)_tcslen(iter->Value), &size);
+				::GetTextExtentPoint32(dc, iter->Value, (int)wcslen(iter->Value), &size);
 				m_nLineHeight = max(m_nLineHeight, size.cy);
 				nMaxLength2 = max(nMaxLength2, size.cx);
 				nLen1 = size.cx;
@@ -232,7 +232,7 @@ CRect CEXIFDisplay::PanelRect() {
 
 		if (m_sComment != NULL) {
 			CRect rectComment(0, 0, m_size.cx - m_nGap*2, HelpersGUI::ScaleToScreen(200));
-			::DrawText(dc, m_sComment, (int)_tcslen(m_sComment), &rectComment, DT_CALCRECT | DT_NOPREFIX | DT_WORDBREAK | DT_WORD_ELLIPSIS);
+			::DrawText(dc, m_sComment, (int)wcslen(m_sComment), &rectComment, DT_CALCRECT | DT_NOPREFIX | DT_WORDBREAK | DT_WORD_ELLIPSIS);
 			m_nCommentHeight = min(3 * m_nLineHeight, rectComment.Height());
 			m_size.cy += (m_nGap >> 1) + m_nCommentHeight;
 		}
@@ -265,15 +265,15 @@ void CEXIFDisplay::OnPaint(CDC & dc, const CPoint& offset) {
 	::SetBkMode(dc, TRANSPARENT);
 	::SetTextColor(dc, RGB(255, 255, 255));
 	if (m_sPrefix != NULL) {
-		::TextOut(dc, nX + m_nGap, nY + m_nGap, m_sPrefix, (int)_tcslen(m_sPrefix));
+		::TextOut(dc, nX + m_nGap, nY + m_nGap, m_sPrefix, (int)wcslen(m_sPrefix));
 	}
 	if (m_sTitle != NULL) {
 		int nXStart = nX + m_nGap + m_nPrefixLength;
 		if (m_titleIsSingleLine) {
-			::TextOut(dc, nXStart, nY + m_nGap, m_sTitle, (int)_tcslen(m_sTitle));
+			::TextOut(dc, nXStart, nY + m_nGap, m_sTitle, (int)wcslen(m_sTitle));
 		} else {
 			CRect rectTitle(nXStart, nY + m_nGap, nXStart + m_nTitleWidth, nY + m_nGap + m_nTitleHeight);
-			::DrawText(dc, m_sTitle, (int)_tcslen(m_sTitle), &rectTitle, DT_NOPREFIX | DT_WORDBREAK | DT_WORD_ELLIPSIS);
+			::DrawText(dc, m_sTitle, (int)wcslen(m_sTitle), &rectTitle, DT_NOPREFIX | DT_WORDBREAK | DT_WORD_ELLIPSIS);
 		}
 	}
 
@@ -284,7 +284,7 @@ void CEXIFDisplay::OnPaint(CDC & dc, const CPoint& offset) {
 
 	if (m_sComment != NULL) {
 		CRect rectComment(nX + m_nGap, nRunningY, nX + m_size.cx - m_nGap, nRunningY + m_nCommentHeight);
-		::DrawText(dc, m_sComment, (int)_tcslen(m_sComment), &rectComment, DT_NOPREFIX | DT_WORDBREAK | DT_WORD_ELLIPSIS);
+		::DrawText(dc, m_sComment, (int)wcslen(m_sComment), &rectComment, DT_NOPREFIX | DT_WORDBREAK | DT_WORD_ELLIPSIS);
 		nRunningY += m_nCommentHeight;
 		nRunningY += m_nGap >> 1;
 	}
@@ -292,7 +292,7 @@ void CEXIFDisplay::OnPaint(CDC & dc, const CPoint& offset) {
 	std::list<TextLine>::iterator iter;
 	for (iter = m_lines.begin( ); iter != m_lines.end( ); iter++ ) {
 		if (iter->Desc != NULL) {
-			::TextOut(dc, nX + m_nGap, nRunningY, iter->Desc, (int)_tcslen(iter->Desc));
+			::TextOut(dc, nX + m_nGap, nRunningY, iter->Desc, (int)wcslen(iter->Desc));
 		}
 		if (iter->Value != NULL) {
 			if (iter->ValueIsURL) {
@@ -302,7 +302,7 @@ void CEXIFDisplay::OnPaint(CDC & dc, const CPoint& offset) {
 				::SetTextColor(dc, RGB(243, 242, 231));
 				HelpersGUI::SelectDefaultGUIFont(dc);
 			} else {
-				::TextOut(dc, nX + m_nGap + m_nTab1, nRunningY, iter->Value, (int)_tcslen(iter->Value));
+				::TextOut(dc, nX + m_nGap + m_nTab1, nRunningY, iter->Value, (int)wcslen(iter->Value));
 			}
 		}
 		nRunningY += m_nLineHeight;
@@ -405,12 +405,12 @@ void CEXIFDisplay::PaintCloseBtn(void* /*pContext*/, const CRect& rect, CDC& dc)
 	}
 }
 
-LPCTSTR CEXIFDisplay::ShowHistogramTooltip(void* pContext) {
+LPCWSTR CEXIFDisplay::ShowHistogramTooltip(void* pContext) {
 	CEXIFDisplay* pThis = (CEXIFDisplay*)pContext;
 	if (pThis->GetShowHistogram()) {
-		return CNLS::GetString(_T("Hide histogram"));
+		return CNLS::GetString(L"Hide histogram");
 	} else {
-		return CNLS::GetString(_T("Show histogram"));
+		return CNLS::GetString(L"Show histogram");
 	}
 }
 

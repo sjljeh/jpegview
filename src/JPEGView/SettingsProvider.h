@@ -4,11 +4,11 @@
 #include "FileList.h"
 #include "UserCommand.h"
 #include "ProcessParams.h"
-#include "HashCompareLPCTSTR.h"
+#include "HashCompareLPCWSTR.h"
 #include <unordered_map>
 
 
-typedef std::unordered_map<LPCTSTR, LPCTSTR, CHashCompareLPCTSTR, CEqualLPCTSTR> IniHashMap;
+typedef std::unordered_map<LPCWSTR, LPCWSTR, CHashCompareLPCWSTR, CEqualLPCWSTR> IniHashMap;
 
 // INI settings
 // All settings are first searched in a file name JPEGView.ini located in User/AppData/Roaming/JPEGView
@@ -44,7 +44,7 @@ public:
 	float BlendFactorNavPanel() { return m_fBlendFactorNavPanel; }
 	float ScaleFactorNavPanel() { return m_fScaleFactorNavPanel; }
 	bool KeepParams() { return m_bKeepParams; }
-	LPCTSTR Language() { return m_sLanguage; }
+	LPCWSTR Language() { return m_sLanguage; }
 	Helpers::CPUType AlgorithmImplementation() { return m_eCPUAlgorithm; }
 	int NumberOfCoresToUse() { return m_nNumCores; }
 	EFilterType DownsamplingFilter() { return m_eDownsamplingFilter; }
@@ -75,10 +75,10 @@ public:
 	bool SingleFullScreenInstance() { return m_bSingleFullScreenInstance; }
 	int JPEGSaveQuality() { return m_nJPEGSaveQuality; }
 	int WEBPSaveQuality() { return m_nWEBPSaveQuality; }
-	LPCTSTR DefaultSaveFormat() { return m_sDefaultSaveFormat; }
-	LPCTSTR FilesProcessedByWIC() { return m_sFilesProcessedByWIC; }
-	LPCTSTR FileEndingsRAW() { return m_sFileEndingsRAW; }
-	void AddTemporaryRAWFileEnding(LPCTSTR sEnding) { m_sFileEndingsRAW += CString(_T(";*.")) + sEnding; }
+	LPCWSTR DefaultSaveFormat() { return m_sDefaultSaveFormat; }
+	LPCWSTR FilesProcessedByWIC() { return m_sFilesProcessedByWIC; }
+	LPCWSTR FileEndingsRAW() { return m_sFileEndingsRAW; }
+	void AddTemporaryRAWFileEnding(LPCWSTR sEnding) { m_sFileEndingsRAW += CString(L";*.") + sEnding; }
 	int DisplayFullSizeRAW() { return m_nDisplayFullSizeRAW; }
 	bool CreateParamDBEntryOnSave() { return m_bCreateParamDBEntryOnSave; }
 	bool SaveWithoutPrompt() { return m_bSaveWithoutPrompt; }
@@ -89,11 +89,11 @@ public:
 	bool ExchangeXButtons() { return m_bExchangeXButtons; }
 	bool AutoRotateEXIF() { return m_bAutoRotateEXIF; }
 	bool UseEmbeddedColorProfiles() { return m_bUseEmbeddedColorProfiles; }
-	LPCTSTR ACCExclude() { return m_sACCExclude; }
-	LPCTSTR ACCInclude() { return m_sACCInclude; }
-	LPCTSTR LDCExclude() { return m_sLDCExclude; }
-	LPCTSTR LDCInclude() { return m_sLDCInclude; }
-	LPCTSTR CopyRenamePattern() { return m_sCopyRenamePattern; }
+	LPCWSTR ACCExclude() { return m_sACCExclude; }
+	LPCWSTR ACCInclude() { return m_sACCInclude; }
+	LPCWSTR LDCExclude() { return m_sLDCExclude; }
+	LPCWSTR LDCInclude() { return m_sLDCInclude; }
+	LPCWSTR CopyRenamePattern() { return m_sCopyRenamePattern; }
 	CRect DefaultWindowRect() { return m_defaultWindowRect; }
 	CRect StickyWindowRect() { return m_stickyWindowRect; }
 	bool StickyWindowMaximized() { return m_bStickyWindowMaximized; }
@@ -109,13 +109,13 @@ public:
 	COLORREF ColorSlider() { return m_colorSlider; }
 	COLORREF ColorFileName() { return m_colorFileName; }
 	COLORREF ColorTransparency() { return m_colorTransparency; }
-	LPCTSTR DefaultGUIFont() { return m_defaultGUIFont; }
-	LPCTSTR FileNameFont() { return m_fileNameFont; }
+	LPCWSTR DefaultGUIFont() { return m_defaultGUIFont; }
+	LPCWSTR FileNameFont() { return m_fileNameFont; }
 	const CUnsharpMaskParams& UnsharpMaskParams() { return m_unsharpMaskParms; }
 	bool RTShowGridLines() { return m_bRTShowGridLines; }
 	bool RTAutoCrop() { return m_bRTAutoCrop; }
 	bool RTPreserveAspectRatio() { return m_bRTPreserveAspectRatio; }
-	LPCTSTR FileNameFormat() { return m_sFileNameFormat; }
+	LPCWSTR FileNameFormat() { return m_sFileNameFormat; }
 	bool ReloadWhenDisplayedImageChanged() { return m_bReloadWhenDisplayedImageChanged; }
 	bool AllowEditGlobalSettings() { return m_bAllowEditGlobalSettings; }
 	double PrintMargin() { return m_dPrintMargin; }
@@ -124,11 +124,11 @@ public:
 	CSize MinimalWindowSize() { return m_minimalWindowSize; }
 	int MinimalDisplayTime() { return m_minimalDisplayTime; }
 	CSize UserCropAspectRatio() { return m_userCropAspectRatio; }
-	LPCTSTR WallpaperPath() { return m_sWallpaperPath; }
+	LPCWSTR WallpaperPath() { return m_sWallpaperPath; }
 	bool SkipFileOpenDialogOnStartup() { return m_bSkipFileOpenDialogOnStartup; }
 	Helpers::EIniEditor IniEditor() { return m_eIniEditor; }
-	LPCTSTR CustomIniEditor() { return m_sIniEditor; }
-	LPCTSTR GPSMapProvider() { return m_sGPSMapProvider; }
+	LPCWSTR CustomIniEditor() { return m_sIniEditor; }
+	LPCWSTR GPSMapProvider() { return m_sGPSMapProvider; }
 	bool FlashWindowAlert() { return m_bFlashWindowAlert; }
 	bool BeepSoundAlert() { return m_bBeepSoundAlert; }
 	bool WindowBorderlessOnStartup() { return m_bWindowBorderlessOnStartup; }
@@ -175,14 +175,14 @@ public:
 	int GetNextOpenWithIndex() { return m_nNextOpenWithIndex; }
 
 	// Gets the path where the global INI file and the EXE is located
-	LPCTSTR GetEXEPath() { return m_sEXEPath; }
+	LPCWSTR GetEXEPath() { return m_sEXEPath; }
 
 	// Get the file name with path of the global INI file (in EXE path)
-	LPCTSTR GetGlobalINIFileName() { return m_sIniNameGlobal; }
+	LPCWSTR GetGlobalINIFileName() { return m_sIniNameGlobal; }
 	// Get the file name with path of the user INI file (in AppData path)
-	LPCTSTR GetUserINIFileName() { return m_sIniNameUser; }
+	LPCWSTR GetUserINIFileName() { return m_sIniNameUser; }
 	// Get the file name (without path) of the user INI file
-	LPCTSTR GetINIFileTitle() { return m_sIniFileTitle; }
+	LPCWSTR GetINIFileTitle() { return m_sIniFileTitle; }
 
 private:
 	static CSettingsProvider* sm_instance;
@@ -309,8 +309,8 @@ private:
 	std::list<CUserCommand*> m_userCommands;
 	std::list<CUserCommand*> m_openWithCommands;
 
-	TCHAR* m_pIniGlobalSectionBuffer;
-	TCHAR* m_pIniUserSectionBuffer;
+	WCHAR* m_pIniGlobalSectionBuffer;
+	WCHAR* m_pIniUserSectionBuffer;
 	IniHashMap* m_pGlobalKeys;
 	IniHashMap* m_pUserKeys;
 
@@ -319,24 +319,24 @@ private:
 	CString ReplacePlaceholdersFileNameFormat(const CString& sFileNameFormat);
 	void ReadWriteableINISettings();
 
-	LPCTSTR ReadUserIniString(LPCTSTR key);
-	LPCTSTR ReadGlobalIniString(LPCTSTR key);
-	LPCTSTR ReadIniString(LPCTSTR key, LPCTSTR fileName, IniHashMap*& keyMap, TCHAR*& pBuffer);
-	void ReadIniFile(LPCTSTR fileName, IniHashMap* keyMap, TCHAR*& pBuffer);
+	LPCWSTR ReadUserIniString(LPCWSTR key);
+	LPCWSTR ReadGlobalIniString(LPCWSTR key);
+	LPCWSTR ReadIniString(LPCWSTR key, LPCWSTR fileName, IniHashMap*& keyMap, WCHAR*& pBuffer);
+	void ReadIniFile(LPCWSTR fileName, IniHashMap* keyMap, WCHAR*& pBuffer);
 
-	CString GetString(LPCTSTR sKey, LPCTSTR sDefault);
-	int GetInt(LPCTSTR sKey, int nDefault, int nMin, int nMax);
-	double GetDouble(LPCTSTR sKey, double dDefault, double dMin, double dMax);
-	bool GetBool(LPCTSTR sKey, bool bDefault);
-	CRect GetRect(LPCTSTR sKey, const CRect& defaultRect);
-	CSize GetSize(LPCTSTR sKey, const CSize& defaultSize);
-	COLORREF GetColor(LPCTSTR sKey, COLORREF defaultColor);
-	Helpers::EAutoZoomMode GetAutoZoomMode(LPCTSTR sKey, Helpers::EAutoZoomMode defaultZoomMode);
-	LPCTSTR GetAutoZoomModeString(Helpers::EAutoZoomMode autoZoomMode);
-	void WriteString(LPCTSTR sKey, LPCTSTR sString);
-	void WriteDouble(LPCTSTR sKey, double dValue);
-	void WriteBool(LPCTSTR sKey, bool bValue);
-	void WriteInt(LPCTSTR sKey, int nValue);
+	CString GetString(LPCWSTR sKey, LPCWSTR sDefault);
+	int GetInt(LPCWSTR sKey, int nDefault, int nMin, int nMax);
+	double GetDouble(LPCWSTR sKey, double dDefault, double dMin, double dMax);
+	bool GetBool(LPCWSTR sKey, bool bDefault);
+	CRect GetRect(LPCWSTR sKey, const CRect& defaultRect);
+	CSize GetSize(LPCWSTR sKey, const CSize& defaultSize);
+	COLORREF GetColor(LPCWSTR sKey, COLORREF defaultColor);
+	Helpers::EAutoZoomMode GetAutoZoomMode(LPCWSTR sKey, Helpers::EAutoZoomMode defaultZoomMode);
+	LPCWSTR GetAutoZoomModeString(Helpers::EAutoZoomMode autoZoomMode);
+	void WriteString(LPCWSTR sKey, LPCWSTR sString);
+	void WriteDouble(LPCWSTR sKey, double dValue);
+	void WriteBool(LPCWSTR sKey, bool bValue);
+	void WriteInt(LPCWSTR sKey, int nValue);
 
 	CSettingsProvider(void);
 };

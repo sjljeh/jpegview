@@ -9,10 +9,10 @@ public:
 	~CHelpDisplay();
 
 	// Methods to create the help text lines
-	void AddLine(LPCTSTR sLine);
-	bool AddLine(LPCTSTR sKey, LPCTSTR sHelp);
-	bool AddLineInfo(LPCTSTR sKey, LPCTSTR sInfo, LPCTSTR sHelp);
-	bool AddLineInfo(LPCTSTR sKey, bool bInfo, LPCTSTR sHelp);
+	void AddLine(LPCWSTR sLine);
+	bool AddLine(LPCWSTR sKey, LPCWSTR sHelp);
+	bool AddLineInfo(LPCWSTR sKey, LPCWSTR sInfo, LPCWSTR sHelp);
+	bool AddLineInfo(LPCWSTR sKey, bool bInfo, LPCWSTR sHelp);
 
 	// Call Show() to render the help screen on the given screen rectangle (it is centered there)
 	void Show();
@@ -23,11 +23,11 @@ public:
 private:
 
 	struct TextLine {
-		TextLine(COLORREF color, COLORREF colorinfo, LPCTSTR key, LPCTSTR info, LPCTSTR help)
+		TextLine(COLORREF color, COLORREF colorinfo, LPCWSTR key, LPCWSTR info, LPCWSTR help)
 			: Color(color), ColorInfo(colorinfo),
-			  Key(key != NULL ? key : _T("")),
-			  Info(info != NULL ? info : _T("")),
-			  Help(help != NULL ? help : _T("")),
+			  Key(key != NULL ? key : L""),
+			  Info(info != NULL ? info : L""),
+			  Help(help != NULL ? help : L""),
 			  HasInfo(info != NULL),
 			  HasHelp(help != NULL) {
 		}
@@ -41,7 +41,7 @@ private:
 		bool HasHelp;
 	};
 
-	void AddTextLine(COLORREF color, COLORREF colorinfo, LPCTSTR key, LPCTSTR info, LPCTSTR help);
+	void AddTextLine(COLORREF color, COLORREF colorinfo, LPCWSTR key, LPCWSTR info, LPCWSTR help);
 
 	float m_fScaling;
 	int m_nTab1, m_nTab2;

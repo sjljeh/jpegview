@@ -6,7 +6,7 @@
 // Tooltip support
 /////////////////////////////////////////////////////////////////////////////////////////////
 
-CTooltip::CTooltip(HWND hWnd, const CUICtrl* pBoundCtrl, LPCTSTR sTooltip) : 
+CTooltip::CTooltip(HWND hWnd, const CUICtrl* pBoundCtrl, LPCWSTR sTooltip) : 
 	m_hWnd(hWnd), m_pBoundCtrl(pBoundCtrl), m_sTooltip(sTooltip), m_TooltipRect(0, 0, 0, 0), m_oldRectBoundCtrl(0, 0, 0, 0) {
 	m_ttHandler = NULL;
 }
@@ -19,7 +19,7 @@ CTooltip::CTooltip(HWND hWnd, const CUICtrl* pBoundCtrl, TooltipHandler ttHandle
 
 const CString& CTooltip::GetTooltip() const {
 	if (m_ttHandler != NULL) {
-		LPCTSTR sNewTooltip = m_ttHandler(m_pContext);
+		LPCWSTR sNewTooltip = m_ttHandler(m_pContext);
 		if (m_sTooltip != sNewTooltip) {
 			const_cast<CTooltip*>(this)->m_sTooltip = sNewTooltip;
 			const_cast<CTooltip*>(this)->m_TooltipRect = CRect(0, 0, 0, 0);
@@ -142,7 +142,7 @@ void CTooltipMgr::AddTooltip(CUICtrl* pBoundCtrl, CTooltip* tooltip) {
 	}
 }
 
-void CTooltipMgr::AddTooltip(CUICtrl* pBoundCtrl, LPCTSTR sTooltip) {
+void CTooltipMgr::AddTooltip(CUICtrl* pBoundCtrl, LPCWSTR sTooltip) {
 	if (sTooltip != NULL && sTooltip[0] != 0) {
 		AddTooltip(pBoundCtrl, new CTooltip(m_hWnd, pBoundCtrl, sTooltip));
 	} else {

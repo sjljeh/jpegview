@@ -131,7 +131,7 @@ public:
 	LRESULT OnClose(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM lParam, BOOL& /*bHandled*/);
 
 	// Called by main()
-	void SetStartupInfo(LPCTSTR sStartupFile, int nAutostartSlideShow, Helpers::ESorting eSorting, Helpers::ETransitionEffect eEffect, 
+	void SetStartupInfo(LPCWSTR sStartupFile, int nAutostartSlideShow, Helpers::ESorting eSorting, Helpers::ETransitionEffect eEffect, 
 		int nTransitionTime, bool bAutoExit, int nDisplayMonitor);
 
 	// Called by the different controller classes
@@ -163,7 +163,7 @@ public:
 	int GetRotation() { return m_nRotation; }
 	CJPEGImage* GetCurrentImage() { return m_pCurrentImage; }
 	CPanelMgr* GetPanelMgr() { return m_pPanelMgr; }
-	LPCTSTR CurrentFileName(bool bFileTitle);
+	LPCWSTR CurrentFileName(bool bFileTitle);
 	CFileList* GetFileList() { return m_pFileList; }
 	CNavigationPanelCtl* GetNavPanelCtl() { return m_pNavPanelCtl; }
 	CEXIFDisplayCtl* GetEXIFDisplayCtl() { return m_pEXIFDisplayCtl; }
@@ -337,9 +337,9 @@ private:
 
 	void ExploreFile();
 	bool OpenFileWithDialog(bool bFullScreen, bool bAfterStartup);
-	void OpenFile(LPCTSTR sFileName, bool bAfterStartup);
+	void OpenFile(LPCWSTR sFileName, bool bAfterStartup);
 	bool SaveImage(bool bFullSize);
-	bool SaveImageNoPrompt(LPCTSTR sFileName, bool bFullSize);
+	bool SaveImageNoPrompt(LPCWSTR sFileName, bool bFullSize);
 	void BatchCopy();
 	void SetAsDefaultViewer();
 	void HandleUserCommands(uint32 virtualKeyCode);

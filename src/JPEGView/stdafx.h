@@ -12,7 +12,7 @@
 
 #define _CRT_SECURE_NO_DEPRECATE
 
-#include <tchar.h>
+#include <wchar.h>
 #include <atlbase.h>
 #pragma warning(push)
 #pragma warning(disable:4996)

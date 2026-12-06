@@ -12,7 +12,7 @@ static double PointsToMm10(int value, int dpi) {
 	return 10 * ((double)value / dpi) * 25.4;
 }
 
-CPrintDlg::CPrintDlg(CPrintParameters* pPrintParameters, CPrintDialogEx* pPrintDlg, LPDEVMODE pDeviceMode, LPCTSTR printerName, LPCTSTR portName,
+CPrintDlg::CPrintDlg(CPrintParameters* pPrintParameters, CPrintDialogEx* pPrintDlg, LPDEVMODE pDeviceMode, LPCWSTR printerName, LPCWSTR portName,
 	CJPEGImage * pImage, const CImageProcessingParams& procParams, EProcessingFlags eFlags) : m_procParams(procParams) {
 	m_pPrintParameters = pPrintParameters;
 	m_pPrintDlg = pPrintDlg;
@@ -63,7 +63,7 @@ CPrintDlg::~CPrintDlg(void) {
 }
 
 LRESULT CPrintDlg::OnInitDialog(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM /*lParam*/, BOOL& /*bHandled*/) {
-	this->SetWindowText(CNLS::GetString(_T("Print Image")));
+	this->SetWindowText(CNLS::GetString(L"Print Image"));
 
 	m_btnPrint.Attach(GetDlgItem(IDOK));
 	m_btnCancel.Attach(GetDlgItem(IDCANCEL));
@@ -108,28 +108,28 @@ LRESULT CPrintDlg::OnInitDialog(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM /*lPara
 	m_rbAlign21.Attach(GetDlgItem(IDC_PD_RB_21));
 	m_rbAlign22.Attach(GetDlgItem(IDC_PD_RB_22));
 
-	m_btnPrint.SetWindowText(CNLS::GetString(_T("Print")));
-	m_btnCancel.SetWindowText(CNLS::GetString(_T("Cancel")));
-	m_btnChangePrinter.SetWindowText(CNLS::GetString(_T("Select Printer...")));
+	m_btnPrint.SetWindowText(CNLS::GetString(L"Print"));
+	m_btnCancel.SetWindowText(CNLS::GetString(L"Cancel"));
+	m_btnChangePrinter.SetWindowText(CNLS::GetString(L"Select Printer..."));
 
-	m_lblPrinterTitle.SetWindowText(CNLS::GetString(_T("Printer:")));
-	m_lblPaper.SetWindowText(CNLS::GetString(_T("Paper size:")));
-	m_lblPaperTray.SetWindowText(CNLS::GetString(_T("Source:")));
-	m_lblPaperOrientation.SetWindowText(CNLS::GetString(_T("Orientation:")));
-	m_lblSize.SetWindowText(CNLS::GetString(_T("Size:")));
-	m_rbFitToPaper.SetWindowText(CNLS::GetString(_T("Fit to page")));
-	m_rbFillWithCrop.SetWindowText(CNLS::GetString(_T("Fill page with crop")));
-	m_lblCM.SetWindowText(m_useInches ? CNLS::GetString(_T("in")) : CNLS::GetString(_T("cm")));
-	m_lblScalingMode.SetWindowText(CNLS::GetString(_T("Scaling mode:")));
-	m_rbScalingModePrinterDriver.SetWindowText(CNLS::GetString(_T("Printer driver")));
-	m_lblAlignment.SetWindowText(CNLS::GetString(_T("Alignment:")));
-	m_lblMargins.SetWindowText(CNLS::GetString(_T("Margins:")));
-	m_lblLeft.SetWindowText(CNLS::GetString(_T("Left")));
-	m_lblRight.SetWindowText(CNLS::GetString(_T("Right")));
-	m_lblTop.SetWindowText(CNLS::GetString(_T("Top")));
-	m_lblBottom.SetWindowText(CNLS::GetString(_T("Bottom")));
-	m_lblCM2.SetWindowText(m_useInches ? CNLS::GetString(_T("in")) : CNLS::GetString(_T("cm")));
-	m_lblCM3.SetWindowText(m_useInches ? CNLS::GetString(_T("in")) : CNLS::GetString(_T("cm")));
+	m_lblPrinterTitle.SetWindowText(CNLS::GetString(L"Printer:"));
+	m_lblPaper.SetWindowText(CNLS::GetString(L"Paper size:"));
+	m_lblPaperTray.SetWindowText(CNLS::GetString(L"Source:"));
+	m_lblPaperOrientation.SetWindowText(CNLS::GetString(L"Orientation:"));
+	m_lblSize.SetWindowText(CNLS::GetString(L"Size:"));
+	m_rbFitToPaper.SetWindowText(CNLS::GetString(L"Fit to page"));
+	m_rbFillWithCrop.SetWindowText(CNLS::GetString(L"Fill page with crop"));
+	m_lblCM.SetWindowText(m_useInches ? CNLS::GetString(L"in") : CNLS::GetString(L"cm"));
+	m_lblScalingMode.SetWindowText(CNLS::GetString(L"Scaling mode:"));
+	m_rbScalingModePrinterDriver.SetWindowText(CNLS::GetString(L"Printer driver"));
+	m_lblAlignment.SetWindowText(CNLS::GetString(L"Alignment:"));
+	m_lblMargins.SetWindowText(CNLS::GetString(L"Margins:"));
+	m_lblLeft.SetWindowText(CNLS::GetString(L"Left"));
+	m_lblRight.SetWindowText(CNLS::GetString(L"Right"));
+	m_lblTop.SetWindowText(CNLS::GetString(L"Top"));
+	m_lblBottom.SetWindowText(CNLS::GetString(L"Bottom"));
+	m_lblCM2.SetWindowText(m_useInches ? CNLS::GetString(L"in") : CNLS::GetString(L"cm"));
+	m_lblCM3.SetWindowText(m_useInches ? CNLS::GetString(L"in") : CNLS::GetString(L"cm"));
 
 	m_edtWidth.SetLimitText(6);
 	m_edtHeight.SetLimitText(6);
@@ -539,10 +539,10 @@ LRESULT CPrintDlg::OnCancel(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/
 
 double CPrintDlg::ConvertToNumber(CEdit& editControl) {
 	const int MAX_LEN = 16;
-	TCHAR sNumber[MAX_LEN];
+	WCHAR sNumber[MAX_LEN];
 	editControl.GetWindowText(sNumber, MAX_LEN);
 	double value = -1;
-	_stscanf_s(sNumber, _T("%lf"), &value);
+	swscanf_s(sNumber, L"%lf", &value);
 	if (m_useInches) value = value * 2.54;
 	return value;
 }
@@ -551,11 +551,11 @@ void CPrintDlg::SetNumber(CEdit& editControl, double number) {
 	if (number >= 0) {
 		if (m_useInches) number = number / 2.54;
 		const int MAX_LEN = 16;
-		TCHAR buffer[MAX_LEN];
-		_stprintf_s(buffer, MAX_LEN, _T("%.2f"), number);
+		WCHAR buffer[MAX_LEN];
+		swprintf_s(buffer, MAX_LEN, L"%.2f", number);
 		editControl.SetWindowText(buffer);
 	} else {
-		editControl.SetWindowText(_T(""));
+		editControl.SetWindowText(L"");
 	}
 }
 
@@ -575,7 +575,7 @@ void CPrintDlg::SetupDataForCurrentPrinter() {
 	m_numberOfPapers = 0;
 	m_cbPaper.ResetContent();
 
-	LPCTSTR* paperNames = GetPaperNames(m_numberOfPapers, m_paperTypes, m_paperSizes);
+	LPCWSTR* paperNames = GetPaperNames(m_numberOfPapers, m_paperTypes, m_paperSizes);
 	if (paperNames != NULL) {
 		for (int i = 0; i < m_numberOfPapers; i++) {
 			m_cbPaper.AddString(paperNames[i]);
@@ -598,7 +598,7 @@ void CPrintDlg::SetupDataForCurrentPrinter() {
 	m_numberOfTrays = 0;
 	m_cbPaperTray.ResetContent();
 
-	LPCTSTR* trayNames = GetTrayNames(m_numberOfTrays, m_paperTrays);
+	LPCWSTR* trayNames = GetTrayNames(m_numberOfTrays, m_paperTrays);
 	if (trayNames != NULL) {
 		for (int i = 0; i < m_numberOfTrays; i++) {
 			m_cbPaperTray.AddString(trayNames[i]);
@@ -621,8 +621,8 @@ void CPrintDlg::SetupDataForCurrentPrinter() {
 	}
 
 	m_cbPaperOrientation.ResetContent();
-	m_cbPaperOrientation.AddString(CNLS::GetString(_T("Portrait")));
-	m_cbPaperOrientation.AddString(CNLS::GetString(_T("Landscape")));
+	m_cbPaperOrientation.AddString(CNLS::GetString(L"Portrait"));
+	m_cbPaperOrientation.AddString(CNLS::GetString(L"Landscape"));
 	if (m_pDeviceMode != NULL && (m_pDeviceMode->dmFields & DM_ORIENTATION) != 0) {
 		m_cbPaperOrientation.SetCurSel((m_pDeviceMode->dmOrientation == DMORIENT_PORTRAIT) ? 0 : 1);
 	} else {
@@ -635,7 +635,7 @@ void CPrintDlg::SetupDataForCurrentPrinter() {
 	m_lockPrinterDC = false;
 }
 
-LPCTSTR* CPrintDlg::GetPaperNames(int& numberOfPapers, WORD*& paperTypes, POINT*& paperSizes) {
+LPCWSTR* CPrintDlg::GetPaperNames(int& numberOfPapers, WORD*& paperTypes, POINT*& paperSizes) {
 	numberOfPapers = 0;
 	paperTypes = NULL;
 	paperSizes = NULL;
@@ -646,8 +646,8 @@ LPCTSTR* CPrintDlg::GetPaperNames(int& numberOfPapers, WORD*& paperTypes, POINT*
 		return NULL;
 	}
 
-	char* pBuffer = new char[sizeof(LPCTSTR)* numberOfPapers + sizeof(TCHAR)* 64 * numberOfPapers];
-	LPTSTR papersStart = (LPTSTR)(pBuffer + sizeof(LPCTSTR)* numberOfPapers);
+	char* pBuffer = new char[sizeof(LPCWSTR)* numberOfPapers + sizeof(WCHAR)* 64 * numberOfPapers];
+	LPWSTR papersStart = (LPWSTR)(pBuffer + sizeof(LPCWSTR)* numberOfPapers);
 
 	if (::DeviceCapabilities(m_printerName, m_portName, DC_PAPERNAMES, papersStart, m_pDeviceMode) <= 0) {
 		delete[] pBuffer;
@@ -681,7 +681,7 @@ LPCTSTR* CPrintDlg::GetPaperNames(int& numberOfPapers, WORD*& paperTypes, POINT*
 		return NULL;
 	}
 
-	LPCTSTR* papers = (LPCTSTR*)pBuffer;
+	LPCWSTR* papers = (LPCWSTR*)pBuffer;
 	for (int i = 0; i < numberOfPapers; i++) {
 		papersStart[i * 64 + 63] = 0; // force zero termination
 		papers[i] = &(papersStart[i * 64]);
@@ -690,7 +690,7 @@ LPCTSTR* CPrintDlg::GetPaperNames(int& numberOfPapers, WORD*& paperTypes, POINT*
 	return papers;
 }
 
-LPCTSTR* CPrintDlg::GetTrayNames(int& numberOfTrays, WORD*& paperTrays)  {
+LPCWSTR* CPrintDlg::GetTrayNames(int& numberOfTrays, WORD*& paperTrays)  {
 	numberOfTrays = 0;
 	paperTrays = NULL;
 	if (m_pDeviceMode == NULL || m_printerName == NULL || m_portName == NULL) return NULL;
@@ -700,8 +700,8 @@ LPCTSTR* CPrintDlg::GetTrayNames(int& numberOfTrays, WORD*& paperTrays)  {
 		return NULL;
 	}
 
-	char* pBuffer = new char[sizeof(LPCTSTR)* numberOfTrays + sizeof(TCHAR)* 24 * numberOfTrays];
-	LPTSTR traysStart = (LPTSTR)(pBuffer + sizeof(LPCTSTR)* numberOfTrays);
+	char* pBuffer = new char[sizeof(LPCWSTR)* numberOfTrays + sizeof(WCHAR)* 24 * numberOfTrays];
+	LPWSTR traysStart = (LPWSTR)(pBuffer + sizeof(LPCWSTR)* numberOfTrays);
 
 	if (::DeviceCapabilities(m_printerName, m_portName, DC_BINNAMES, traysStart, m_pDeviceMode) <= 0) {
 		delete[] pBuffer;
@@ -724,7 +724,7 @@ LPCTSTR* CPrintDlg::GetTrayNames(int& numberOfTrays, WORD*& paperTrays)  {
 		return NULL;
 	}
 
-	LPCTSTR* trays = (LPCTSTR*)pBuffer;
+	LPCWSTR* trays = (LPCWSTR*)pBuffer;
 	for (int i = 0; i < numberOfTrays; i++) {
 		traysStart[i * 24 + 23] = 0; // force zero termination
 		trays[i] = &(traysStart[i * 24]);

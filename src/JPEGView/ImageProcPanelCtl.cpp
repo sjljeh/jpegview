@@ -67,22 +67,22 @@ void CImageProcPanelCtl::AfterNewImageLoaded() {
 	if (CurrentImage() != NULL && !CurrentImage()->IsClipboardImage() && !m_pMainDlg->IsInMovieMode()) {
 		m_pImageProcPanel->GetTextParamDB()->SetShow(true);
 		m_pImageProcPanel->GetTextRename()->SetShow(true);
-		LPCTSTR sCurrentFileTitle = m_pMainDlg->GetFileList()->CurrentFileTitle();
+		LPCWSTR sCurrentFileTitle = m_pMainDlg->GetFileList()->CurrentFileTitle();
 		if (sCurrentFileTitle != NULL) {
 			m_pImageProcPanel->GetTextFilename()->SetText(sCurrentFileTitle);
 		} else {
-			m_pImageProcPanel->GetTextFilename()->SetText(_T(""));
+			m_pImageProcPanel->GetTextFilename()->SetText(L"");
 		}
 		m_pImageProcPanel->GetTextFilename()->SetEditable(!m_pMainDlg->GetFileList()->IsSlideShowList());
 		CEXIFReader* pEXIF = CurrentImage()->GetEXIFReader();
 		if (pEXIF != NULL && pEXIF->GetAcquisitionTime().wYear > 1600) {
-			m_pImageProcPanel->GetTextAcqDate()->SetText(CString(_T("* ")) + Helpers::SystemTimeToString(pEXIF->GetAcquisitionTime()));
+			m_pImageProcPanel->GetTextAcqDate()->SetText(CString(L"* ") + Helpers::SystemTimeToString(pEXIF->GetAcquisitionTime()));
 		} else {
-			m_pImageProcPanel->GetTextAcqDate()->SetText(_T(""));
+			m_pImageProcPanel->GetTextAcqDate()->SetText(L"");
 		}
 	} else {
-		m_pImageProcPanel->GetTextAcqDate()->SetText(_T(""));
-		m_pImageProcPanel->GetTextFilename()->SetText(_T(""));
+		m_pImageProcPanel->GetTextAcqDate()->SetText(L"");
+		m_pImageProcPanel->GetTextFilename()->SetText(L"");
 		m_pImageProcPanel->GetTextFilename()->SetEditable(false);
 		m_pImageProcPanel->GetTextParamDB()->SetShow(false);
 		m_pImageProcPanel->GetTextRename()->SetShow(false);
@@ -170,54 +170,54 @@ CRect CImageProcPanelCtl::GetUnsharpMaskButtonRect() {
 	return m_pImageProcPanel->GetBtnUnsharpMask()->GetPosition();
 }
 
-bool CImageProcPanelCtl::RenameCurrentFile(LPCTSTR sNewFileTitle) {
-	LPCTSTR sCurrentFileName = m_pMainDlg->GetFileList()->Current();
+bool CImageProcPanelCtl::RenameCurrentFile(LPCWSTR sNewFileTitle) {
+	LPCWSTR sCurrentFileName = m_pMainDlg->GetFileList()->Current();
 	if (sCurrentFileName == NULL) {
 		return false;
 	}
 
 	DWORD nAttributes = ::GetFileAttributes(sCurrentFileName);
 	if (nAttributes != INVALID_FILE_ATTRIBUTES && (nAttributes & FILE_ATTRIBUTE_READONLY)) {
-		::MessageBox(m_pMainDlg->GetHWND(), CNLS::GetString(_T("The file is read-only!")), CNLS::GetString(_T("Can't rename file")), MB_OK | MB_ICONSTOP);
+		::MessageBox(m_pMainDlg->GetHWND(), CNLS::GetString(L"The file is read-only!"), CNLS::GetString(L"Can't rename file"), MB_OK | MB_ICONSTOP);
 		return false;
 	}
-	if (_tcschr(sNewFileTitle, _T('\\')) != NULL) {
-		::MessageBox(m_pMainDlg->GetHWND(), CNLS::GetString(_T("New name contains backslash character!")), CNLS::GetString(_T("Can't rename file")), MB_OK | MB_ICONSTOP);
+	if (wcschr(sNewFileTitle, L'\\') != NULL) {
+		::MessageBox(m_pMainDlg->GetHWND(), CNLS::GetString(L"New name contains backslash character!"), CNLS::GetString(L"Can't rename file"), MB_OK | MB_ICONSTOP);
 		return false;
 	}
 
 	CString sNewFileName = sNewFileTitle;
-	if (_tcschr(sNewFileTitle, _T('.')) == NULL) {
+	if (wcschr(sNewFileTitle, L'.') == NULL) {
 		// no ending given, take the one from original file
-		LPCTSTR sEndingOld = _tcsrchr(sCurrentFileName, _T('.'));
+		LPCWSTR sEndingOld = wcsrchr(sCurrentFileName, L'.');
 		if (sEndingOld != NULL) {
 			sNewFileName += sEndingOld;
 		}
 	}
-	LPCTSTR sPosOld = _tcsrchr(sCurrentFileName, _T('\\'));
+	LPCWSTR sPosOld = wcsrchr(sCurrentFileName, L'\\');
 	int nNumChrDir = (sPosOld == NULL) ? 0 : (int)(sPosOld - sCurrentFileName);
-	sNewFileName = CString(sCurrentFileName, nNumChrDir) + _T('\\') + sNewFileName;
+	sNewFileName = CString(sCurrentFileName, nNumChrDir) + L'\\' + sNewFileName;
 
 	// Rename the file
 	if (!::MoveFileEx(sCurrentFileName, sNewFileName, 0)) {
-		CString sError(CNLS::GetString(_T("Renaming file failed!")));
+		CString sError(CNLS::GetString(L"Renaming file failed!"));
 		DWORD lastError = ::GetLastError();
-		LPTSTR lpMsgBuf = NULL;
+		LPWSTR lpMsgBuf = NULL;
 		::FormatMessage(FORMAT_MESSAGE_ALLOCATE_BUFFER | FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_IGNORE_INSERTS, NULL, lastError,
-			MAKELANGID(LANG_NEUTRAL, SUBLANG_DEFAULT), (LPTSTR) &lpMsgBuf, 0, NULL);
-		sError += _T("\n");
-		sError += CNLS::GetString(_T("Reason:")); sError += _T(" ");
+			MAKELANGID(LANG_NEUTRAL, SUBLANG_DEFAULT), (LPWSTR) &lpMsgBuf, 0, NULL);
+		sError += L"\n";
+		sError += CNLS::GetString(L"Reason:"); sError += L" ";
 		if (lpMsgBuf != NULL) {
 			sError += lpMsgBuf;
 			LocalFree(lpMsgBuf);
 		}
-		::MessageBox(m_pMainDlg->GetHWND(), sError, CNLS::GetString(_T("Can't rename file")), MB_OK | MB_ICONSTOP);
+		::MessageBox(m_pMainDlg->GetHWND(), sError, CNLS::GetString(L"Can't rename file"), MB_OK | MB_ICONSTOP);
 		return false;
 	}
 
 	// Set new name
-	LPCTSTR sNewFinalFileTitle = _tcsrchr(sNewFileName, _T('\\'));
-	m_pImageProcPanel->GetTextFilename()->SetText((sNewFinalFileTitle == NULL) ? (LPCTSTR)sNewFileName : sNewFinalFileTitle+1);
+	LPCWSTR sNewFinalFileTitle = wcsrchr(sNewFileName, L'\\');
+	m_pImageProcPanel->GetTextFilename()->SetText((sNewFinalFileTitle == NULL) ? (LPCWSTR)sNewFileName : sNewFinalFileTitle+1);
 
 	// Tell that file was renamed to JPEG Provider and file list
 	CString sCurFileName(sCurrentFileName); // copy, ptr will be replaced
@@ -236,6 +236,6 @@ void CImageProcPanelCtl::OnUnsharpMask(void* pContext, int /*nParameter*/, CButt
 	((CImageProcPanelCtl*)pContext)->m_pMainDlg->GetUnsharpMaskPanelCtl()->SetVisible(true);
 }
 
-bool CImageProcPanelCtl::OnRenameFile(void* pContext, CTextCtrl & /*sender*/, LPCTSTR sChangedText) {
+bool CImageProcPanelCtl::OnRenameFile(void* pContext, CTextCtrl & /*sender*/, LPCWSTR sChangedText) {
 	return ((CImageProcPanelCtl*)pContext)->RenameCurrentFile(sChangedText);
 }

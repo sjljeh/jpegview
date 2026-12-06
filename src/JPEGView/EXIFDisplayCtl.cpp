@@ -13,13 +13,13 @@
 static int GetFileNameHeight(HDC dc) {
 	CSize size;
 	HelpersGUI::SelectDefaultFileNameFont(dc);
-	::GetTextExtentPoint32(dc, _T("("), 1, &size);
+	::GetTextExtentPoint32(dc, L"(", 1, &size);
 	return size.cy;
 }
 
 static CString CreateGPSString(GPSCoordinate* latitude, GPSCoordinate* longitude) {
 	CString sGPS;
-	sGPS.Format(_T("%.0f° %.0f' %.0f'' %s / %.0f° %.0f' %.0f'' %s"),
+	sGPS.Format(L"%.0f° %.0f' %.0f'' %s / %.0f° %.0f' %.0f'' %s",
 		latitude->Degrees, latitude->Minutes, latitude->Seconds, latitude->GetReference(),
 		longitude->Degrees, longitude->Minutes, longitude->Seconds, longitude->GetReference());
 	return sGPS;
@@ -27,21 +27,21 @@ static CString CreateGPSString(GPSCoordinate* latitude, GPSCoordinate* longitude
 
 static CString CreateGPSURL(GPSCoordinate* latitude, GPSCoordinate* longitude) {
 	double lng = longitude->Degrees + longitude->Minutes / 60 + longitude->Seconds / (60 * 60);
-	if (_tcsicmp(longitude->GetReference(), _T("W")) == 0)
+	if (_wcsicmp(longitude->GetReference(), L"W") == 0)
 		lng = -lng;
 
 	double lat = latitude->Degrees + latitude->Minutes / 60 + latitude->Seconds / (60 * 60);
-	if (_tcsicmp(latitude->GetReference(), _T("S")) == 0)
+	if (_wcsicmp(latitude->GetReference(), L"S") == 0)
 		lat = -lat;
 
 	CString mapProvider = CSettingsProvider::This().GPSMapProvider();
 
 	CString sLat, sLng;
-	sLat.Format(_T("%.5f"), lat);
-	sLng.Format(_T("%.5f"), lng);
+	sLat.Format(L"%.5f", lat);
+	sLng.Format(L"%.5f", lng);
 
-	mapProvider.Replace(_T("{lat}"), sLat);
-	mapProvider.Replace(_T("{lng}"), sLng);
+	mapProvider.Replace(L"{lat}", sLat);
+	mapProvider.Replace(L"{lng}", sLng);
 
 	return mapProvider;
 }
@@ -100,20 +100,20 @@ void CEXIFDisplayCtl::FillEXIFDataDisplay() {
 	m_pEXIFDisplay->SetHistogram(NULL);
 
 	CString sPrefix, sFileTitle;
-	LPCTSTR sCurrentFileName = m_pMainDlg->CurrentFileName(true);
+	LPCWSTR sCurrentFileName = m_pMainDlg->CurrentFileName(true);
 	const CFileList* pFileList = m_pMainDlg->GetFileList();
 	if (CurrentImage()->IsClipboardImage()) {
 		sPrefix = sCurrentFileName;
 	} else if (pFileList->Current() != NULL) {
-		sPrefix.Format(_T("[%d/%d]"), pFileList->CurrentIndex() + 1, pFileList->Size());
+		sPrefix.Format(L"[%d/%d]", pFileList->CurrentIndex() + 1, pFileList->Size());
 		sFileTitle = sCurrentFileName;
 		sFileTitle += Helpers::GetMultiframeIndex(m_pMainDlg->GetCurrentImage());
 	}
-	LPCTSTR sComment = NULL;
+	LPCWSTR sComment = NULL;
 	m_pEXIFDisplay->AddPrefix(sPrefix);
 	m_pEXIFDisplay->AddTitle(sFileTitle);
-	m_pEXIFDisplay->AddLine(CNLS::GetString(_T("Image width:")), CurrentImage()->OrigWidth());
-	m_pEXIFDisplay->AddLine(CNLS::GetString(_T("Image height:")), CurrentImage()->OrigHeight());
+	m_pEXIFDisplay->AddLine(CNLS::GetString(L"Image width:"), CurrentImage()->OrigWidth());
+	m_pEXIFDisplay->AddLine(CNLS::GetString(L"Image height:"), CurrentImage()->OrigHeight());
 	if (!CurrentImage()->IsClipboardImage()) {
 		CEXIFReader* pEXIFReader = CurrentImage()->GetEXIFReader();
 		CRawMetadata* pRawMetaData = CurrentImage()->GetRawMetadata();
@@ -123,91 +123,91 @@ void CEXIFDisplayCtl::FillEXIFDataDisplay() {
 				sComment = pEXIFReader->GetImageDescription();
 			}
 			if (pEXIFReader->GetAcquisitionTimePresent()) {
-				m_pEXIFDisplay->AddLine(CNLS::GetString(_T("Acquisition date:")), pEXIFReader->GetAcquisitionTime());
+				m_pEXIFDisplay->AddLine(CNLS::GetString(L"Acquisition date:"), pEXIFReader->GetAcquisitionTime());
 			} else if (pEXIFReader->GetDateTimePresent()) {
-				m_pEXIFDisplay->AddLine(CNLS::GetString(_T("Exif Date Time:")), pEXIFReader->GetDateTime());
+				m_pEXIFDisplay->AddLine(CNLS::GetString(L"Exif Date Time:"), pEXIFReader->GetDateTime());
 			} else {
 				const FILETIME* pFileTime = pFileList->CurrentModificationTime();
 				if (pFileTime != NULL) {
-					m_pEXIFDisplay->AddLine(CNLS::GetString(_T("Modification date:")), *pFileTime);
+					m_pEXIFDisplay->AddLine(CNLS::GetString(L"Modification date:"), *pFileTime);
 				}
 			}
 			if (pEXIFReader->IsGPSInformationPresent()) {
 				CString sGPSLocation = CreateGPSString(pEXIFReader->GetGPSLatitude(), pEXIFReader->GetGPSLongitude());
 				m_pEXIFDisplay->SetGPSLocation(sGPSLocation, CreateGPSURL(pEXIFReader->GetGPSLatitude(), pEXIFReader->GetGPSLongitude()));
-				m_pEXIFDisplay->AddLine(CNLS::GetString(_T("Location:")), sGPSLocation, true);
+				m_pEXIFDisplay->AddLine(CNLS::GetString(L"Location:"), sGPSLocation, true);
 				if (pEXIFReader->IsGPSAltitudePresent()) {
-					m_pEXIFDisplay->AddLine(CNLS::GetString(_T("Altitude (m):")), pEXIFReader->GetGPSAltitude(), 0);
+					m_pEXIFDisplay->AddLine(CNLS::GetString(L"Altitude (m):"), pEXIFReader->GetGPSAltitude(), 0);
 				}
 			}
 			if (pEXIFReader->GetCameraModelPresent()) {
-				m_pEXIFDisplay->AddLine(CNLS::GetString(_T("Camera model:")), pEXIFReader->GetCameraModel());
+				m_pEXIFDisplay->AddLine(CNLS::GetString(L"Camera model:"), pEXIFReader->GetCameraModel());
 			}
 			if (pEXIFReader->GetExposureTimePresent()) {
-				m_pEXIFDisplay->AddLine(CNLS::GetString(_T("Exposure time (s):")), pEXIFReader->GetExposureTime());
+				m_pEXIFDisplay->AddLine(CNLS::GetString(L"Exposure time (s):"), pEXIFReader->GetExposureTime());
 			}
 			if (pEXIFReader->GetExposureBiasPresent()) {
-				m_pEXIFDisplay->AddLine(CNLS::GetString(_T("Exposure bias (EV):")), pEXIFReader->GetExposureBias(), 2);
+				m_pEXIFDisplay->AddLine(CNLS::GetString(L"Exposure bias (EV):"), pEXIFReader->GetExposureBias(), 2);
 			}
 			if (pEXIFReader->GetFlashFiredPresent()) {
-				m_pEXIFDisplay->AddLine(CNLS::GetString(_T("Flash fired:")), pEXIFReader->GetFlashFired() ? CNLS::GetString(_T("yes")) : CNLS::GetString(_T("no")));
+				m_pEXIFDisplay->AddLine(CNLS::GetString(L"Flash fired:"), pEXIFReader->GetFlashFired() ? CNLS::GetString(L"yes") : CNLS::GetString(L"no"));
 			}
 			if (pEXIFReader->GetFocalLengthPresent()) {
-				m_pEXIFDisplay->AddLine(CNLS::GetString(_T("Focal length (mm):")), pEXIFReader->GetFocalLength(), 1);
+				m_pEXIFDisplay->AddLine(CNLS::GetString(L"Focal length (mm):"), pEXIFReader->GetFocalLength(), 1);
 			}
 			if (pEXIFReader->GetFNumberPresent()) {
-				m_pEXIFDisplay->AddLine(CNLS::GetString(_T("F-Number:")), pEXIFReader->GetFNumber(), 1);
+				m_pEXIFDisplay->AddLine(CNLS::GetString(L"F-Number:"), pEXIFReader->GetFNumber(), 1);
 			}
 			if (pEXIFReader->GetISOSpeedPresent()) {
-				m_pEXIFDisplay->AddLine(CNLS::GetString(_T("ISO Speed:")), (int)pEXIFReader->GetISOSpeed());
+				m_pEXIFDisplay->AddLine(CNLS::GetString(L"ISO Speed:"), (int)pEXIFReader->GetISOSpeed());
 			}
 			if (pEXIFReader->GetSoftwarePresent()) {
-				m_pEXIFDisplay->AddLine(CNLS::GetString(_T("Software:")), pEXIFReader->GetSoftware());
+				m_pEXIFDisplay->AddLine(CNLS::GetString(L"Software:"), pEXIFReader->GetSoftware());
 			}
 		}
 		else if (pRawMetaData != NULL) {
 			if (pRawMetaData->GetAcquisitionTime().wYear > 1985) {
-				m_pEXIFDisplay->AddLine(CNLS::GetString(_T("Acquisition date:")), pRawMetaData->GetAcquisitionTime());
+				m_pEXIFDisplay->AddLine(CNLS::GetString(L"Acquisition date:"), pRawMetaData->GetAcquisitionTime());
 			}
 			else {
 				const FILETIME* pFileTime = pFileList->CurrentModificationTime();
 				if (pFileTime != NULL) {
-					m_pEXIFDisplay->AddLine(CNLS::GetString(_T("Modification date:")), *pFileTime);
+					m_pEXIFDisplay->AddLine(CNLS::GetString(L"Modification date:"), *pFileTime);
 				}
 			}
 			if (pRawMetaData->IsGPSInformationPresent()) {
 				CString sGPSLocation = CreateGPSString(pRawMetaData->GetGPSLatitude(), pRawMetaData->GetGPSLongitude());
 				m_pEXIFDisplay->SetGPSLocation(sGPSLocation, CreateGPSURL(pRawMetaData->GetGPSLatitude(), pRawMetaData->GetGPSLongitude()));
-				m_pEXIFDisplay->AddLine(CNLS::GetString(_T("Location:")), sGPSLocation, true);
+				m_pEXIFDisplay->AddLine(CNLS::GetString(L"Location:"), sGPSLocation, true);
 				if (pRawMetaData->IsGPSAltitudePresent()) {
-					m_pEXIFDisplay->AddLine(CNLS::GetString(_T("Altitude (m):")), pRawMetaData->GetGPSAltitude(), 0);
+					m_pEXIFDisplay->AddLine(CNLS::GetString(L"Altitude (m):"), pRawMetaData->GetGPSAltitude(), 0);
 				}
 			}
 			if (pRawMetaData->GetManufacturer()[0] != 0) {
-				m_pEXIFDisplay->AddLine(CNLS::GetString(_T("Camera model:")), CString(pRawMetaData->GetManufacturer()) + _T(" ") + pRawMetaData->GetModel());
+				m_pEXIFDisplay->AddLine(CNLS::GetString(L"Camera model:"), CString(pRawMetaData->GetManufacturer()) + L" " + pRawMetaData->GetModel());
 			}
 			if (pRawMetaData->GetExposureTime() > 0.0) {
 				double exposureTime = pRawMetaData->GetExposureTime();
 				Rational rational = (exposureTime < 1.0) ? Rational(1, Helpers::RoundToInt(1.0 / exposureTime)) : Rational(Helpers::RoundToInt(exposureTime), 1);
-				m_pEXIFDisplay->AddLine(CNLS::GetString(_T("Exposure time (s):")), rational);
+				m_pEXIFDisplay->AddLine(CNLS::GetString(L"Exposure time (s):"), rational);
 			}
 			if (pRawMetaData->IsFlashFired()) {
-				m_pEXIFDisplay->AddLine(CNLS::GetString(_T("Flash fired:")), CNLS::GetString(_T("yes")));
+				m_pEXIFDisplay->AddLine(CNLS::GetString(L"Flash fired:"), CNLS::GetString(L"yes"));
 			}
 			if (pRawMetaData->GetFocalLength() > 0.0) {
-				m_pEXIFDisplay->AddLine(CNLS::GetString(_T("Focal length (mm):")), pRawMetaData->GetFocalLength(), 1);
+				m_pEXIFDisplay->AddLine(CNLS::GetString(L"Focal length (mm):"), pRawMetaData->GetFocalLength(), 1);
 			}
 			if (pRawMetaData->GetAperture() > 0.0) {
-				m_pEXIFDisplay->AddLine(CNLS::GetString(_T("F-Number:")), pRawMetaData->GetAperture(), 1);
+				m_pEXIFDisplay->AddLine(CNLS::GetString(L"F-Number:"), pRawMetaData->GetAperture(), 1);
 			}
 			if (pRawMetaData->GetIsoSpeed() > 0.0) {
-				m_pEXIFDisplay->AddLine(CNLS::GetString(_T("ISO Speed:")), (int)pRawMetaData->GetIsoSpeed());
+				m_pEXIFDisplay->AddLine(CNLS::GetString(L"ISO Speed:"), (int)pRawMetaData->GetIsoSpeed());
 			}
 		}
 		else {
 			const FILETIME* pFileTime = pFileList->CurrentModificationTime();
 			if (pFileTime != NULL) {
-				m_pEXIFDisplay->AddLine(CNLS::GetString(_T("Modification date:")), *pFileTime);
+				m_pEXIFDisplay->AddLine(CNLS::GetString(L"Modification date:"), *pFileTime);
 			}
 		}
 	}

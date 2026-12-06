@@ -5,26 +5,26 @@
 #include "SettingsProvider.h"
 #include <math.h>
 
-#define WINPROP_THIS _T("JV_THIS")
+#define WINPROP_THIS L"JV_THIS"
 
 /////////////////////////////////////////////////////////////////////////////////////////////
 // Helpers
 /////////////////////////////////////////////////////////////////////////////////////////////
 
-static CSize GetTextRect(HWND hWnd, LPCTSTR sText) {
+static CSize GetTextRect(HWND hWnd, LPCWSTR sText) {
 	CClientDC dc(hWnd);
 	HFONT hOldFont = (HFONT)::GetCurrentObject(dc, OBJ_FONT);
 	HelpersGUI::SelectDefaultGUIFont(dc);
 	CSize textlen;
-	dc.GetTextExtent(sText, (int)_tcslen(sText), &textlen);
+	dc.GetTextExtent(sText, (int)wcslen(sText), &textlen);
 	dc.SelectFont(hOldFont);
 	return textlen;
 }
 
-static CSize GetTextRect(CDC & dc, LPCTSTR sText) {
+static CSize GetTextRect(CDC & dc, LPCWSTR sText) {
 	HelpersGUI::SelectDefaultGUIFont(dc);
 	CSize textlen;
-	dc.GetTextExtent(sText, (int)_tcslen(sText), &textlen);
+	dc.GetTextExtent(sText, (int)wcslen(sText), &textlen);
 	return textlen;
 }
 
@@ -67,7 +67,7 @@ void CUICtrl::SetShow(bool bShow, bool bInvalidate) {
 	}
 }
 
-void CUICtrl::SetTooltip(LPCTSTR sTooltipText) {
+void CUICtrl::SetTooltip(LPCWSTR sTooltipText) {
 	m_pPanel->GetTooltipMgr().AddTooltip(this, sTooltipText);
 }
 
@@ -82,7 +82,7 @@ void CUICtrl::PreDraw(CDC & /*dc*/, CRect /*position*/) {
 // CTextCtrl
 /////////////////////////////////////////////////////////////////////////////////////////////
 
-CTextCtrl::CTextCtrl(CPanel* pPanel, LPCTSTR sTextInit, bool bEditable, 
+CTextCtrl::CTextCtrl(CPanel* pPanel, LPCWSTR sTextInit, bool bEditable, 
 					 TextChangedHandler* textChangedHandler, void* pContext) : CUICtrl(pPanel) {
 	 m_bEditable = bEditable;
 	 m_bRightAligned = false;
@@ -95,7 +95,7 @@ CTextCtrl::CTextCtrl(CPanel* pPanel, LPCTSTR sTextInit, bool bEditable,
 	 m_pEdit = NULL;
 	 m_hBoldFont = NULL;
 	 m_highlightOnMouseOver = false;
-	 SetText((sTextInit == NULL) ? _T("") : sTextInit);
+	 SetText((sTextInit == NULL) ? L"" : sTextInit);
 }
 
 CTextCtrl::~CTextCtrl() {
@@ -105,7 +105,7 @@ CTextCtrl::~CTextCtrl() {
 	}
 }
 
-void CTextCtrl::SetText(LPCTSTR sText) {
+void CTextCtrl::SetText(LPCWSTR sText) {
 	m_sText = sText;
 	m_textSize = GetTextRectangle(m_pPanel->GetHWND(), m_sText);
 	m_pPanel->RequestRepositioning();
@@ -146,7 +146,7 @@ bool CTextCtrl::EnterEditMode() {
 	m_pEdit->LimitText(256);
 	m_pEdit->ShowWindow(SW_SHOW);
 	m_pEdit->SetFocus();
-	int last_dot_pos = m_sText.ReverseFind(_T('.'));
+	int last_dot_pos = m_sText.ReverseFind(L'.');
 	if (last_dot_pos == -1) {
 		// this selects the whole box
 		m_pEdit->SetSelAll();
@@ -159,7 +159,7 @@ bool CTextCtrl::EnterEditMode() {
 
 void CTextCtrl::TerminateEditMode(bool bAcceptNewText) {
 	if (m_pEdit) {
-		TCHAR newName[MAX_PATH];
+		WCHAR newName[MAX_PATH];
 		if (m_pEdit->IsWindow()) {
 			m_pEdit->GetWindowText(newName, MAX_PATH);
 			::RemoveProp(m_pEdit->m_hWnd, WINPROP_THIS);
@@ -174,7 +174,7 @@ void CTextCtrl::TerminateEditMode(bool bAcceptNewText) {
 			::SetFocus(m_pPanel->GetHWND());
 		}
 		if (bAcceptNewText) {
-			if (_tcscmp(newName, m_sText) != 0) {
+			if (wcscmp(newName, m_sText) != 0) {
 				bool bSetNewName = true;
 				if (m_textChangedHandler != NULL) {
 					bSetNewName = m_textChangedHandler(m_pContext, *this, newName);
@@ -248,14 +248,14 @@ int CTextCtrl::GetTextRectangleHeight(HWND hWnd, int nWidth) {
 	}
 }
 
-CSize CTextCtrl::GetTextRectangle(HWND hWnd, LPCTSTR sText) {
+CSize CTextCtrl::GetTextRectangle(HWND hWnd, LPCWSTR sText) {
 	if (m_bBold) {
 		CClientDC dc(hWnd);
 		HFONT hOldFont = (HFONT)::GetCurrentObject(dc, OBJ_FONT);
 		CreateBoldFont(dc);
 		dc.SelectFont(m_hBoldFont);
 		CSize textlen;
-		dc.GetTextExtent(sText, (int)_tcslen(sText), &textlen);
+		dc.GetTextExtent(sText, (int)wcslen(sText), &textlen);
 		dc.SelectFont(hOldFont);
 		return CSize(textlen.cx + 1, textlen.cy);
 	} else {
@@ -316,7 +316,7 @@ LRESULT APIENTRY CTextCtrl::EditSubclassProc(HWND hwnd, UINT uMsg, WPARAM wParam
 // CURLCtrl
 /////////////////////////////////////////////////////////////////////////////////////////////
 
-CURLCtrl::CURLCtrl(CPanel* pPanel, LPCTSTR sText, LPCTSTR sURL, bool outlineText, void* pContext) : CTextCtrl(pPanel, sText, false, NULL, pContext)
+CURLCtrl::CURLCtrl(CPanel* pPanel, LPCWSTR sText, LPCWSTR sURL, bool outlineText, void* pContext) : CTextCtrl(pPanel, sText, false, NULL, pContext)
 {
 	m_sURL = sURL;
 	m_outlineText = outlineText;
@@ -324,7 +324,7 @@ CURLCtrl::CURLCtrl(CPanel* pPanel, LPCTSTR sText, LPCTSTR sURL, bool outlineText
 	m_handCursorSet = false;
 }
 
-void CURLCtrl::SetURL(LPCTSTR sURL) {
+void CURLCtrl::SetURL(LPCWSTR sURL) {
 	m_sURL = sURL;
 }
 
@@ -366,14 +366,14 @@ void CURLCtrl::Draw(CDC & dc, CRect position, bool bBlack) {
 
 void CURLCtrl::NavigateToURL() {
 	if (!m_sURL.IsEmpty())
-		::ShellExecute(m_pPanel->GetHWND(), _T("open"), m_sURL, NULL, NULL, SW_SHOW);
+		::ShellExecute(m_pPanel->GetHWND(), L"open", m_sURL, NULL, NULL, SW_SHOW);
 }
 
 /////////////////////////////////////////////////////////////////////////////////////////////
 // CButtonCtrl
 /////////////////////////////////////////////////////////////////////////////////////////////
 
-CButtonCtrl::CButtonCtrl(CPanel* pPanel, LPCTSTR sButtonText, 
+CButtonCtrl::CButtonCtrl(CPanel* pPanel, LPCWSTR sButtonText, 
 						 ButtonPressedHandler* buttonPressedHandler, void* pContext, int nParameter) : CUICtrl(pPanel) {
 	m_sText = sButtonText;
 	m_paintHandler = NULL;
@@ -517,7 +517,7 @@ void CButtonCtrl::Draw(CDC & dc, CRect position, bool bBlack) {
 // CSliderDouble
 /////////////////////////////////////////////////////////////////////////////////////////////
 
-CSliderDouble::CSliderDouble(CPanel* pPanel, LPCTSTR sName, int nSliderLen, double* pdValue, bool* pbEnable,
+CSliderDouble::CSliderDouble(CPanel* pPanel, LPCWSTR sName, int nSliderLen, double* pdValue, bool* pbEnable,
 	double dMin, double dMax, double dDefaultValue, bool bAllowPreviewAndReset, bool bLogarithmic, bool bInvert) : CUICtrl(pPanel) {
 	m_sName = sName;
 	m_nSliderLen = nSliderLen;
@@ -540,7 +540,7 @@ CSliderDouble::CSliderDouble(CPanel* pPanel, LPCTSTR sName, int nSliderLen, doub
 
 	CClientDC dc(m_pPanel->GetHWND());
 	HFONT hOldFont = (HFONT)::GetCurrentObject(dc, OBJ_FONT);
-	m_nNumberWidth = GetTextRect(dc, _T("--X.XX")).cx;
+	m_nNumberWidth = GetTextRect(dc, L"--X.XX").cx;
 	m_textSize = GetTextRect(dc, sName);
 	dc.SelectFont(hOldFont);
 	m_nSliderHeight = m_nNumberWidth/6;
@@ -648,8 +648,8 @@ void CSliderDouble::OnPaint(CDC & dc, const CPoint& offset)  {
 
 void CSliderDouble::Draw(CDC & dc, CRect position, bool bBlack) {
 	dc.SetTextColor(bBlack ? 0 : m_bHighlightNumber ? CSettingsProvider::This().ColorHighlight() : CSettingsProvider::This().ColorGUI());
-	TCHAR buff[16]; _stprintf_s(buff, 16, _T("%.2f"), *m_pValue);
-	dc.DrawText(buff, (int)_tcslen(buff), &position, DT_VCENTER | DT_SINGLELINE | DT_RIGHT | DT_NOPREFIX);
+	WCHAR buff[16]; swprintf_s(buff, 16, L"%.2f", *m_pValue);
+	dc.DrawText(buff, (int)wcslen(buff), &position, DT_VCENTER | DT_SINGLELINE | DT_RIGHT | DT_NOPREFIX);
 
 	if (m_pEnable != NULL) {
 		m_checkRect = CRect(CPoint(position.left, position.top + ((position.Height() - m_nCheckHeight) >> 1)),
@@ -661,7 +661,7 @@ void CSliderDouble::Draw(CDC & dc, CRect position, bool bBlack) {
 		position.left += m_nCheckHeight + m_nCheckHeight/2;
 	}
 	dc.SetTextColor(bBlack ? 0 : CSettingsProvider::This().ColorGUI());
-	dc.DrawText(m_sName, (int)_tcslen(m_sName), &position, DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+	dc.DrawText(m_sName, (int)wcslen(m_sName), &position, DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
 	
 	int nYMid = position.top + ((position.bottom - position.top) >> 1);
 	int nXPos = position.right - m_nNumberWidth;

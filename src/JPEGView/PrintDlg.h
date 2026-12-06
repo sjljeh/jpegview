@@ -70,7 +70,7 @@ public:
 	LRESULT OnTopMarginChanged(WORD /*wNotifyCode*/, WORD wID, HWND /*hWndCtl*/, BOOL& /*bHandled*/);
 	LRESULT OnBottomMarginChanged(WORD /*wNotifyCode*/, WORD wID, HWND /*hWndCtl*/, BOOL& /*bHandled*/);
 
-	CPrintDlg(CPrintParameters* pPrintParameters, CPrintDialogEx* pPrintDlg, LPDEVMODE pDeviceMode, LPCTSTR printerName, LPCTSTR portName,
+	CPrintDlg(CPrintParameters* pPrintParameters, CPrintDialogEx* pPrintDlg, LPDEVMODE pDeviceMode, LPCWSTR printerName, LPCWSTR portName,
 		CJPEGImage * pImage, const CImageProcessingParams& procParams, EProcessingFlags eFlags);
 	~CPrintDlg(void);
 
@@ -142,8 +142,8 @@ private:
 	CPrintParameters* m_pPrintParameters;
 	CPrintDialogEx* m_pPrintDlg;
 	LPDEVMODE m_pDeviceMode;
-	LPCTSTR m_printerName;
-	LPCTSTR m_portName;
+	LPCWSTR m_printerName;
+	LPCWSTR m_portName;
 
 	HDC m_hPrinterDC;
 
@@ -183,8 +183,8 @@ private:
 	bool m_lockPrinterDC;
 
 	void SetupDataForCurrentPrinter();
-	LPCTSTR* GetPaperNames(int& numberOfPapers, WORD*& paperTypes, POINT*& paperSizes);
-	LPCTSTR* GetTrayNames(int& numberOfTrays, WORD*& paperTrays);
+	LPCWSTR* GetPaperNames(int& numberOfPapers, WORD*& paperTypes, POINT*& paperSizes);
+	LPCWSTR* GetTrayNames(int& numberOfTrays, WORD*& paperTrays);
 	int GetIndexOfPaper(WORD paper); // That is the index in the m_paperTypes and m_paperSizes arrays
 	POINT GetUsedPaperSize(); // as set in m_pDeviceMode, in 1/10 mm
 	CRect GetPaperPaintBoundingBox(); // in pixels on screen

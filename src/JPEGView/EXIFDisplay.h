@@ -21,16 +21,16 @@ public:
 
 	// Methods to create the image and EXIF data information lines
 	void ClearTexts();
-	void AddPrefix(LPCTSTR sPrefix);
-	void AddTitle(LPCTSTR sTitle);
-	void SetComment(LPCTSTR sComment);
-	void SetGPSLocation(LPCTSTR sLocation, LPCTSTR sURL);
-	void AddLine(LPCTSTR sDescription, LPCTSTR sValue, bool valueIsURL = false);
-	void AddLine(LPCTSTR sDescription, double dValue, int nDigits);
-	void AddLine(LPCTSTR sDescription, int nValue);
-	void AddLine(LPCTSTR sDescription, const SYSTEMTIME &time); // time is in local time
-	void AddLine(LPCTSTR sDescription, const FILETIME &time); // file time is in UTC
-	void AddLine(LPCTSTR sDescription, const Rational &number);
+	void AddPrefix(LPCWSTR sPrefix);
+	void AddTitle(LPCWSTR sTitle);
+	void SetComment(LPCWSTR sComment);
+	void SetGPSLocation(LPCWSTR sLocation, LPCWSTR sURL);
+	void AddLine(LPCWSTR sDescription, LPCWSTR sValue, bool valueIsURL = false);
+	void AddLine(LPCWSTR sDescription, double dValue, int nDigits);
+	void AddLine(LPCWSTR sDescription, int nValue);
+	void AddLine(LPCWSTR sDescription, const SYSTEMTIME &time); // time is in local time
+	void AddLine(LPCWSTR sDescription, const FILETIME &time); // file time is in UTC
+	void AddLine(LPCWSTR sDescription, const Rational &number);
 
 	void SetPosition(CPoint pos) { m_pos = pos; RepositionAll(); }
 	virtual CRect PanelRect();
@@ -49,14 +49,14 @@ protected:
 private:
 
 	struct TextLine {
-		TextLine(LPCTSTR desc, LPCTSTR value, bool valueIsURL = false) {
+		TextLine(LPCWSTR desc, LPCWSTR value, bool valueIsURL = false) {
 			Desc = desc;
 			Value = value;
 			ValueIsURL = valueIsURL;
 		}
 
-		LPCTSTR Desc;
-		LPCTSTR Value;
+		LPCWSTR Desc;
+		LPCWSTR Value;
 		bool ValueIsURL;
 	};
 
@@ -71,9 +71,9 @@ private:
 	CPoint m_pos;
 	CSize m_size;
 	HFONT m_hTitleFont;
-	TCHAR* m_sPrefix;
-	TCHAR* m_sTitle;
-	TCHAR* m_sComment;
+	WCHAR* m_sPrefix;
+	WCHAR* m_sTitle;
+	WCHAR* m_sComment;
 	int m_nCommentHeight; 
 	std::list<TextLine> m_lines;
 	const CHistogram* m_pHistogram;
@@ -83,5 +83,5 @@ private:
 
 	static void PaintShowHistogramBtn(void* pContext, const CRect& rect, CDC& dc);
 	static void PaintCloseBtn(void* pContext, const CRect& rect, CDC& dc);
-	static LPCTSTR ShowHistogramTooltip(void* pContext);
+	static LPCWSTR ShowHistogramTooltip(void* pContext);
 };

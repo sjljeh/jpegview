@@ -273,7 +273,7 @@ static double ReadDoubleTag(uint8* ptr, uint8* pTIFFHeader, size_t nTIFFSize, bo
 
 bool CEXIFReader::ParseDateString(SYSTEMTIME & date, const CString& str) {
 	int nYear, nMonth, nDay, nHour, nMin, nSec;
-	if (_stscanf(str, _T("%d:%d:%d %d:%d:%d"), &nYear, &nMonth, &nDay, &nHour, &nMin, &nSec) == 6) {
+	if (swscanf(str, L"%d:%d:%d %d:%d:%d", &nYear, &nMonth, &nDay, &nHour, &nMin, &nSec) == 6) {
 		date.wYear = (WORD)nYear;
 		date.wMonth = (WORD)nMonth;
 		date.wDay = (WORD)nDay;
@@ -371,10 +371,10 @@ CEXIFReader::CEXIFReader(void* pApp1Block, int nBufferSize, EImageFormat eImageF
 		uint8* pTagMake = FindTag(pIFD0, pLastIFD0, 0x10F, bLittleEndian);
 		ReadStringTag(sMake, pTagMake, pTIFFHeader, nTIFFSize, bLittleEndian);
 		if (!sMake.IsEmpty()) {
-			int nSpace = sMake.Find(_T(' '));
+			int nSpace = sMake.Find(L' ');
 			CString sMakeL(nSpace > 0 ? sMake.Left(nSpace) : sMake);
 			if (m_sModel.Find(sMakeL) == -1) {
-				m_sModel = sMakeL + _T(" ") + m_sModel;
+				m_sModel = sMakeL + L" " + m_sModel;
 			}
 		}
 	}
@@ -571,7 +571,7 @@ void CEXIFReader::ReadGPSData(uint8* pTIFFHeader, uint8* pTagGPSIFD, size_t nTIF
 	}
 }
 
-GPSCoordinate* CEXIFReader::ReadGPSCoordinate(uint8* pTIFFHeader, uint8* pTagLatOrLong, size_t nTIFFSize, LPCTSTR reference, bool bLittleEndian) {
+GPSCoordinate* CEXIFReader::ReadGPSCoordinate(uint8* pTIFFHeader, uint8* pTagLatOrLong, size_t nTIFFSize, LPCWSTR reference, bool bLittleEndian) {
 	if (pTagLatOrLong == NULL)
 		return NULL;
 	double dDeg = ReadDoubleTag(pTagLatOrLong, pTIFFHeader, nTIFFSize, 0, bLittleEndian);

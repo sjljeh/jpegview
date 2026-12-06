@@ -39,9 +39,9 @@ private:
 	int m_nOldMouseY;
 	CImageProcessingPanel* m_pImageProcPanel;
 
-	bool RenameCurrentFile(LPCTSTR sNewFileTitle);
+	bool RenameCurrentFile(LPCWSTR sNewFileTitle);
 	bool CanMakeVisible();
 
 	static void OnUnsharpMask(void* pContext, int nParameter, CButtonCtrl & sender);
-	static bool OnRenameFile(void* pContext, CTextCtrl & sender, LPCTSTR sChangedText);
+	static bool OnRenameFile(void* pContext, CTextCtrl & sender, LPCWSTR sChangedText);
 };

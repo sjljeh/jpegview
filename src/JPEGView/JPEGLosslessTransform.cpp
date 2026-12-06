@@ -3,14 +3,14 @@
 #include "Helpers.h"
 #include "libjpeg-turbo\include\turbojpeg.h"
 
-static CJPEGLosslessTransform::EResult _DoTransformation(LPCTSTR sInputFile, LPCTSTR sOutputFile, tjtransform &transform);
-static unsigned char* _ReadFile(LPCTSTR sFileName, unsigned int & nLengthBytes);
-static bool _WriteFile(LPCTSTR sFileName, unsigned char* pBuffer, unsigned int nLengthBytes);
+static CJPEGLosslessTransform::EResult _DoTransformation(LPCWSTR sInputFile, LPCWSTR sOutputFile, tjtransform &transform);
+static unsigned char* _ReadFile(LPCWSTR sFileName, unsigned int & nLengthBytes);
+static bool _WriteFile(LPCWSTR sFileName, unsigned char* pBuffer, unsigned int nLengthBytes);
 static int _TransformationEnumToOpCode(CJPEGLosslessTransform::ETransformation transformation);
 
 // Performs a lossless JPEG transformation, transforming the input file and writing the result to the output file.
 // Input and output file can be identical, then the input file is overwritten by the resulting output file.
-CJPEGLosslessTransform::EResult CJPEGLosslessTransform::PerformTransformation(LPCTSTR sInputFile, LPCTSTR sOutputFile, 
+CJPEGLosslessTransform::EResult CJPEGLosslessTransform::PerformTransformation(LPCWSTR sInputFile, LPCWSTR sOutputFile, 
 	CJPEGLosslessTransform::ETransformation transformation, bool bAllowTrim) {
 	tjtransform transform{};
 	transform.op = _TransformationEnumToOpCode(transformation);
@@ -21,7 +21,7 @@ CJPEGLosslessTransform::EResult CJPEGLosslessTransform::PerformTransformation(LP
 
 // Performs a lossless JPEG crop, using the input file and writing the result to the output file.
 // Input and output file can be identical, then the input file is overwritten by the resulting output file.
-CJPEGLosslessTransform::EResult CJPEGLosslessTransform::PerformCrop(LPCTSTR sInputFile, LPCTSTR sOutputFile, const CRect& cropRect) {
+CJPEGLosslessTransform::EResult CJPEGLosslessTransform::PerformCrop(LPCWSTR sInputFile, LPCWSTR sOutputFile, const CRect& cropRect) {
 	tjtransform transform{};
 	transform.op = TJXOP_NONE;
 	transform.options = TJXOPT_PERFECT | TJXOPT_CROP;
@@ -34,7 +34,7 @@ CJPEGLosslessTransform::EResult CJPEGLosslessTransform::PerformCrop(LPCTSTR sInp
 }
 
 
-static CJPEGLosslessTransform::EResult _DoTransformation(LPCTSTR sInputFile, LPCTSTR sOutputFile, tjtransform &transform) {
+static CJPEGLosslessTransform::EResult _DoTransformation(LPCWSTR sInputFile, LPCWSTR sOutputFile, tjtransform &transform) {
 	CJPEGLosslessTransform::EResult eResult = CJPEGLosslessTransform::Success;
 
 	tjhandle hTransform = tj3Init(TJINIT_TRANSFORM);
@@ -68,7 +68,7 @@ static CJPEGLosslessTransform::EResult _DoTransformation(LPCTSTR sInputFile, LPC
 	return eResult;
 }
 
-static unsigned char* _ReadFile(LPCTSTR sFileName, unsigned int & nLengthBytes) {
+static unsigned char* _ReadFile(LPCWSTR sFileName, unsigned int & nLengthBytes) {
 	const unsigned int MAX_JPEG_FILE_SIZE = 1024*1024*50; // 50 MB
 
 	nLengthBytes = 0;
@@ -101,11 +101,11 @@ static unsigned char* _ReadFile(LPCTSTR sFileName, unsigned int & nLengthBytes) 
 	return NULL;
 }
 
-static HANDLE _CreateSiblingTempFile(LPCTSTR sTargetFileName, CString& sTempFileName) {
+static HANDLE _CreateSiblingTempFile(LPCWSTR sTargetFileName, CString& sTempFileName) {
 	DWORD pid = ::GetCurrentProcessId();
 	DWORD tick = ::GetTickCount();
 	for (unsigned int attempt = 0; attempt < 100; ++attempt) {
-		sTempFileName.Format(_T("%s.%x.%u.tmp"), sTargetFileName, (unsigned int)(pid ^ tick), attempt);
+		sTempFileName.Format(L"%s.%x.%u.tmp", sTargetFileName, (unsigned int)(pid ^ tick), attempt);
 		HANDLE hFile = ::CreateFile(sTempFileName, GENERIC_WRITE, 0, NULL, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, NULL);
 		if (hFile != INVALID_HANDLE_VALUE) {
 			return hFile;
@@ -118,7 +118,7 @@ static HANDLE _CreateSiblingTempFile(LPCTSTR sTargetFileName, CString& sTempFile
 	return INVALID_HANDLE_VALUE;
 }
 
-static bool _WriteFile(LPCTSTR sFileName, unsigned char* pBuffer, unsigned int nLengthBytes) {
+static bool _WriteFile(LPCWSTR sFileName, unsigned char* pBuffer, unsigned int nLengthBytes) {
 	if (pBuffer == NULL || nLengthBytes == 0) {
 		return false;
 	}

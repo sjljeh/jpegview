@@ -10,8 +10,8 @@ public:
 	CDirectoryWatcher(HWND hTargetWindow);
 	virtual ~CDirectoryWatcher(void);
 
-	void SetCurrentFile(LPCTSTR fileName);
-	void SetCurrentDirectory(LPCTSTR directoryName);
+	void SetCurrentFile(LPCWSTR fileName);
+	void SetCurrentDirectory(LPCWSTR directoryName);
 
 	// Kindly terminates the thread by setting the m_terminateEvent
 	void Terminate();

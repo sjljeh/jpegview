@@ -67,6 +67,6 @@ private:
 
 	int CreateItemList();
 	CString GetPatternText(); // Get text of IDC_SAVE_PATTERN edit field
-	CString ReplacePlaceholders(LPCTSTR strPattern, int nIndex, const CFileDesc & fileDesc, bool bReplaceMyPictures);
-	bool IsCopyNeeded(LPCTSTR strName, LPCTSTR strDirectory);
+	CString ReplacePlaceholders(LPCWSTR strPattern, int nIndex, const CFileDesc & fileDesc, bool bReplaceMyPictures);
+	bool IsCopyNeeded(LPCWSTR strName, LPCWSTR strDirectory);
 };

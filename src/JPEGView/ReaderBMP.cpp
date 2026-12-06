@@ -35,7 +35,7 @@ static bool ReadUInt(FILE* file, uint32* pUInt) {
 	return fread(pUInt, sizeof(uint32), 1, file) == 1;
 }
 
-CJPEGImage* CReaderBMP::ReadBmpImage(LPCTSTR strFileName, bool& bOutOfMemory) {
+CJPEGImage* CReaderBMP::ReadBmpImage(LPCWSTR strFileName, bool& bOutOfMemory) {
 	BMHEADER header = {};
 	BMINFOHEADER infoheader = {};
 	FILE *fptr;
@@ -43,7 +43,7 @@ CJPEGImage* CReaderBMP::ReadBmpImage(LPCTSTR strFileName, bool& bOutOfMemory) {
 	bOutOfMemory = false;
 
 	/* Open file */
-	if ((fptr = _tfopen(strFileName,_T("rb"))) == NULL) {
+	if ((fptr = _wfopen(strFileName,L"rb")) == NULL) {
 		return NULL;
 	}
 

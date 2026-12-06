@@ -39,7 +39,7 @@ public:
 	// When the requested image is already cached, it is returned immediately. Otherwise the method
 	// blocks until the image is ready. If not specified otherwise, a read-ahead request for the next image is
 	// created automatically so that the next image will be ready immediately when requested in the future.
-	CJPEGImage* RequestImage(CFileList* pFileList, EReadAheadDirection eDirection, LPCTSTR strFileName, int nFrameIndex,
+	CJPEGImage* RequestImage(CFileList* pFileList, EReadAheadDirection eDirection, LPCWSTR strFileName, int nFrameIndex,
 		const CProcessParams & processParams, bool& bOutOfMemory, bool& bExceptionError);
 
 	// Notifies that the specified image is no longer used and its memory can be freed.
@@ -61,7 +61,7 @@ public:
 	bool FreeAllPossibleMemory();
 
 	// Tells the provider that a file has been renamed externally so that pending requests to read this file can be updated.
-	void FileHasRenamed(LPCTSTR sOldFileName, LPCTSTR sNewFileName);
+	void FileHasRenamed(LPCWSTR sOldFileName, LPCWSTR sNewFileName);
 
 	// Must be called by the message handler window (see constructor) when the WM_IMAGE_LOAD_COMPLETED
 	// message was received.
@@ -84,7 +84,7 @@ private:
 		CImageLoadThread* HandlingThread; // thread that is loading the image, NULL when image is ready
 		HANDLE EventFinished; // event fired when image has finished loading
 
-		CImageRequest(LPCTSTR fileName, int nFrameIndex) {
+		CImageRequest(LPCWSTR fileName, int nFrameIndex) {
 			FileName = fileName;
 			FrameIndex = nFrameIndex;
 			Image = NULL;
@@ -118,10 +118,10 @@ private:
 	void GetLoadedImageFromWorkThread(CImageRequest* pRequest);
 	CImageLoadThread* SearchThreadForNewRequest(void);
 	void RemoveUnusedImages(bool bRemoveAlsoReadAhead);
-	CImageRequest* StartRequestAndWaitUntilReady(LPCTSTR sFileName, int nFrameIndex, const CProcessParams & processParams);
-	CImageRequest* StartNewRequest(LPCTSTR sFileName, int nFrameIndex, const CProcessParams & processParams);
+	CImageRequest* StartRequestAndWaitUntilReady(LPCWSTR sFileName, int nFrameIndex, const CProcessParams & processParams);
+	CImageRequest* StartNewRequest(LPCWSTR sFileName, int nFrameIndex, const CProcessParams & processParams);
 	void StartNewRequestBundle(CFileList* pFileList, EReadAheadDirection eDirection, const CProcessParams & processParams, int nNumRequests, CImageRequest* pLastReadyRequest);
-	CImageRequest* FindRequest(LPCTSTR strFileName, int nFrameIndex);
+	CImageRequest* FindRequest(LPCWSTR strFileName, int nFrameIndex);
 	void ClearOldestInactiveRequest();
 	void DeleteElementAt(std::list<CImageRequest*>::iterator iteratorAt); // also deletes the request and the image in the request
 	void DeleteElement(CImageRequest* pRequest);

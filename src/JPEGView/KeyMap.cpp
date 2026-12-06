@@ -10,60 +10,60 @@
 #define M_CTRL  0x40000
 
 // KeyMap filename constants
-static const TCHAR* KEYMAP_USER_FILE_NAME = _T("KeyMap.txt");
-static const TCHAR* KEYMAP_DEFAULT_FILE_NAME = _T("KeyMap.txt.default");
-static const TCHAR* KEYMAP_SYMBOLS_FILE_NAME = _T("symbols.km");
+static const WCHAR* KEYMAP_USER_FILE_NAME = L"KeyMap.txt";
+static const WCHAR* KEYMAP_DEFAULT_FILE_NAME = L"KeyMap.txt.default";
+static const WCHAR* KEYMAP_SYMBOLS_FILE_NAME = L"symbols.km";
 
 struct SKey {
-	LPCTSTR Name;
+	LPCWSTR Name;
 	int KeyCode;
 };
 
 #define NUM_KEYS 30
 
 static SKey KeyTable[NUM_KEYS] = {
-	{ _T("Alt"), M_ALT },
-	{ _T("Ctrl"), M_CTRL },
-	{ _T("Shift"), M_SHIFT },
-	{ _T("Esc"), VK_ESCAPE },
-	{ _T("Return"), VK_RETURN },
-	{ _T("Space"), VK_SPACE },
-	{ _T("End"), VK_END },
-	{ _T("Home"), VK_HOME },
-	{ _T("Back"), VK_BACK },
-	{ _T("Tab"), VK_TAB },
-	{ _T("PgDn"), VK_PAGE_DOWN },
-	{ _T("PgUp"), VK_PAGE_UP },
-	{ _T("Left"), VK_LEFT },
-	{ _T("Right"), VK_RIGHT },
-	{ _T("Up"), VK_UP },
-	{ _T("Down"), VK_DOWN },
-	{ _T("Insert"), VK_INSERT },
-	{ _T("Del"), VK_DELETE },
-	{ _T("Plus"), VK_PLUS },
-	{ _T("Minus"), VK_MINUS },
-	{ _T("Mul"), VK_MULTIPLY },
-	{ _T("Div"), VK_DIVIDE },
-	{ _T("Comma"), VK_OEM_COMMA },
-	{ _T("Period"), VK_OEM_PERIOD },
-	{ _T("MouseL"), VK_LBUTTON },
-	{ _T("MouseR"), VK_RBUTTON },
-	{ _T("MouseM"), VK_MBUTTON },
-	{ _T("MouseX1"), VK_XBUTTON1 },
-	{ _T("MouseX2"), VK_XBUTTON2 },
-	{ _T("MouseDblClk"), VK_LBUTTONDBLCLK }
+	{ L"Alt", M_ALT },
+	{ L"Ctrl", M_CTRL },
+	{ L"Shift", M_SHIFT },
+	{ L"Esc", VK_ESCAPE },
+	{ L"Return", VK_RETURN },
+	{ L"Space", VK_SPACE },
+	{ L"End", VK_END },
+	{ L"Home", VK_HOME },
+	{ L"Back", VK_BACK },
+	{ L"Tab", VK_TAB },
+	{ L"PgDn", VK_PAGE_DOWN },
+	{ L"PgUp", VK_PAGE_UP },
+	{ L"Left", VK_LEFT },
+	{ L"Right", VK_RIGHT },
+	{ L"Up", VK_UP },
+	{ L"Down", VK_DOWN },
+	{ L"Insert", VK_INSERT },
+	{ L"Del", VK_DELETE },
+	{ L"Plus", VK_PLUS },
+	{ L"Minus", VK_MINUS },
+	{ L"Mul", VK_MULTIPLY },
+	{ L"Div", VK_DIVIDE },
+	{ L"Comma", VK_OEM_COMMA },
+	{ L"Period", VK_OEM_PERIOD },
+	{ L"MouseL", VK_LBUTTON },
+	{ L"MouseR", VK_RBUTTON },
+	{ L"MouseM", VK_MBUTTON },
+	{ L"MouseX1", VK_XBUTTON1 },
+	{ L"MouseX2", VK_XBUTTON2 },
+	{ L"MouseDblClk", VK_LBUTTONDBLCLK }
 };
 
-static LPTSTR _SkipWhiteSpace(LPTSTR sText) {
+static LPWSTR _SkipWhiteSpace(LPWSTR sText) {
 	while (_istspace(*sText) && *sText != 0) sText++;
 	return sText;
 }
 
-static bool _IsComment(LPTSTR sText) {
-	return sText[0] != 0 && (sText[0] == _T('/') && sText[1] == _T('/'));
+static bool _IsComment(LPWSTR sText) {
+	return sText[0] != 0 && (sText[0] == L'/' && sText[1] == L'/');
 }
 
-static LPTSTR _Parse(LPTSTR sText) {
+static LPWSTR _Parse(LPWSTR sText) {
 	while (!_istspace(*sText) && *sText != 0) sText++;
 	if (*sText == 0) {
 		return NULL;
@@ -73,27 +73,27 @@ static LPTSTR _Parse(LPTSTR sText) {
 	if (*sText == 0) {
 		return NULL;
 	}
-	LPTSTR sRight = sText;
+	LPWSTR sRight = sText;
 	while (!_istspace(*sText) && *sText != 0) sText++;
 	*sText = 0;
 	return sRight;
 }
 
-static int _GetKeyCode(LPTSTR sKey) {
+static int _GetKeyCode(LPWSTR sKey) {
 	for (int i = 0; i < NUM_KEYS; i++) {
-		if (_tcsicmp(sKey, KeyTable[i].Name) == 0) {
+		if (_wcsicmp(sKey, KeyTable[i].Name) == 0) {
 			return KeyTable[i].KeyCode;
 		}
 	}
 
 	int nFNumber;
-	if (_stscanf(sKey, _T("F%d"), &nFNumber) == 1 && nFNumber >= 1 && nFNumber <= 24) {
+	if (swscanf(sKey, L"F%d", &nFNumber) == 1 && nFNumber >= 1 && nFNumber <= 24) {
 		return VK_F1 + nFNumber - 1;
 	}
 
-	if (_tcslen(sKey) == 1) {
+	if (wcslen(sKey) == 1) {
 		int nChar = _totupper(sKey[0]);
-		if ((nChar >= _T('0') && nChar <= _T('9')) || (nChar >= _T('A') && nChar <= _T('Z'))) {
+		if ((nChar >= L'0' && nChar <= L'9') || (nChar >= L'A' && nChar <= L'Z')) {
 			return nChar;
 		}
 	}
@@ -101,12 +101,12 @@ static int _GetKeyCode(LPTSTR sKey) {
 	return 0;
 }
 
-static int _ParseKeys(LPTSTR sKeys) {
+static int _ParseKeys(LPWSTR sKeys) {
 	int nKeyCode = 0;
 	bool bContinue = true;
 	while (bContinue) {
-		LPTSTR sStart = sKeys;
-		while (*sKeys != _T('+') && *sKeys != 0) sKeys++;
+		LPWSTR sStart = sKeys;
+		while (*sKeys != L'+' && *sKeys != 0) sKeys++;
 		if (*sKeys == 0) bContinue = false;
 		*sKeys = 0;
 		nKeyCode += _GetKeyCode(sStart);
@@ -115,7 +115,7 @@ static int _ParseKeys(LPTSTR sKeys) {
 	return nKeyCode;
 }
 
-static int _FindCommandId(const std::unordered_map<LPCTSTR, int, CHashCompareLPCTSTR, CEqualLPCTSTR>& symbolMap, LPCTSTR sSymbolName) {
+static int _FindCommandId(const std::unordered_map<LPCWSTR, int, CHashCompareLPCWSTR, CEqualLPCWSTR>& symbolMap, LPCWSTR sSymbolName) {
 	auto iter = symbolMap.find(sSymbolName);
 	if (iter == symbolMap.end()) {
 		return -1;
@@ -126,28 +126,28 @@ static int _FindCommandId(const std::unordered_map<LPCTSTR, int, CHashCompareLPC
 
 static CString _GetKeyShortcutName(int nShortcut) {
 	CString sKeyDesc;
-	if ((nShortcut & M_ALT) != 0) sKeyDesc += _T("Alt+");
-	if ((nShortcut & M_CTRL) != 0) sKeyDesc += _T("Ctrl+");
-	if ((nShortcut & M_SHIFT) != 0) sKeyDesc += _T("Shift+");
+	if ((nShortcut & M_ALT) != 0) sKeyDesc += L"Alt+";
+	if ((nShortcut & M_CTRL) != 0) sKeyDesc += L"Ctrl+";
+	if ((nShortcut & M_SHIFT) != 0) sKeyDesc += L"Shift+";
 	int nRealShortcut = nShortcut & 0xFF;
 	for (int i = 0; i < NUM_KEYS; i++) {
 		if (KeyTable[i].KeyCode == nRealShortcut) {
-			if (_tcscmp(KeyTable[i].Name, _T("Plus")) == 0) {
-				sKeyDesc += _T("+");
-			} else if (_tcscmp(KeyTable[i].Name, _T("Minus")) == 0) {
-				sKeyDesc += _T("-");
+			if (wcscmp(KeyTable[i].Name, L"Plus") == 0) {
+				sKeyDesc += L"+";
+			} else if (wcscmp(KeyTable[i].Name, L"Minus") == 0) {
+				sKeyDesc += L"-";
 			} else {
 				sKeyDesc += KeyTable[i].Name;
 			}
 		}
 	}
 	if (nRealShortcut >= VK_F1 && nRealShortcut <= VK_F24) {
-		TCHAR buff[8];
-		_sntprintf(buff, 8, _T("F%d"), nRealShortcut - VK_F1 + 1);
+		WCHAR buff[8];
+		_snwprintf(buff, 8, L"F%d", nRealShortcut - VK_F1 + 1);
 		sKeyDesc += buff;
 	}
-	if ((nRealShortcut >= _T('0') && nRealShortcut <= _T('9')) || (nRealShortcut >= _T('A') && nRealShortcut <= _T('Z'))) {
-		sKeyDesc += CString((TCHAR)nRealShortcut);
+	if ((nRealShortcut >= L'0' && nRealShortcut <= L'9') || (nRealShortcut >= L'A' && nRealShortcut <= L'Z')) {
+		sKeyDesc += CString((WCHAR)nRealShortcut);
 	}
 	return sKeyDesc;
 }
@@ -166,13 +166,13 @@ CKeyMap::CKeyMap() {
 	// TODO: ParseCommandLineForKeyMapFile or something... where you can specify a custom full file path name for a keymap you'd like to use instead of the default search order
 
 	// check if the use directory keymap.txt exists
-	fkm_ptr = _tfopen(CString(Helpers::JPEGViewAppDataPath()) + KEYMAP_USER_FILE_NAME, _T("r"));
+	fkm_ptr = _wfopen(CString(Helpers::JPEGViewAppDataPath()) + KEYMAP_USER_FILE_NAME, L"r");
 	if (fkm_ptr == NULL) {
 		// the appdata one doesn't exist, try the local directory
-		fkm_ptr = _tfopen(exe_path + KEYMAP_USER_FILE_NAME, _T("r"));
+		fkm_ptr = _wfopen(exe_path + KEYMAP_USER_FILE_NAME, L"r");
 		if (fkm_ptr == NULL) {
 			// the user one doesn't exist either, load the default file (if that doesn't exist either someone messed up)
-			fkm_ptr = _tfopen(exe_path + KEYMAP_DEFAULT_FILE_NAME, _T("r"));
+			fkm_ptr = _wfopen(exe_path + KEYMAP_DEFAULT_FILE_NAME, L"r");
 		}
 	}
 
@@ -184,7 +184,7 @@ CKeyMap::CKeyMap() {
 	}
 
 	// no symbols file
-	FILE* fsym_ptr = _tfopen(exe_path + KEYMAP_SYMBOLS_FILE_NAME, _T("r"));
+	FILE* fsym_ptr = _wfopen(exe_path + KEYMAP_SYMBOLS_FILE_NAME, L"r");
 	if (fsym_ptr == NULL) {
 		fclose(fkm_ptr);
 		AddDefaultEscapeHandling();
@@ -193,31 +193,31 @@ CKeyMap::CKeyMap() {
 
 
 	const int BUFF_LEN = 256;
-	TCHAR lineBuff[BUFF_LEN];
+	WCHAR lineBuff[BUFF_LEN];
 
 	const int SYMBOL_TABLE_LEN = 4096;
-	TCHAR symbolTable[SYMBOL_TABLE_LEN];
-	TCHAR* pSymbolTableEnd = &(symbolTable[SYMBOL_TABLE_LEN - 1]);
-	TCHAR* pSymbolTable = &(symbolTable[0]);
+	WCHAR symbolTable[SYMBOL_TABLE_LEN];
+	WCHAR* pSymbolTableEnd = &(symbolTable[SYMBOL_TABLE_LEN - 1]);
+	WCHAR* pSymbolTable = &(symbolTable[0]);
 
-	std::unordered_map<LPCTSTR, int, CHashCompareLPCTSTR, CEqualLPCTSTR> m_symbolMap;
+	std::unordered_map<LPCWSTR, int, CHashCompareLPCWSTR, CEqualLPCWSTR> m_symbolMap;
 
 	// read the symbols file first to get all valid symbols
 	while (_fgetts(lineBuff, BUFF_LEN, fsym_ptr) != NULL) {
-		LPTSTR sLine = _SkipWhiteSpace(lineBuff);
+		LPWSTR sLine = _SkipWhiteSpace(lineBuff);
 		if (*sLine == 0) continue;
 		if (_IsComment(sLine)) continue;
 
-		if (_tcsncmp(sLine, _T("#define"), 7) == 0) {
-			LPTSTR sSymbol = sLine + 7;
+		if (wcsncmp(sLine, L"#define", 7) == 0) {
+			LPWSTR sSymbol = sLine + 7;
 			sSymbol = _SkipWhiteSpace(sSymbol);
-			LPTSTR sValue = _Parse(sSymbol);
+			LPWSTR sValue = _Parse(sSymbol);
 			if (sValue == NULL) continue;
-			int nValue = _ttoi(sValue);
+			int nValue = _wtoi(sValue);
 			if (nValue == 0) continue;
-			int nSymbolLen = (int)_tcslen(sSymbol);
+			int nSymbolLen = (int)wcslen(sSymbol);
 			if (pSymbolTable + nSymbolLen + 1 <= pSymbolTableEnd) {
-				_tcscpy(pSymbolTable, sSymbol);
+				wcscpy(pSymbolTable, sSymbol);
 				m_symbolMap[pSymbolTable] = nValue;
 				pSymbolTable += nSymbolLen + 1;
 			} // else the symbol table is full
@@ -228,12 +228,12 @@ CKeyMap::CKeyMap() {
 
 	// read just the keymap file
 	while (_fgetts(lineBuff, BUFF_LEN, fkm_ptr) != NULL) {
-		LPTSTR sLine = _SkipWhiteSpace(lineBuff);
+		LPWSTR sLine = _SkipWhiteSpace(lineBuff);
 		if (*sLine == 0) continue;
 		if (_IsComment(sLine)) continue;
-		if (_tcsncmp(sLine, _T("#define"), 7) == 0) continue; // the symbols in the KeyMap are ignored (in case you have an old keymap file which defined the symbols and keybindings together)
+		if (wcsncmp(sLine, L"#define", 7) == 0) continue; // the symbols in the KeyMap are ignored (in case you have an old keymap file which defined the symbols and keybindings together)
 
-		LPTSTR sCommandId = _Parse(sLine);
+		LPWSTR sCommandId = _Parse(sLine);
 		if (sCommandId == NULL || *sCommandId == 0) continue;
 		int nCommandId = _FindCommandId(m_symbolMap, sCommandId);
 		if (nCommandId < 0) continue;
@@ -247,14 +247,14 @@ CKeyMap::CKeyMap() {
 	fclose(fkm_ptr);
 }
 
-int CKeyMap::GetVirtualKeyCode(LPCTSTR keyName) {
+int CKeyMap::GetVirtualKeyCode(LPCWSTR keyName) {
 	CString sBuffer(keyName);
 	sBuffer.TrimLeft();
 	sBuffer.TrimRight();
 	if (sBuffer.IsEmpty()) {
 		return -1;
 	}
-	LPTSTR buffer = sBuffer.GetBuffer(sBuffer.GetLength());
+	LPWSTR buffer = sBuffer.GetBuffer(sBuffer.GetLength());
 	int key = _ParseKeys(buffer);
 	return (key == 0) ? -1 : key;
 }
@@ -270,7 +270,7 @@ int CKeyMap::GetCombinedKeyCode(int keyCode, bool alt, bool control, bool shift)
 CString CKeyMap::GetShortcutKey(int combinedKeyCode) {
 	if (combinedKeyCode == -1)
 	{
-		return CString(_T(""));
+		return CString(L"");
 	}
 	return _GetKeyShortcutName(combinedKeyCode);
 }
@@ -299,7 +299,7 @@ CString CKeyMap::GetKeyStringForCommand(int nCommandId) {
 		if (nCommandId == iter->second) {
 			CString sShortCutName = _GetKeyShortcutName(iter->first);
 			if (!sShortCutName.IsEmpty()) {
-				if (sShortCutName[0] == _T('P')) {
+				if (sShortCutName[0] == L'P') {
 					keys.push_front(sShortCutName);
 				} else {
 					keys.push_back(sShortCutName);
@@ -312,7 +312,7 @@ CString CKeyMap::GetKeyStringForCommand(int nCommandId) {
 	CString sKeyDesc;
 	for (std::list<CString>::iterator keyIter = keys.begin(); keyIter != keys.end(); keyIter++) {
 		if (!sKeyDesc.IsEmpty()) {
-			sKeyDesc += _T("/");
+			sKeyDesc += L"/";
 		}
 		sKeyDesc += *keyIter;
 	}

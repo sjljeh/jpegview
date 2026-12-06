@@ -15,8 +15,8 @@ static int roundToInt(float value) {
 CTiltCorrectionPanelCtl::CTiltCorrectionPanelCtl(CMainDlg* pMainDlg, CPanel* pImageProcPanel) 
 : CTransformPanelCtl(pMainDlg, pImageProcPanel, new CTiltCorrectionPanel(pMainDlg->m_hWnd, this, pImageProcPanel)) {
 	m_pTransformPanel->GetTextHint()->SetText(
-		CString(CNLS::GetString(_T("Click and drag the mouse vertically to correct image tilt."))) + _T("\n") + 
-		CNLS::GetString(_T("Drag at the left or right border for asymmetric correction.")));
+		CString(CNLS::GetString(L"Click and drag the mouse vertically to correct image tilt.")) + L"\n" + 
+		CNLS::GetString(L"Drag at the left or right border for asymmetric correction."));
 	m_fLeftDeltaX = m_fLeftDeltaXBackup = 0;
 	m_fRightDeltaX = m_fRightDeltaXBackup = 0;
 	m_nStartX = 0;
@@ -101,8 +101,8 @@ void CTiltCorrectionPanelCtl::ApplyTransformation() {
 		return;
 	}
 	if (!CurrentImage()->TrapezoidOriginalPixels(GetCurrentTrapezoid(CurrentImage()->OrigSize()), m_bAutoCrop, m_bKeepAspectRatio)) {
-		::MessageBox(m_pMainDlg->GetHWND(), CNLS::GetString(_T("The operation failed because not enough memory is available!")),
-			_T("JPEGView"), MB_ICONSTOP | MB_OK);
+		::MessageBox(m_pMainDlg->GetHWND(), CNLS::GetString(L"The operation failed because not enough memory is available!"),
+			L"JPEGView", MB_ICONSTOP | MB_OK);
 	}
 }
 

@@ -26,13 +26,13 @@ public:
 	
 	// Checks if all given list of extensions in the form "*.ext1;*.ext2" are opened by JPEGView
 	// outRegisteredInHKLM contains true if it's registered to JPEGView but in HKLM registry root, not in HKCU
-	bool CheckIfOpenedByJPEGView(LPCTSTR sExtensionList, bool& outRegisteredInHKLM);
+	bool CheckIfOpenedByJPEGView(LPCWSTR sExtensionList, bool& outRegisteredInHKLM);
 
 	// Registers JPEGView as default viewer for the given extension in the form "*.ext1"
-	RegResult RegisterFileExtension(LPCTSTR sExtension, bool bChangeDACLIfRequired);
+	RegResult RegisterFileExtension(LPCWSTR sExtension, bool bChangeDACLIfRequired);
 
 	// Unregisters JPEGView as default viewer for the given extension in the form "*.ext1"
-	RegResult UnregisterFileExtension(LPCTSTR sExtension, bool bChangeDACLIfRequired);
+	RegResult UnregisterFileExtension(LPCWSTR sExtension, bool bChangeDACLIfRequired);
 
 private:
 	bool m_bNewRegistryFormat;
@@ -62,5 +62,5 @@ public:
 private:
 	CString m_lastFailedRegistryKey;
 
-	bool WriteStringValue(LPCTSTR path, LPCTSTR keyName, LPCTSTR value);
+	bool WriteStringValue(LPCWSTR path, LPCWSTR keyName, LPCWSTR value);
 };

@@ -56,7 +56,7 @@ static void CopyFileNameTextToClipboard(LPCWSTR filename) {
 	}
 }
 
-void CClipboard::CopyImageToClipboard(HWND hWnd, CJPEGImage * pImage, LPCTSTR fileName) {
+void CClipboard::CopyImageToClipboard(HWND hWnd, CJPEGImage * pImage, LPCWSTR fileName) {
 	if (pImage == NULL || pImage->DIBPixelsLastProcessed(true) == NULL) {
 		return;
 	}
@@ -67,7 +67,7 @@ void CClipboard::CopyImageToClipboard(HWND hWnd, CJPEGImage * pImage, LPCTSTR fi
 }
 
 void CClipboard::CopyFullImageToClipboard(HWND hWnd, CJPEGImage * pImage, const CImageProcessingParams& procParams,
-										  EProcessingFlags eFlags, LPCTSTR fileName) {
+										  EProcessingFlags eFlags, LPCWSTR fileName) {
 	if (pImage == NULL) {
 		return;
 	}
@@ -75,7 +75,7 @@ void CClipboard::CopyFullImageToClipboard(HWND hWnd, CJPEGImage * pImage, const 
 }
 
 void CClipboard::CopyFullImageToClipboard(HWND hWnd, CJPEGImage * pImage, const CImageProcessingParams& procParams,
-										  EProcessingFlags eFlags, CRect clipRect, LPCTSTR fileName) {
+										  EProcessingFlags eFlags, CRect clipRect, LPCWSTR fileName) {
 	if (pImage == NULL) {
 		return;
 	}
@@ -96,7 +96,7 @@ void CClipboard::CopyFullImageToClipboard(HWND hWnd, CJPEGImage * pImage, const 
 	pImage->EnableDimming(true);
 }
 
-void CClipboard::CopyPathToClipboard(HWND hWnd, CJPEGImage* pImage, LPCTSTR fileName) {
+void CClipboard::CopyPathToClipboard(HWND hWnd, CJPEGImage* pImage, LPCWSTR fileName) {
 	if (pImage == NULL || pImage->DIBPixelsLastProcessed(true) == NULL || fileName == NULL) {
 		return;
 	}
@@ -173,7 +173,7 @@ CJPEGImage* CClipboard::PasteImageFromClipboard(HWND hWnd, const CImageProcessin
 }
 
 
-void CClipboard::DoCopy(HWND hWnd, int nWidth, int nHeight, const void* pSourceImageDIB32, LPCTSTR fileName) {
+void CClipboard::DoCopy(HWND hWnd, int nWidth, int nHeight, const void* pSourceImageDIB32, LPCWSTR fileName) {
 	if (nWidth <= 0 || nHeight <= 0 || pSourceImageDIB32 == NULL) {
 		return;
 	}
@@ -231,7 +231,7 @@ void CClipboard::DoCopy(HWND hWnd, int nWidth, int nHeight, const void* pSourceI
 	::CloseClipboard();
 }
 
-void CClipboard::DoCopyFileNameText(HWND hWnd, LPCTSTR fileName) {
+void CClipboard::DoCopyFileNameText(HWND hWnd, LPCWSTR fileName) {
 	if (!::OpenClipboard(hWnd)) {
 		return;
 	}

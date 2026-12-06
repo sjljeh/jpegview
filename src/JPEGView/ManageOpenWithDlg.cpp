@@ -36,19 +36,19 @@ LRESULT CManageOpenWithDlg::OnInitDialog(UINT /*uMsg*/, WPARAM /*wParam*/, LPARA
 		IMAGE_ICON, ::GetSystemMetrics(SM_CXSMICON), ::GetSystemMetrics(SM_CYSMICON), LR_DEFAULTCOLOR | LR_SHARED);
 	SetIcon(hIconSmall, FALSE);
 
-	CString title(CNLS::GetString(_T("Manage 'Open image with' menu...")));
-	title.Replace(_T("..."), _T(""));
+	CString title(CNLS::GetString(L"Manage 'Open image with' menu..."));
+	title.Replace(L"...", L"");
 	this->SetWindowText(title);
 
-	m_lblMenuEntries.SetWindowText(CNLS::GetString(_T("Menu entries:")));
-	m_lblTitle.SetWindowText(CNLS::GetString(_T("Title:")));
-	m_lblApplication.SetWindowText(CNLS::GetString(_T("Application:")));
-	m_lblShortcut.SetWindowText(CNLS::GetString(_T("Shortcut key:")));
-	m_btnClose.SetWindowText(CNLS::GetString(_T("Close")));
-	m_btnBrowse.SetWindowText(CNLS::GetString(_T("Browse...")));
-	m_btnNew.SetWindowText(CNLS::GetString(_T("New")));
-	m_btnEdit.SetWindowText(CNLS::GetString(_T("Edit")));
-	m_btnDelete.SetWindowText(CNLS::GetString(_T("Delete")));
+	m_lblMenuEntries.SetWindowText(CNLS::GetString(L"Menu entries:"));
+	m_lblTitle.SetWindowText(CNLS::GetString(L"Title:"));
+	m_lblApplication.SetWindowText(CNLS::GetString(L"Application:"));
+	m_lblShortcut.SetWindowText(CNLS::GetString(L"Shortcut key:"));
+	m_btnClose.SetWindowText(CNLS::GetString(L"Close"));
+	m_btnBrowse.SetWindowText(CNLS::GetString(L"Browse..."));
+	m_btnNew.SetWindowText(CNLS::GetString(L"New"));
+	m_btnEdit.SetWindowText(CNLS::GetString(L"Edit"));
+	m_btnDelete.SetWindowText(CNLS::GetString(L"Delete"));
 
 	m_edtTitle.SetLimitText(128);
 	m_edtShortcut.SetLimitText(64);
@@ -56,7 +56,7 @@ LRESULT CManageOpenWithDlg::OnInitDialog(UINT /*uMsg*/, WPARAM /*wParam*/, LPARA
 	std::list<CUserCommand*> openWithEntries = CSettingsProvider::This().OpenWithCommandList();
 	std::list<CUserCommand*>::iterator iter;
 	for (iter = openWithEntries.begin( ); iter != openWithEntries.end( ); iter++ ) {
-		LPCTSTR menuItemText = (*iter)->MenuItemText();
+		LPCWSTR menuItemText = (*iter)->MenuItemText();
 		m_lbMenuEntries.AddString(menuItemText);
 	}
 
@@ -72,32 +72,32 @@ LRESULT CManageOpenWithDlg::OnClose(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM /*l
 
 LRESULT CManageOpenWithDlg::OnCloseDialog(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/) {
 	if (m_editMode) {
-		m_btnClose.SetWindowText(CNLS::GetString(_T("Close")));
+		m_btnClose.SetWindowText(CNLS::GetString(L"Close"));
 		EnableControls(FALSE);
 		m_btnNew.EnableWindow(TRUE);
 		m_btnEdit.EnableWindow(TRUE);
 		m_btnDelete.EnableWindow(TRUE);
 		m_lbMenuEntries.EnableWindow(TRUE);
 		
-		TCHAR title[129];
-		int numChars = m_edtTitle.GetLine(0, (LPTSTR)title, 128);
+		WCHAR title[129];
+		int numChars = m_edtTitle.GetLine(0, (LPWSTR)title, 128);
 		title[numChars] = 0;
 		
-		TCHAR application[MAX_PATH + 1];
-		numChars = m_edtApplication.GetLine(0, (LPTSTR)application, MAX_PATH);
+		WCHAR application[MAX_PATH + 1];
+		numChars = m_edtApplication.GetLine(0, (LPWSTR)application, MAX_PATH);
 		application[numChars] = 0;
 
-		TCHAR shortcut[65];
-		numChars = m_edtShortcut.GetLine(0, (LPTSTR)shortcut, 64);
+		WCHAR shortcut[65];
+		numChars = m_edtShortcut.GetLine(0, (LPWSTR)shortcut, 64);
 		shortcut[numChars] = 0;
 
 		CString keyCode;
 		if (shortcut[0] != 0) {
-			keyCode.Format(_T("KeyCode: %s "), shortcut);
+			keyCode.Format(L"KeyCode: %s ", shortcut);
 		}
 
 		CString sCommandLine;
-		sCommandLine.Format(_T("\"Cmd: '\"%s\" %%filename%%' %s Menuitem: '%s' Flags: 'ShellExecute'\""), application, (LPCTSTR)keyCode, title);
+		sCommandLine.Format(L"\"Cmd: '\"%s\" %%filename%%' %s Menuitem: '%s' Flags: 'ShellExecute'\"", application, (LPCWSTR)keyCode, title);
 		
 		CUserCommand* pSelectedCommand = GetSelectedCommand();
 		if (pSelectedCommand == NULL) {
@@ -141,11 +141,11 @@ LRESULT CManageOpenWithDlg::OnListBoxSelectionChanged(WORD /*wNotifyCode*/, WORD
 }
 
 LRESULT CManageOpenWithDlg::OnShortcutHelp(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/) {
-	::MessageBox(m_hWnd, CString(CNLS::GetString(_T("Modifier keys:"))) + _T(" Alt, Ctrl, Shift\n\n") + 
-		CNLS::GetString(_T("Known keys:")) + + _T(" Esc, Return, Space, End, Home, Back, Tab, PgDn, PgUp, Left, Right, Up, Down, Insert, Del, Plus, Minus, Mul, Div, Comma, Period, A .. Z, F1 .. F12\n\n") +
-		CNLS::GetString(_T("Combine keys with '+'")) + _T("\n\n") +
-		CNLS::GetString(_T("Example:")) + _T("'Ctrl+Alt+F7'"),
-		CNLS::GetString(_T("Shortcut Help")), MB_OK | MB_ICONINFORMATION);
+	::MessageBox(m_hWnd, CString(CNLS::GetString(L"Modifier keys:")) + L" Alt, Ctrl, Shift\n\n" + 
+		CNLS::GetString(L"Known keys:") + + L" Esc, Return, Space, End, Home, Back, Tab, PgDn, PgUp, Left, Right, Up, Down, Insert, Del, Plus, Minus, Mul, Div, Comma, Period, A .. Z, F1 .. F12\n\n" +
+		CNLS::GetString(L"Combine keys with '+'") + L"\n\n" +
+		CNLS::GetString(L"Example:") + L"'Ctrl+Alt+F7'",
+		CNLS::GetString(L"Shortcut Help"), MB_OK | MB_ICONINFORMATION);
 	return 0;
 }
 
@@ -174,15 +174,15 @@ LRESULT CManageOpenWithDlg::OnEditEntry(WORD /*wNotifyCode*/, WORD /*wID*/, HWND
 }
 
 LRESULT CManageOpenWithDlg::OnBrowse(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/) {
-	CFileDialog fileDlg(TRUE, _T(".exe"), _T(""), 
+	CFileDialog fileDlg(TRUE, L".exe", L"", 
 		OFN_EXPLORER | OFN_ENABLESIZING | OFN_HIDEREADONLY | OFN_DONTADDTORECENT,
-		Helpers::CReplacePipe(CString(CNLS::GetString(_T("Applications"))) + _T(" (*.exe)|*.exe|") +
-		CNLS::GetString(_T("All Files")) + _T("|*.*|")), m_hWnd);
+		Helpers::CReplacePipe(CString(CNLS::GetString(L"Applications")) + L" (*.exe)|*.exe|" +
+		CNLS::GetString(L"All Files") + L"|*.*|"), m_hWnd);
 
 	wchar_t buffer[MAX_PATH + 1];
 	::SHGetSpecialFolderPath(m_hWnd, (LPWSTR)buffer, CSIDL_PROGRAM_FILES, FALSE);
 	fileDlg.m_ofn.lpstrInitialDir = buffer;
-	fileDlg.m_ofn.lpstrTitle = CNLS::GetString(_T("Select application"));
+	fileDlg.m_ofn.lpstrTitle = CNLS::GetString(L"Select application");
 	if (IDOK == fileDlg.DoModal(m_hWnd)) {
 		m_edtApplication.SetWindowText(fileDlg.m_szFileName);
 		EnableDisableSaveButton();
@@ -212,12 +212,12 @@ void CManageOpenWithDlg::EnterEditMode(bool addNewEntry) {
 	m_btnEdit.EnableWindow(FALSE);
 	m_btnDelete.EnableWindow(FALSE);
 	if (addNewEntry) {
-		m_lbMenuEntries.AddString(_T("[") + CString(CNLS::GetString(_T("new menu entry"))) + _T("]"));
+		m_lbMenuEntries.AddString(L"[" + CString(CNLS::GetString(L"new menu entry")) + L"]");
 		m_lbMenuEntries.SetCurSel(m_lbMenuEntries.GetCount() - 1);
 		m_btnClose.EnableWindow(FALSE);
 	}
 	m_lbMenuEntries.EnableWindow(FALSE);
-	m_btnClose.SetWindowText(CNLS::GetString(_T("Save")));
+	m_btnClose.SetWindowText(CNLS::GetString(L"Save"));
 	m_edtTitle.SetFocus();
 	m_editMode = true;
 }
@@ -231,9 +231,9 @@ void CManageOpenWithDlg::EnableControls(BOOL enable) {
 }
 
 void CManageOpenWithDlg::ClearControls() {
-	m_edtTitle.SetWindowText(_T(""));
-	m_edtApplication.SetWindowText(_T(""));
-	m_edtShortcut.SetWindowText(_T(""));
+	m_edtTitle.SetWindowText(L"");
+	m_edtApplication.SetWindowText(L"");
+	m_edtShortcut.SetWindowText(L"");
 }
 
 CUserCommand* CManageOpenWithDlg::GetSelectedCommand() {
@@ -244,10 +244,10 @@ CUserCommand* CManageOpenWithDlg::GetSelectedCommand() {
 }
 
 void CManageOpenWithDlg::EnableDisableSaveButton() {
-	TCHAR buffer[65];
-	bool isValid = m_edtTitle.GetLine(0, (LPTSTR)buffer, 16) > 0 && m_edtApplication.GetLine(0, (LPTSTR)buffer, 16) > 0;
+	WCHAR buffer[65];
+	bool isValid = m_edtTitle.GetLine(0, (LPWSTR)buffer, 16) > 0 && m_edtApplication.GetLine(0, (LPWSTR)buffer, 16) > 0;
 	if (isValid) {
-		int nLen = m_edtShortcut.GetLine(0, (LPTSTR)buffer, 64);
+		int nLen = m_edtShortcut.GetLine(0, (LPWSTR)buffer, 64);
 		if (nLen > 0) {
 			buffer[nLen] = 0;
 			isValid = CKeyMap::GetVirtualKeyCode(buffer) > 0;

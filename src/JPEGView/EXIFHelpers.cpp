@@ -7,9 +7,9 @@
 
 namespace EXIFHelpers {
 
-static void FindFiles(LPCTSTR sDirectory, LPCTSTR sEnding, std::list<CString> &fileList) {
+static void FindFiles(LPCWSTR sDirectory, LPCWSTR sEnding, std::list<CString> &fileList) {
 	CFindFile fileFind;
-	CString sPattern = CString(sDirectory) + _T('\\') + sEnding;
+	CString sPattern = CString(sDirectory) + L'\\' + sEnding;
 	if (fileFind.FindFile(sPattern)) {
 		fileList.push_back(fileFind.GetFilePath());
 		while (fileFind.FindNextFile()) {
@@ -18,7 +18,7 @@ static void FindFiles(LPCTSTR sDirectory, LPCTSTR sEnding, std::list<CString> &f
 	}
 }
 
-bool SetModificationDate(LPCTSTR sFileName, const SYSTEMTIME& time) {
+bool SetModificationDate(LPCWSTR sFileName, const SYSTEMTIME& time) {
 	FILETIME ft = {};
 	if (!::SystemTimeToFileTime(&time, &ft)) {
 		return false;
@@ -32,7 +32,7 @@ bool SetModificationDate(LPCTSTR sFileName, const SYSTEMTIME& time) {
 	return bOk != FALSE;
 }
 
-bool SetModificationDateToEXIF(LPCTSTR sFileName, CJPEGImage* pImage) {
+bool SetModificationDateToEXIF(LPCWSTR sFileName, CJPEGImage* pImage) {
 	if (pImage->GetEXIFReader() == NULL || !pImage->GetEXIFReader()->GetAcquisitionTimePresent()) {
 		return false;
 	}
@@ -47,7 +47,7 @@ bool SetModificationDateToEXIF(LPCTSTR sFileName, CJPEGImage* pImage) {
 	return SetModificationDate(sFileName, utcTime);
 }
 
-bool SetModificationDateToEXIF(LPCTSTR sFileName) {
+bool SetModificationDateToEXIF(LPCWSTR sFileName) {
 	bool bSuccess = false;
 	Gdiplus::Bitmap* pBitmap = new Gdiplus::Bitmap(sFileName);
 	if (pBitmap->GetLastStatus() == Gdiplus::Ok) {
@@ -77,10 +77,10 @@ bool SetModificationDateToEXIF(LPCTSTR sFileName) {
 	return bSuccess;
 }
 
-EXIFResult SetModificationDateToEXIFAllFiles(LPCTSTR sDirectory) {
+EXIFResult SetModificationDateToEXIFAllFiles(LPCWSTR sDirectory) {
 	std::list<CString> listFileNames;
-	FindFiles(sDirectory, _T("*.jpg"), listFileNames);
-	FindFiles(sDirectory, _T("*.jpeg"), listFileNames);
+	FindFiles(sDirectory, L"*.jpg", listFileNames);
+	FindFiles(sDirectory, L"*.jpeg", listFileNames);
 
 	int nNumFailed = 0;
 	std::list<CString>::iterator iter;
