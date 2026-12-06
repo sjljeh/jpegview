@@ -1,7 +1,7 @@
 
 #pragma once
 
-#include "libjpeg-turbo/include/turbojpeg.h"
+#include <turbojpeg.h>
 
 class TurboJpeg
 {

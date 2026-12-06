@@ -1,43 +1,54 @@
-cmake_minimum_required(VERSION 3.20)
+cmake_minimum_required(VERSION 3.21)
 
-project(JPEGView LANGUAGES C CXX RC)
+project(JPEGView LANGUAGES C CXX)
 
 if(NOT WIN32)
-    message(FATAL_ERROR "JPEGView only supports Windows.")
+    message(FATAL_ERROR "JPEGView is a Windows application (Win32/WTL).")
 endif()
 
-# When building with LLVM, use clang-cl + lld-link exclusively (MSVC-compatible driver)
-if(CMAKE_CXX_COMPILER_ID STREQUAL "Clang" AND NOT CMAKE_CXX_SIMULATE_ID STREQUAL "MSVC")
-    message(FATAL_ERROR "LLVM builds must use clang-cl (MSVC-compatible driver) and lld-link.")
+# Ensure CMAKE_MSVC_RUNTIME_LIBRARY applies consistently to all targets and
+# vendored subdirectories (static CRT /MT or /MTd).
+cmake_policy(SET CMP0091 NEW)
+if(NOT DEFINED CMAKE_MSVC_RUNTIME_LIBRARY)
+    set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+endif()
+
+# Support MSVC (cl.exe + link.exe) and LLVM clang-cl + lld-link.
+if(CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
+    if(NOT CMAKE_CXX_SIMULATE_ID STREQUAL "MSVC")
+        message(FATAL_ERROR "LLVM builds must use clang-cl (MSVC-compatible driver).")
+    endif()
+    set(JPEGVIEW_USING_CLANG_CL TRUE)
+    set(JPEGVIEW_USING_MSVC_LIKE TRUE)
+elseif(MSVC)
+    set(JPEGVIEW_USING_CLANG_CL FALSE)
+    set(JPEGVIEW_USING_MSVC_LIKE TRUE)
+else()
+    message(FATAL_ERROR "JPEGView requires MSVC or LLVM clang-cl on Windows.")
 endif()
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
-# Use static CRT (/MT in Release, /MTd in Debug) matching the vendored static libs
-set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
-
-# Remove default /EHsc globally so each target can specify /EHsc or /EHa cleanly without D9025
-string(REPLACE "/EHsc" "" CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS}")
-
-# Determine architecture subdirectory for prebuilt libraries/DLLs
-if(CMAKE_SIZEOF_VOID_P EQUAL 8)
-    set(JPEGVIEW_LIB_SUBDIR "lib64")
-    set(JPEGVIEW_BIN_SUBDIR "bin64")
-else()
-    set(JPEGVIEW_LIB_SUBDIR "lib")
-    set(JPEGVIEW_BIN_SUBDIR "bin")
-endif()
-
-set(JPEGVIEW_SRC_DIR "${CMAKE_CURRENT_SOURCE_DIR}/src/JPEGView")
-set(WICLOADER_SRC_DIR "${CMAKE_CURRENT_SOURCE_DIR}/src/WICLoader")
-set(WTL_INCLUDE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/deps/WTL-sf/Include")
-
-# Put all executables and DLLs in the same output directory
+# Place built binaries in a consistent layout for both single- and multi-config
+# generators.
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
-set(CMAKE_LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
+set(CMAKE_LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/lib")
 set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/lib")
+
+set(JPEGVIEW_SRC_DIR "${CMAKE_SOURCE_DIR}/src/JPEGView")
+set(WICLOADER_SRC_DIR "${CMAKE_SOURCE_DIR}/src/WICLoader")
+
+# ==============================================================================
+# Third-party dependencies (find_package first, vendored/submodule fallback)
+# ==============================================================================
+include("${CMAKE_SOURCE_DIR}/cmake/Dependencies.cmake")
+
+# Strip default /W3 and /EHsc from CMAKE_CXX_FLAGS for our own targets so
+# /W4 /WX and /EHa do not emit D9025 override warnings on MSVC.
+string(REGEX REPLACE "/W[0-4]" "" CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS}")
+string(REGEX REPLACE "/EH[a-z]+" "" CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS}")
 
 # ==============================================================================
 # WICLoader.dll
@@ -45,7 +56,6 @@ set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/lib")
 add_library(WICLoader SHARED
     "${WICLOADER_SRC_DIR}/dllmain.cpp"
     "${WICLOADER_SRC_DIR}/WICLoader.cpp"
-    "${WICLOADER_SRC_DIR}/WICLoader.rc"
 )
 
 target_compile_definitions(WICLoader PRIVATE
@@ -55,7 +65,6 @@ target_compile_definitions(WICLoader PRIVATE
     WICLOADER_EXPORTS
     UNICODE
     _UNICODE
-    $<$<CONFIG:Debug>:_DEBUG>
 )
 
 target_compile_options(WICLoader PRIVATE
@@ -163,21 +172,9 @@ set(JPEGVIEW_SOURCES
 )
 
 add_executable(JPEGView WIN32 ${JPEGVIEW_SOURCES})
+add_dependencies(JPEGView WICLoader)
 
-target_include_directories(JPEGView PRIVATE
-    "${JPEGVIEW_SRC_DIR}"
-)
-
-target_include_directories(JPEGView SYSTEM PRIVATE
-    "${WTL_INCLUDE_DIR}"
-    "${JPEGVIEW_SRC_DIR}/libpng-apng/include"
-    "${JPEGVIEW_SRC_DIR}/libjxl/include"
-    "${JPEGVIEW_SRC_DIR}/libheif/include"
-    "${JPEGVIEW_SRC_DIR}/libwebp/include"
-    "${JPEGVIEW_SRC_DIR}/libavif/include"
-    "${JPEGVIEW_SRC_DIR}/lcms2/include"
-    "${JPEGVIEW_SRC_DIR}/libraw/include"
-)
+target_include_directories(JPEGView PRIVATE "${JPEGVIEW_SRC_DIR}")
 
 target_compile_definitions(JPEGView PRIVATE
     WIN32
@@ -185,10 +182,8 @@ target_compile_definitions(JPEGView PRIVATE
     STRICT
     UNICODE
     _UNICODE
-    $<$<CONFIG:Debug>:_DEBUG>
 )
 
-# Async SEH exceptions (/EHa) are required for catching delay-load / decoder faults
 target_compile_options(JPEGView PRIVATE
     $<$<COMPILE_LANGUAGE:CXX>:/W4>
     $<$<COMPILE_LANGUAGE:CXX>:/WX>
@@ -196,82 +191,92 @@ target_compile_options(JPEGView PRIVATE
     $<$<COMPILE_LANGUAGE:CXX>:/GR>
 )
 
-# ApplyFilterAVX.cpp uses AVX2 intrinsics on x64 and must not inherit non-AVX2 PCH
-if(CMAKE_SIZEOF_VOID_P EQUAL 8)
-    set_source_files_properties("${JPEGVIEW_SRC_DIR}/ApplyFilterAVX.cpp" PROPERTIES
-        COMPILE_OPTIONS "/arch:AVX2"
-        SKIP_PRECOMPILE_HEADERS ON
-    )
-endif()
+# ApplyFilterAVX.cpp uses AVX2 integer intrinsics and does not use the PCH.
+set_source_files_properties("${JPEGVIEW_SRC_DIR}/ApplyFilterAVX.cpp" PROPERTIES
+    SKIP_PRECOMPILE_HEADERS ON
+    COMPILE_OPTIONS "/arch:AVX2"
+)
 
 target_precompile_headers(JPEGView PRIVATE "${JPEGVIEW_SRC_DIR}/stdafx.h")
 
 target_link_libraries(JPEGView PRIVATE
     WICLoader
-    delayimp
+    JPEGView::WTL
+    JPEGView::qoi
+    JPEGView::zlib
+    JPEGView::png
+    JPEGView::turbojpeg
+    JPEGView::webp
+    JPEGView::lcms2
+    JPEGView::libraw
+    JPEGView::heif
+    JPEGView::avif
+    JPEGView::jxl
     gdiplus
     comctl32
+    winmm
+    version
+    delayimp
     shlwapi
+    imm32
+    uxtheme
+    dwmapi
     shell32
     ole32
-    oleaut32
     uuid
+    advapi32
+    user32
+    gdi32
     comdlg32
     winspool
-    ws2_32
-    version
-    $<$<CONFIG:Debug>:Dbghelp>
-    "${JPEGVIEW_SRC_DIR}/libjpeg-turbo/${JPEGVIEW_LIB_SUBDIR}/turbojpeg-static.lib"
-    "${JPEGVIEW_SRC_DIR}/libpng-apng/${JPEGVIEW_LIB_SUBDIR}/libpng16.lib"
-    "${JPEGVIEW_SRC_DIR}/libpng-apng/${JPEGVIEW_LIB_SUBDIR}/zlib.lib"
-    "${JPEGVIEW_SRC_DIR}/libwebp/${JPEGVIEW_LIB_SUBDIR}/libwebp.lib"
-    "${JPEGVIEW_SRC_DIR}/libwebp/${JPEGVIEW_LIB_SUBDIR}/libwebpdemux.lib"
-    "${JPEGVIEW_SRC_DIR}/libwebp/${JPEGVIEW_LIB_SUBDIR}/libsharpyuv.lib"
-    "${JPEGVIEW_SRC_DIR}/libjxl/${JPEGVIEW_LIB_SUBDIR}/jxl_dec.lib"
-    "${JPEGVIEW_SRC_DIR}/libjxl/${JPEGVIEW_LIB_SUBDIR}/jxl_threads.lib"
-    "${JPEGVIEW_SRC_DIR}/libheif/${JPEGVIEW_LIB_SUBDIR}/heif.lib"
-    "${JPEGVIEW_SRC_DIR}/libavif/${JPEGVIEW_LIB_SUBDIR}/avif.lib"
-    "${JPEGVIEW_SRC_DIR}/lcms2/${JPEGVIEW_LIB_SUBDIR}/lcms2.lib"
-    "${JPEGVIEW_SRC_DIR}/libraw/${JPEGVIEW_LIB_SUBDIR}/libraw.lib"
 )
 
-# Manifest is embedded directly via JPEGView.rc (RT_MANIFEST)
 target_link_options(JPEGView PRIVATE
     /MANIFEST:NO
     /IGNORE:4099
     /DELAYLOAD:WICLoader.dll
-    /DELAYLOAD:jxl_dec.dll
-    /DELAYLOAD:jxl_threads.dll
-    /DELAYLOAD:heif.dll
-    /DELAYLOAD:avif.dll
-    /DELAYLOAD:lcms2.dll
-    /DELAYLOAD:libraw.dll
+    $<$<CONFIG:Debug>:/INCREMENTAL:NO>
     $<$<CONFIG:Debug>:/NODEFAULTLIB:LIBCMT>
 )
 
-# Stage config files, license, and runtime DLLs alongside JPEGView.exe
-set(JPEGVIEW_RUNTIME_DLLS
-    "${JPEGVIEW_SRC_DIR}/libjxl/${JPEGVIEW_BIN_SUBDIR}/brotlicommon.dll"
-    "${JPEGVIEW_SRC_DIR}/libjxl/${JPEGVIEW_BIN_SUBDIR}/brotlidec.dll"
-    "${JPEGVIEW_SRC_DIR}/libjxl/${JPEGVIEW_BIN_SUBDIR}/jxl_dec.dll"
-    "${JPEGVIEW_SRC_DIR}/libjxl/${JPEGVIEW_BIN_SUBDIR}/jxl_threads.dll"
-    "${JPEGVIEW_SRC_DIR}/libheif/${JPEGVIEW_BIN_SUBDIR}/heif.dll"
-    "${JPEGVIEW_SRC_DIR}/libheif/${JPEGVIEW_BIN_SUBDIR}/libde265.dll"
-    "${JPEGVIEW_SRC_DIR}/libavif/${JPEGVIEW_BIN_SUBDIR}/avif.dll"
-    "${JPEGVIEW_SRC_DIR}/libavif/${JPEGVIEW_BIN_SUBDIR}/dav1d.dll"
-    "${JPEGVIEW_SRC_DIR}/lcms2/${JPEGVIEW_BIN_SUBDIR}/lcms2.dll"
-    "${JPEGVIEW_SRC_DIR}/libraw/${JPEGVIEW_BIN_SUBDIR}/libraw.dll"
-)
-
+# ==============================================================================
+# Build-tree staging (so build/bin/JPEGView.exe can be launched directly)
+# ==============================================================================
 add_custom_command(TARGET JPEGView POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_directory
         "${JPEGVIEW_SRC_DIR}/Config"
         "$<TARGET_FILE_DIR:JPEGView>"
     COMMAND ${CMAKE_COMMAND} -E copy_if_different
-        "${CMAKE_CURRENT_SOURCE_DIR}/LICENSE.txt"
+        "${CMAKE_SOURCE_DIR}/LICENSE.txt"
         "$<TARGET_FILE_DIR:JPEGView>/LICENSE.txt"
     COMMAND ${CMAKE_COMMAND} -E copy_if_different
-        ${JPEGVIEW_RUNTIME_DLLS}
-        "$<TARGET_FILE_DIR:JPEGView>"
-    COMMENT "Staging JPEGView config files, license, and runtime DLLs"
+        "$<TARGET_FILE:WICLoader>"
+        "$<TARGET_FILE_DIR:JPEGView>/WICLoader.dll"
+    COMMENT "Staging JPEGView config files, license, and WICLoader.dll"
+)
+
+# Stage any runtime DLLs brought in via system find_package() shared libs.
+add_custom_command(TARGET JPEGView POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E
+        $<IF:$<BOOL:$<TARGET_RUNTIME_DLLS:JPEGView>>,copy_if_different,true>
+        $<TARGET_RUNTIME_DLLS:JPEGView>
+        $<TARGET_FILE_DIR:JPEGView>
+    COMMAND_EXPAND_LISTS
+)
+
+# ==============================================================================
+# Install rules (cmake --install <build> --prefix <install>)
+# ==============================================================================
+install(TARGETS JPEGView WICLoader
+    RUNTIME DESTINATION .
+)
+install(DIRECTORY "${JPEGVIEW_SRC_DIR}/Config/"
+    DESTINATION .
+)
+install(FILES "${CMAKE_SOURCE_DIR}/LICENSE.txt"
+    DESTINATION .
+)
+install(FILES $<TARGET_RUNTIME_DLLS:JPEGView>
+    DESTINATION .
+    OPTIONAL
 )

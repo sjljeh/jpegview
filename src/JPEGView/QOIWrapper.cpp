@@ -3,7 +3,9 @@
 #include "QOIWrapper.h"
 #define QOI_IMPLEMENTATION
 #define QOI_NO_STDIO
-#include "qoi/qoi.h"
+#pragma warning(push, 0)
+#include <qoi.h>
+#pragma warning(pop)
 #include "MaxImageDef.h"
 #include "Helpers.h"
 

@@ -1,7 +1,7 @@
 #include "stdafx.h"
 #include "JPEGLosslessTransform.h"
 #include "Helpers.h"
-#include "libjpeg-turbo\include\turbojpeg.h"
+#include <turbojpeg.h>
 
 static CJPEGLosslessTransform::EResult _DoTransformation(
     LPCWSTR sInputFile,
