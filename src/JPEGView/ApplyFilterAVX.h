@@ -1,5 +1,7 @@
 #pragma once
 
+#if defined(JPEGVIEW_USE_HANDWRITTEN_SIMD) && JPEGVIEW_USE_HANDWRITTEN_SIMD
+
 class CXMMImage;
 struct AVXFilterKernelBlock;
 
@@ -14,3 +16,5 @@ CXMMImage* ApplyFilter_AVX(int nSourceHeight,
                            const AVXFilterKernelBlock& filter,
                            int nFilterOffset,
                            const CXMMImage* pSourceImg);
+
+#endif

@@ -40,6 +40,8 @@ set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/lib")
 set(JPEGVIEW_SRC_DIR "${CMAKE_SOURCE_DIR}/src/JPEGView")
 set(WICLOADER_SRC_DIR "${CMAKE_SOURCE_DIR}/src/WICLoader")
 
+option(JPEGVIEW_USE_HANDWRITTEN_SIMD "Use legacy handwritten SSE/AVX2 intrinsic compute kernels" OFF)
+
 # ==============================================================================
 # Third-party dependencies (find_package first, vendored/submodule fallback)
 # ==============================================================================
@@ -182,6 +184,7 @@ target_compile_definitions(JPEGView PRIVATE
     STRICT
     UNICODE
     _UNICODE
+    JPEGVIEW_USE_HANDWRITTEN_SIMD=$<IF:$<BOOL:${JPEGVIEW_USE_HANDWRITTEN_SIMD}>,1,0>
 )
 
 target_compile_options(JPEGView PRIVATE
@@ -192,10 +195,16 @@ target_compile_options(JPEGView PRIVATE
 )
 
 # ApplyFilterAVX.cpp uses AVX2 integer intrinsics and does not use the PCH.
-set_source_files_properties("${JPEGVIEW_SRC_DIR}/ApplyFilterAVX.cpp" PROPERTIES
-    SKIP_PRECOMPILE_HEADERS ON
-    COMPILE_OPTIONS "/arch:AVX2"
-)
+if(JPEGVIEW_USE_HANDWRITTEN_SIMD)
+    set_source_files_properties("${JPEGVIEW_SRC_DIR}/ApplyFilterAVX.cpp" PROPERTIES
+        SKIP_PRECOMPILE_HEADERS ON
+        COMPILE_OPTIONS "/arch:AVX2"
+    )
+else()
+    set_source_files_properties("${JPEGVIEW_SRC_DIR}/ApplyFilterAVX.cpp" PROPERTIES
+        SKIP_PRECOMPILE_HEADERS ON
+    )
+endif()
 
 target_precompile_headers(JPEGView PRIVATE "${JPEGVIEW_SRC_DIR}/stdafx.h")
 

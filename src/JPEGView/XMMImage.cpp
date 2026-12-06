@@ -1,6 +1,109 @@
 #include "stdafx.h"
 #include "XMMImage.h"
 #include "Helpers.h"
+#include <malloc.h>
+#include <string.h>
+#if defined(JPEGVIEW_USE_HANDWRITTEN_SIMD) && JPEGVIEW_USE_HANDWRITTEN_SIMD && \
+    defined(_WIN64)
+#include <emmintrin.h>
+#endif
+
+static void ConvertBGR32RowToPlanar16(const uint32* __restrict pSrcRow,
+                                      uint16* __restrict pDstB,
+                                      uint16* __restrict pDstG,
+                                      uint16* __restrict pDstR,
+                                      int nWidth)
+{
+    int i = 0;
+#if defined(JPEGVIEW_USE_HANDWRITTEN_SIMD) && JPEGVIEW_USE_HANDWRITTEN_SIMD && \
+    defined(_WIN64)
+    const __m128i maskFF = _mm_set1_epi32(0xFF);
+    for (; i + 8 <= nWidth; i += 8)
+    {
+        __m128i p0 = _mm_loadu_si128((const __m128i*)(pSrcRow + i));
+        __m128i p1 = _mm_loadu_si128((const __m128i*)(pSrcRow + i + 4));
+
+        __m128i b0 = _mm_and_si128(p0, maskFF);
+        __m128i b1 = _mm_and_si128(p1, maskFF);
+        __m128i b16 = _mm_slli_epi16(_mm_packs_epi32(b0, b1), 6);
+        _mm_storeu_si128((__m128i*)(pDstB + i), b16);
+
+        __m128i g0 = _mm_and_si128(_mm_srli_epi32(p0, 8), maskFF);
+        __m128i g1 = _mm_and_si128(_mm_srli_epi32(p1, 8), maskFF);
+        __m128i g16 = _mm_slli_epi16(_mm_packs_epi32(g0, g1), 6);
+        _mm_storeu_si128((__m128i*)(pDstG + i), g16);
+
+        __m128i r0 = _mm_and_si128(_mm_srli_epi32(p0, 16), maskFF);
+        __m128i r1 = _mm_and_si128(_mm_srli_epi32(p1, 16), maskFF);
+        __m128i r16 = _mm_slli_epi16(_mm_packs_epi32(r0, r1), 6);
+        _mm_storeu_si128((__m128i*)(pDstR + i), r16);
+    }
+#endif
+    for (; i < nWidth; i++)
+    {
+        uint32 px = pSrcRow[i];
+        pDstB[i] = (uint16)((px & 0xFFu) << 6);
+        pDstG[i] = (uint16)(((px >> 8) & 0xFFu) << 6);
+        pDstR[i] = (uint16)(((px >> 16) & 0xFFu) << 6);
+    }
+}
+
+static void ConvertBGR24RowToPlanar16(const uint8* __restrict pSrcRow,
+                                      uint16* __restrict pDstB,
+                                      uint16* __restrict pDstG,
+                                      uint16* __restrict pDstR,
+                                      int nWidth)
+{
+    for (int i = 0; i < nWidth; i++)
+    {
+        size_t s = (size_t)i * 3;
+        pDstB[i] = (uint16)((uint16)pSrcRow[s] << 6);
+        pDstG[i] = (uint16)((uint16)pSrcRow[s + 1] << 6);
+        pDstR[i] = (uint16)((uint16)pSrcRow[s + 2] << 6);
+    }
+}
+
+static void ConvertPlanar16RowToBGRA32(const uint16* __restrict pSrcB,
+                                       const uint16* __restrict pSrcG,
+                                       const uint16* __restrict pSrcR,
+                                       uint32* __restrict pDstRow,
+                                       int nWidth)
+{
+    int i = 0;
+#if defined(JPEGVIEW_USE_HANDWRITTEN_SIMD) && JPEGVIEW_USE_HANDWRITTEN_SIMD && \
+    defined(_WIN64)
+    const __m128i zero = _mm_setzero_si128();
+    const __m128i mask00FF = _mm_set1_epi16(0x00FF);
+    const __m128i ff8 = _mm_set1_epi8(-1);
+    for (; i + 8 <= nWidth; i += 8)
+    {
+        __m128i b16 = _mm_and_si128(
+            _mm_srli_epi16(_mm_loadu_si128((const __m128i*)(pSrcB + i)), 6),
+            mask00FF);
+        __m128i g16 = _mm_and_si128(
+            _mm_srli_epi16(_mm_loadu_si128((const __m128i*)(pSrcG + i)), 6),
+            mask00FF);
+        __m128i r16 = _mm_and_si128(
+            _mm_srli_epi16(_mm_loadu_si128((const __m128i*)(pSrcR + i)), 6),
+            mask00FF);
+        __m128i b8 = _mm_packus_epi16(b16, zero);
+        __m128i g8 = _mm_packus_epi16(g16, zero);
+        __m128i r8 = _mm_packus_epi16(r16, zero);
+        __m128i bg = _mm_unpacklo_epi8(b8, g8);
+        __m128i ra = _mm_unpacklo_epi8(r8, ff8);
+        _mm_storeu_si128((__m128i*)(pDstRow + i), _mm_unpacklo_epi16(bg, ra));
+        _mm_storeu_si128((__m128i*)(pDstRow + i + 4),
+                         _mm_unpackhi_epi16(bg, ra));
+    }
+#endif
+    for (; i < nWidth; i++)
+    {
+        uint32 b = (uint32)(pSrcB[i] >> 6) & 0xFFu;
+        uint32 g = (uint32)(pSrcG[i] >> 6) & 0xFFu;
+        uint32 r = (uint32)(pSrcR[i] >> 6) & 0xFFu;
+        pDstRow[i] = b | (g << 8) | (r << 16) | 0xFF000000u;
+    }
+}
 
 CXMMImage::CXMMImage(int nWidth, int nHeight, int padding)
 {
@@ -37,56 +140,36 @@ CXMMImage::CXMMImage(int nWidth,
 
     if (m_pMemory != NULL)
     {
-        size_t nSrcLineWidthPadded =
+        const size_t nSrcLineWidthPadded =
             (size_t)Helpers::DoPadding(nWidth * nChannels, 4);
         const uint8* pSrc = (const uint8*)pDIB +
                             (size_t)nFirstY * nSrcLineWidthPadded +
                             (size_t)nFirstX * (size_t)nChannels;
-        uint16* pDst = (unsigned short*)m_pMemory;
+        uint16* pDst = (uint16*)m_pMemory;
+        const size_t stride = (size_t)m_nPaddedWidth;
+        const size_t tailCount = stride - (size_t)nSectionWidth;
         for (int j = 0; j < nSectionHeight; j++)
         {
+            uint16* pDstB = pDst;
+            uint16* pDstG = pDst + stride;
+            uint16* pDstR = pDst + stride * 2;
             if (nChannels == 4)
             {
-                for (int i = 0; i < nSectionWidth; i++)
-                {
-                    uint32 sourcePixel = ((const uint32*)pSrc)[i];
-                    int d = i;
-                    uint32 nBlue = sourcePixel & 0xFF;
-                    uint32 nGreen = (sourcePixel >> 8) & 0xFF;
-                    uint32 nRed = (sourcePixel >> 16) & 0xFF;
-                    // The commented out code actually is worse than the simple
-                    // shift for precision of the fixed point arithmetic
-                    pDst[d] = ((uint16)nBlue
-                               << 6);  // ((((uint16)nBlue) << 8) + nBlue) >> 2;
-                    d += m_nPaddedWidth;
-                    pDst[d] =
-                        ((uint16)nGreen
-                         << 6);  //((((uint16) nGreen) << 8) + nGreen) >> 2;
-                    d += m_nPaddedWidth;
-                    pDst[d] = ((uint16)nRed
-                               << 6);  //((((uint16) nRed) << 8) + nRed) >> 2;
-                }
+                ConvertBGR32RowToPlanar16((const uint32*)pSrc, pDstB, pDstG,
+                                          pDstR, nSectionWidth);
             }
             else
             {
-                for (int i = 0; i < nSectionWidth; i++)
-                {
-                    int s = i * 3;
-                    int d = i;
-                    pDst[d] =
-                        ((uint16)pSrc[s]
-                         << 6);  //((((uint16) pSrc[s]) << 8) + pSrc[s]) >> 2;
-                    d += m_nPaddedWidth;
-                    pDst[d] =
-                        ((uint16)pSrc[s + 1] << 6);  //((((uint16) pSrc[s+1]) <<
-                                                     //8) + pSrc[s+1]) >> 2;
-                    d += m_nPaddedWidth;
-                    pDst[d] =
-                        ((uint16)pSrc[s + 2] << 6);  //((((uint16) pSrc[s+2]) <<
-                                                     //8) + pSrc[s+2]) >> 2;
-                }
+                ConvertBGR24RowToPlanar16(pSrc, pDstB, pDstG, pDstR,
+                                          nSectionWidth);
             }
-            pDst += (size_t)3 * (size_t)m_nPaddedWidth;
+            if (tailCount > 0)
+            {
+                memset(pDstB + nSectionWidth, 0, tailCount * sizeof(uint16));
+                memset(pDstG + nSectionWidth, 0, tailCount * sizeof(uint16));
+                memset(pDstR + nSectionWidth, 0, tailCount * sizeof(uint16));
+            }
+            pDst += stride * 3;
             pSrc += nSrcLineWidthPadded;
         }
     }
@@ -96,8 +179,7 @@ CXMMImage::~CXMMImage(void)
 {
     if (m_pMemory != NULL)
     {
-        // free the memory pages
-        ::VirtualFree(m_pMemory, 0, MEM_RELEASE);
+        _aligned_free(m_pMemory);
         m_pMemory = NULL;
     }
 }
@@ -120,22 +202,15 @@ void* CXMMImage::ConvertToDIBRGBA() const
     }
 
     const uint16* pSrc = (const uint16*)m_pMemory;
-    uint8* pDst = pDIB;
+    uint32* pDst = (uint32*)pDIB;
+    const size_t stride = (size_t)m_nPaddedWidth;
+    const size_t dstStride = (size_t)m_nWidth;
     for (int j = 0; j < m_nHeight; j++)
     {
-        for (int i = 0; i < m_nWidth; i++)
-        {
-            int d = i * 4;
-            int s = i;
-            pDst[d] = (uint8)(pSrc[s] >> 6);
-            s += m_nPaddedWidth;
-            pDst[d + 1] = (uint8)(pSrc[s] >> 6);
-            s += m_nPaddedWidth;
-            pDst[d + 2] = (uint8)(pSrc[s] >> 6);
-            pDst[d + 3] = 0xFF;
-        }
-        pSrc += (size_t)3 * (size_t)m_nPaddedWidth;
-        pDst += (size_t)m_nWidth * 4;
+        ConvertPlanar16RowToBGRA32(pSrc, pSrc + stride, pSrc + stride * 2, pDst,
+                                   m_nWidth);
+        pSrc += stride * 3;
+        pDst += dstStride;
     }
 
     return pDIB;
@@ -174,10 +249,6 @@ void CXMMImage::Init(int nWidth, int nHeight, bool bPadHeight, int padding)
     }
     size_t nMemSize = GetMemSize();
 
-    // Allocate memory aligned on page boundaries
-    m_pMemory =
-        ::VirtualAlloc(NULL,      // let the call determine the start address
-                       nMemSize,  // the size
-                       MEM_RESERVE | MEM_COMMIT,  // I want that memory, now
-                       PAGE_READWRITE);           // need both read and write
+    // Allocate 64-byte aligned memory (cache-line, SSE2, and AVX2 aligned)
+    m_pMemory = _aligned_malloc(nMemSize, 64);
 }

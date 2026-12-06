@@ -1,4 +1,7 @@
 #include "stdafx.h"
+
+#if defined(JPEGVIEW_USE_HANDWRITTEN_SIMD) && JPEGVIEW_USE_HANDWRITTEN_SIMD
+
 #include "XMMImage.h"
 #include "ResizeFilter.h"
 #include "ApplyFilterAVX.h"
@@ -141,5 +144,7 @@ CXMMImage* ApplyFilter_AVX(int /*nSourceHeight*/,
 
     return tempImage;
 }
+
+#endif
 
 #endif
