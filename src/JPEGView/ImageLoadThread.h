@@ -99,6 +99,15 @@ private:
 	CString m_sLastJxlFileName; // Only for animated JPEG XL files
 	CString m_sLastAvifFileName; // Only for animated AVIF files
 
+	enum CachedDecoderKind {
+		CACHE_NONE,
+		CACHE_GDI,
+		CACHE_WEBP,
+		CACHE_PNG,
+		CACHE_JXL,
+		CACHE_AVIF
+	};
+
 	virtual void ProcessRequest(CRequestBase& request);
 	virtual void AfterFinishProcess(CRequestBase& request);
 	void DeleteCachedGDIBitmap();
@@ -106,9 +115,12 @@ private:
 	void DeleteCachedPngDecoder();
 	void DeleteCachedJxlDecoder();
 	void DeleteCachedAvifDecoder();
+	void DeleteUnusedCachedDecoders(CachedDecoderKind keepKind);
 
 	void ProcessReadJPEGRequest(CRequest * request);
+	void DecodeJPEGWithTurboJpeg(CRequest* request, void* pBuffer, int nFileSize);
 	void ProcessReadPNGRequest(CRequest * request);
+	void DecodePNGImage(CRequest* request, bool bUseCachedDecoder, HGLOBAL hFileBuffer, void* pBuffer, DWORD nFileSize);
 	void ProcessReadBMPRequest(CRequest * request);
 	void ProcessReadTGARequest(CRequest * request);
 	void ProcessReadWEBPRequest(CRequest * request);

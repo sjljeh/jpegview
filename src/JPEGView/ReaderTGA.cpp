@@ -34,78 +34,258 @@ static bool IsAlphaChannelValid(int width, int height, uint32* pImageData)
 }
 
 
-CJPEGImage* CReaderTGA::ReadTgaImage(LPCWSTR strFileName, COLORREF backgroundColor, bool& bOutOfMemory) {
+struct TgaHeader
+{
+	WORD width;
+	WORD height;
+	WORD colormapStart;
+	WORD colormapLen;
+	byte colormapBits;
+	byte idLength;
+	byte imageType;
+	byte bits;
+	byte attributes;
+	bool isIndexed;
+	bool flipVertically;
+	int targetChannels;
+	int targetStride;
+};
 
+static bool ValidateTgaHeader(const TgaHeader& h)
+{
+	if (h.width == 0 || h.height == 0 ||
+		(unsigned int)h.width > MAX_IMAGE_DIMENSION || (unsigned int)h.height > MAX_IMAGE_DIMENSION)
+	{
+		return false;
+	}
+	switch (h.imageType)
+	{
+		case TGA_MONO:
+		case TGA_RLE_MONO:
+			return h.bits == 8;
+		case TGA_INDEXED:
+		case TGA_RLE_INDEXED:
+			return h.bits == 8 && h.colormapStart == 0 && h.colormapLen == 256 && h.colormapBits == 24;
+		case TGA_RGB:
+		case TGA_RLE_RGB:
+			return h.bits == 15 || h.bits == 16 || h.bits == 24 || h.bits == 32;
+		default:
+			return false;
+	}
+}
+
+static bool ReadTgaHeader(FILE* pFile, TgaHeader& header)
+{
+	byte raw[18] = {};
+	if (fread(raw, 1, sizeof(raw), pFile) != sizeof(raw))
+	{
+		return false;
+	}
+
+	header.idLength = raw[0];
+	header.imageType = raw[2];
+	header.colormapStart = (WORD)(raw[3] | ((WORD)raw[4] << 8));
+	header.colormapLen = (WORD)(raw[5] | ((WORD)raw[6] << 8));
+	header.colormapBits = raw[7];
+	header.width = (WORD)(raw[12] | ((WORD)raw[13] << 8));
+	header.height = (WORD)(raw[14] | ((WORD)raw[15] << 8));
+	header.bits = raw[16];
+	header.attributes = raw[17];
+	header.isIndexed = (header.imageType == TGA_INDEXED || header.imageType == TGA_RLE_INDEXED);
+	header.flipVertically = ((header.attributes >> 5) & 1) == 0;
+	header.targetChannels = (header.bits == 32) ? 4 : 3;
+	header.targetStride = Helpers::DoPadding((int)header.width * header.targetChannels, 4);
+
+	return ValidateTgaHeader(header);
+}
+
+static bool ReadTgaPalette(FILE* pFile, const TgaHeader& header, byte palette[768])
+{
+	if (fseek(pFile, header.idLength, SEEK_CUR) != 0)
+	{
+		return false;
+	}
+	if (header.isIndexed)
+	{
+		return fread(palette, 768, 1, pFile) == 1;
+	}
+	return true;
+}
+
+static void UnpackTgaPixel(uint8* pDst, const byte* pSrc, const TgaHeader& header, const byte palette[768])
+{
+	if (header.bits == 32)
+	{
+		memcpy(pDst, pSrc, 4);
+	}
+	else if (header.bits == 8)
+	{
+		if (header.isIndexed)
+		{
+			int index = pSrc[0] * 3;
+			pDst[0] = palette[index];
+			pDst[1] = palette[index + 1];
+			pDst[2] = palette[index + 2];
+		}
+		else
+		{
+			pDst[0] = pSrc[0];
+			pDst[1] = pSrc[0];
+			pDst[2] = pSrc[0];
+		}
+	}
+	else if (header.bits == 15 || header.bits == 16)
+	{
+		unsigned short pixel = (unsigned short)(pSrc[0] | ((unsigned short)pSrc[1] << 8));
+		pDst[0] = (uint8)((pixel & 0x1f) << 3);
+		pDst[1] = (uint8)(((pixel >> 5) & 0x1f) << 3);
+		pDst[2] = (uint8)(((pixel >> 10) & 0x1f) << 3);
+	}
+	else
+	{
+		pDst[0] = pSrc[0];
+		pDst[1] = pSrc[1];
+		pDst[2] = pSrc[2];
+	}
+}
+
+static bool DecodeTgaUncompressed(FILE* pFile, const TgaHeader& header, const byte palette[768], byte* pImageData)
+{
+	byte* pImage = pImageData;
+	if (header.imageType == TGA_RGB && (header.bits == 24 || header.bits == 32))
+	{
+		size_t srcStride = (size_t)(header.bits / 8) * (size_t)header.width;
+		for (int y = 0; y < header.height; y++)
+		{
+			if (fread(pImage, srcStride, 1, pFile) != 1)
+			{
+				return false;
+			}
+			pImage += header.targetStride;
+		}
+		return true;
+	}
+
+	size_t srcBytes = (header.bits == 15) ? 2 : (size_t)(header.bits / 8);
+	for (int y = 0; y < header.height; y++)
+	{
+		uint8* pLine = pImage;
+		for (int x = 0; x < header.width; x++)
+		{
+			byte src[4] = {};
+			if (fread(src, srcBytes, 1, pFile) != 1)
+			{
+				return false;
+			}
+			UnpackTgaPixel(pLine, src, header, palette);
+			pLine += header.targetChannels;
+		}
+		pImage += header.targetStride;
+	}
+	return true;
+}
+
+static bool DecodeTgaRle(FILE* pFile, const TgaHeader& header, const byte palette[768], byte* pImageData)
+{
+	size_t srcBytes = (header.bits == 15) ? 2 : (size_t)(header.bits / 8);
+	int padding = header.targetStride - header.targetChannels * (int)header.width;
+	size_t numPixels = (size_t)header.width * (size_t)header.height;
+	size_t colorsRead = 0;
+	int x = 0;
+	byte colors[4] = {};
+
+	size_t i = 0;
+	while (i < numPixels)
+	{
+		byte rleID = 0;
+		if (fread(&rleID, sizeof(byte), 1, pFile) != 1)
+		{
+			return false;
+		}
+
+		bool useSameColor = (rleID >= 128);
+		unsigned int runCount = useSameColor ? (unsigned int)(rleID - 127) : (unsigned int)(rleID + 1);
+		if (useSameColor && fread(colors, srcBytes, 1, pFile) != 1)
+		{
+			return false;
+		}
+
+		while (runCount > 0 && i < numPixels)
+		{
+			if (!useSameColor && fread(colors, srcBytes, 1, pFile) != 1)
+			{
+				return false;
+			}
+			UnpackTgaPixel(pImageData + colorsRead, colors, header, palette);
+			colorsRead += (size_t)header.targetChannels;
+
+			if (header.bits != 32)
+			{
+				x++;
+				if (x == header.width)
+				{
+					x = 0;
+					colorsRead += (size_t)padding;
+				}
+			}
+
+			i++;
+			runCount--;
+		}
+	}
+	return true;
+}
+
+static void FinalizeTgaAlpha(const TgaHeader& header, COLORREF backgroundColor, byte* pImageData)
+{
+	if (header.targetChannels != 4)
+	{
+		return;
+	}
+	uint32* pImage32 = (uint32*)pImageData;
+	size_t numPixels = (size_t)header.width * (size_t)header.height;
+	if (IsAlphaChannelValid(header.width, header.height, pImage32))
+	{
+		COLORREF opaqueBg = backgroundColor | ALPHA_OPAQUE;
+		for (size_t i = 0; i < numPixels; i++)
+		{
+			pImage32[i] = Helpers::AlphaBlendBackground(pImage32[i], opaqueBg);
+		}
+	}
+	else
+	{
+		// no valid alpha channel - set all A to 255
+		for (size_t i = 0; i < numPixels; i++)
+		{
+			pImage32[i] |= ALPHA_OPAQUE;
+		}
+	}
+}
+
+CJPEGImage* CReaderTGA::ReadTgaImage(LPCWSTR strFileName, COLORREF backgroundColor, bool& bOutOfMemory) {
 	bOutOfMemory = false;
 
-	WORD width = 0, height = 0;			// The dimensions of the image
-	WORD colormapStart = 0;             // Start of color map after header (in bytes)
-	WORD colormapLen = 0;               // Length of color map in bytes
-	byte colormapBits = 0;              // Bits per color map entry
-	byte length = 0;					// The length in bytes to the pixels
-	byte imageType = 0;					// The image type (RLE, RGB, Alpha...)
-	byte bits = 0;						// The bits per pixel for the image (16, 24, 32)
-	byte attributes = 0;                // Image attributes
-	FILE *pFile = NULL;					// The file pointer
-	int channels = 0;					// The channels of the image (3 = RGA : 4 = RGBA)
-	int stride = 0;						// The stride (channels * width)
-
-	// Open a file pointer to the targa file and check if it was found and opened 
-	if((pFile = _wfopen(strFileName, L"rb")) == NULL) 
+	FILE* pFile = _wfopen(strFileName, L"rb");
+	if (pFile == NULL)
 	{
 		return NULL;
 	}
 
-	// Read in the length in bytes from the header to the pixel data
-	if (fread(&length, sizeof(byte), 1, pFile) != 1 ||
-		fseek(pFile, 1, SEEK_CUR) != 0 ||
-		fread(&imageType, sizeof(byte), 1, pFile) != 1 ||
-		fread(&colormapStart, sizeof(WORD), 1, pFile) != 1 ||
-		fread(&colormapLen, sizeof(WORD), 1, pFile) != 1 ||
-		fread(&colormapBits, sizeof(byte), 1, pFile) != 1 ||
-		fseek(pFile, 4, SEEK_CUR) != 0 ||
-		fread(&width, sizeof(WORD), 1, pFile) != 1 ||
-		fread(&height, sizeof(WORD), 1, pFile) != 1 ||
-		fread(&bits, sizeof(byte), 1, pFile) != 1 ||
-		fread(&attributes, sizeof(byte), 1, pFile) != 1)
+	TgaHeader header = {};
+	if (!ReadTgaHeader(pFile, header))
 	{
 		fclose(pFile);
 		return NULL;
 	}
 
-	bool isIndexed = imageType == TGA_INDEXED || imageType == TGA_RLE_INDEXED;
-	bool flipVertically = ((attributes >> 5) & 1) == 0;
-
-	// check preconditions: 
-	// - image size valid
-	// - supported bits per pixel - only 8, 15, 16, 24 and 32 bits supported
-	// - no strange image attributes
-	// - supported image types - only RGB, mono and indexed
-	// - color map format must be 256 RGB entries
-	if (width <= 0 || height <= 0 || width > MAX_IMAGE_DIMENSION || height > MAX_IMAGE_DIMENSION ||
-		(bits != 8 && bits != 16 && bits != 15 && bits != 24 && bits != 32) ||
-		(imageType != TGA_INDEXED && imageType != TGA_RGB && imageType != TGA_MONO && imageType != TGA_RLE_INDEXED && imageType != TGA_RLE_RGB && imageType != TGA_RLE_MONO) ||
-		((imageType == TGA_MONO || imageType == TGA_RLE_MONO) && bits != 8) ||
-		((imageType == TGA_RGB || imageType == TGA_RLE_RGB) && bits == 8) ||
-		(isIndexed && (bits != 8 || colormapStart != 0 || colormapLen != 256 || colormapBits != 24)))
-	{
-		fclose(pFile);
-		return NULL;
-	}
-
-	// check memory footprint
-	int targetChannels = (bits == 32) ? 4 : 3;
-	int targetStride = Helpers::DoPadding(width * targetChannels, 4);
-	size_t numberOfBytesRequired = (size_t)targetStride * (size_t)height;
-
-	if ((double)width * height > MAX_IMAGE_PIXELS)
+	if ((double)header.width * header.height > MAX_IMAGE_PIXELS)
 	{
 		bOutOfMemory = true;
 		fclose(pFile);
 		return NULL;
 	}
-	
-	// Allocate memory which will hold our image data
+
+	size_t numberOfBytesRequired = (size_t)header.targetStride * (size_t)header.height;
 	byte* pImageData = new(std::nothrow) byte[numberOfBytesRequired];
 	if (pImageData == NULL)
 	{
@@ -114,281 +294,26 @@ CJPEGImage* CReaderTGA::ReadTgaImage(LPCWSTR strFileName, COLORREF backgroundCol
 		return NULL;
 	}
 
-	// Now we move the file pointer to the pixel data
-	if (fseek(pFile, length, SEEK_CUR) != 0)
+	byte palette[768] = {};
+	bool isRle = (header.imageType == TGA_RLE_INDEXED || header.imageType == TGA_RLE_RGB || header.imageType == TGA_RLE_MONO);
+	bool decoded = ReadTgaPalette(pFile, header, palette) &&
+		(isRle ? DecodeTgaRle(pFile, header, palette, pImageData)
+		       : DecodeTgaUncompressed(pFile, header, palette, pImageData));
+	fclose(pFile);
+
+	if (!decoded)
 	{
 		delete[] pImageData;
-		fclose(pFile);
 		return NULL;
 	}
 
-	// read the color map
-	byte palette[768] = {};
-	if (isIndexed)
-	{  
-		if (fread(&palette, 768, 1, pFile) != 1)
-		{
-			delete[] pImageData;
-			fclose(pFile);
-			return NULL;
-		}
-	}
-
-	byte* pImage = pImageData;
-
-	if(imageType == TGA_MONO)
+	if (header.flipVertically)
 	{
-		// this is always 8 bpp (checked above)
-		for(int y = 0; y < height; y++)
-		{
-			uint8* pLine = pImage;
-			for(int x = 0; x < width; x++)
-			{
-				byte grey = 0;
-				if (fread(&grey, sizeof(byte), 1, pFile) != 1)
-				{
-					delete[] pImageData;
-					fclose(pFile);
-					return NULL;
-				}
-				*pLine++ = grey;
-				*pLine++ = grey;
-				*pLine++ = grey;
-			}
-			pImage += targetStride;
-		}
-	}
-	else if(imageType == TGA_INDEXED)
-	{
-		for(int y = 0; y < height; y++)
-		{
-			uint8* pLine = pImage;
-			for(int x = 0; x < width; x++)
-			{
-				byte index = 0;
-				if (fread(&index, sizeof(byte), 1, pFile) != 1)
-				{
-					delete[] pImageData;
-					fclose(pFile);
-					return NULL;
-				}
-				*pLine++ = palette[index*3];
-				*pLine++ = palette[index*3 + 1];
-				*pLine++ = palette[index*3 + 2];
-			}
-			pImage += targetStride;
-		}
-	}
-	else if(imageType == TGA_RGB)
-	{
-		// Check if the image is a 24 or 32-bit image
-		if(bits == 24 || bits == 32)
-		{
-			// Calculate the channels (3 or 4)
-			// Next, we calculate the stride and allocate enough memory for on pixel line.
-			channels = bits / 8;
-			stride = channels * width;
-
-			// Load in all the pixel data line by line
-			for(int y = 0; y < height; y++)
-			{
-				if (fread(pImage, (size_t)stride, 1, pFile) != 1)
-				{
-					delete[] pImageData;
-					fclose(pFile);
-					return NULL;
-				}
-				pImage += targetStride;
-			}
-		}
-		// Check if the image is a 16 bit image (RGB stored in 1 unsigned short)
-		else if(bits == 16 || bits == 15)
-		{
-			unsigned short pixel = 0;
-			int r=0, g=0, b=0;
-
-			// Since we convert 16-bit images to 24 bit, we hardcode the channels to 3.
-			// We then calculate the stride and allocate memory for the pixels.
-			channels = 3;
-			stride = channels * width;
-
-			// Load in all the pixel data pixel by pixel
-			for(int y = 0; y < height; y++)
-			{
-				uint8* pLine = pImage;
-				for(int i = 0; i < width; i++)
-				{
-					// Read in the current pixel
-					if (fread(&pixel, sizeof(unsigned short), 1, pFile) != 1)
-					{
-						delete[] pImageData;
-						fclose(pFile);
-						return NULL;
-					}
-				
-					// To convert a 16-bit pixel into an R, G, B, we need to
-					// do some masking and such to isolate each color value.
-					// 0x1f = 11111 in binary, so since 5 bits are reserved in
-					// each unsigned short for the R, G and B, we bit shift and mask
-					// to find each value.  We then bit shift up by 3 to get the full color.
-					b = (pixel & 0x1f) << 3;
-					g = ((pixel >> 5) & 0x1f) << 3;
-					r = ((pixel >> 10) & 0x1f) << 3;
-				
-					*pLine++ = (uint8)b;
-					*pLine++ = (uint8)g;
-					*pLine++ = (uint8)r;
-				}
-				pImage += targetStride;
-			}
-		}
-	}
-	// Else, it must be Run-Length Encoded (RLE)
-	else
-	{
-		// Create some variables to hold the rleID, current colors read, channels, & stride.
-		byte rleID = 0;
-		size_t colorsRead = 0;
-		channels = (bits == 15) ? 2 : (bits / 8);
-		int x = 0;
-		int padding = targetStride - targetChannels * width;
-
-		uint8 colors[4] = {};
-		byte* pColors = (byte*)colors;
-
-		// Load in all the pixel data
-		size_t numPixels = (size_t)width * (size_t)height;
-		size_t i = 0;
-		while(i < numPixels)
-		{
-			// Read in the current color count + 1
-			if (fread(&rleID, sizeof(byte), 1, pFile) != 1)
-			{
-				delete[] pImageData;
-				fclose(pFile);
-				return NULL;
-			}
-			
-			// Check if we don't have an encoded string of colors
-			bool useSameColor;
-			if(rleID < 128)
-			{
-				// Increase the count by 1
-				rleID++;
-				useSameColor = false;
-			}
-			// Else, let's read in a string of the same character
-			else
-			{
-				// Minus the 128 ID + 1 (127) to get the color count that needs to be read
-				rleID -= 127;
-				useSameColor = true;
-
-				// Read in the current color, which is the same for a while
-				if (fread(pColors, sizeof(byte) * (size_t)channels, 1, pFile) != 1)
-				{
-					delete[] pImageData;
-					fclose(pFile);
-					return NULL;
-				}
-			}
-
-			// Go through and read all the unique colors found
-			while(rleID && i < numPixels)
-			{
-				if (!useSameColor)
-				{
-					// Read in the current color
-					if (fread(pColors, sizeof(byte) * (size_t)channels, 1, pFile) != 1)
-					{
-						delete[] pImageData;
-						fclose(pFile);
-						return NULL;
-					}
-				}
-
-				if(bits == 32)
-				{
-					*((uint32*)(pImage + colorsRead)) = *((uint32*)pColors);
-				}
-				else
-				{
-					if (bits == 8)
-					{
-						if (isIndexed)
-						{
-							int index = pColors[0] * 3;
-							pImage[colorsRead + 0] = palette[index];
-							pImage[colorsRead + 1] = palette[index + 1];
-							pImage[colorsRead + 2] = palette[index + 2];
-						} else {
-							pImage[colorsRead + 0] = pColors[0];
-							pImage[colorsRead + 1] = pColors[0];
-							pImage[colorsRead + 2] = pColors[0];
-						}
-					} else if (bits == 15 || bits == 16) {
-						unsigned short pixel = (unsigned short)(pColors[0] | ((unsigned short)pColors[1] << 8));
-						pImage[colorsRead + 0] = (uint8)((pixel & 0x1f) << 3);
-						pImage[colorsRead + 1] = (uint8)(((pixel >> 5) & 0x1f) << 3);
-						pImage[colorsRead + 2] = (uint8)(((pixel >> 10) & 0x1f) << 3);
-					} else {
-						pImage[colorsRead + 0] = pColors[0];
-						pImage[colorsRead + 1] = pColors[1];
-						pImage[colorsRead + 2] = pColors[2];
-					}
-
-					// do padding target lines when 24 bpp
-					x++;
-					if (x == width)
-					{
-						x = 0;
-						colorsRead += (size_t)padding;
-					}
-				}
-
-				// Increase the current pixels read, decrease the amount
-				// of pixels left, and increase the starting index for the next pixel.
-				i++;
-				rleID--;
-				colorsRead += (size_t)targetChannels;
-			}
-				
-		} // end of RLE pixel loop
+		CBasicProcessing::MirrorVInplace(header.width, header.height, header.targetStride, pImageData);
 	}
 
-	// Close the file pointer that opened the file
-	fclose(pFile);
+	FinalizeTgaAlpha(header, backgroundColor, pImageData);
 
-	// If image needs to be flipped, do this inplace
-	if (flipVertically)
-	{
-		CBasicProcessing::MirrorVInplace(width, height, targetStride, pImageData);
-	}
-
-	// 32 bit image - check alpha channel for validity and multiply RGB with alpha if valid
-	if (targetChannels == 4)
-	{
-		uint32* pImage32 = (uint32*)pImageData;
-		size_t numPixels = (size_t)width * (size_t)height;
-		if (IsAlphaChannelValid(width, height, (uint32*)pImageData))
-		{
-			for (size_t i = 0; i < numPixels; i++)
-			{
-				*pImage32++ = Helpers::AlphaBlendBackground(*pImage32, backgroundColor | ALPHA_OPAQUE);
-			}
-		}
-		else
-		{
-			// no valid alpha channel - set all A to 255
-			for (size_t i = 0; i < numPixels; i++)
-			{
-				*pImage32++ = *pImage32 | ALPHA_OPAQUE;
-			}
-		}
-	}
-
-	CJPEGImage* pTargetImage = new CJPEGImage(width, height, pImageData, NULL, targetChannels, 
+	return new CJPEGImage(header.width, header.height, pImageData, NULL, header.targetChannels,
 		0, IF_TGA, false, 0, 1, 0);
-
-	return pTargetImage;
 }

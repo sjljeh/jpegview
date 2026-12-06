@@ -26,217 +26,249 @@ struct JxlReader::jxl_cache {
 static std::recursive_mutex s_jxlMutex;
 JxlReader::jxl_cache JxlReader::cache = {};
 
+static const size_t kJxlExifChunkSize = 65536;
+static const size_t kJxlMaxExifBuffer = 65536 * 2;
+
+bool JxlReader::InitDecoder(const uint8_t* jxl, size_t size, bool& outOfMemory) {
+	if (jxl == NULL || size == 0) {
+		return false;
+	}
+	cache.runner = JxlResizableParallelRunnerMake(nullptr);
+	cache.decoder = JxlDecoderMake(nullptr);
+	if (cache.runner.get() == NULL || cache.decoder.get() == NULL) {
+		outOfMemory = true;
+		DeleteCache();
+		return false;
+	}
+	if (JXL_DEC_SUCCESS !=
+		JxlDecoderSubscribeEvents(cache.decoder.get(), JXL_DEC_BASIC_INFO |
+			JXL_DEC_COLOR_ENCODING |
+			JXL_DEC_BOX |
+			JXL_DEC_FRAME |
+			JXL_DEC_FULL_IMAGE)) {
+		DeleteCache();
+		return false;
+	}
+	if (JXL_DEC_SUCCESS != JxlDecoderSetDecompressBoxes(cache.decoder.get(), JXL_TRUE)) {
+		DeleteCache();
+		return false;
+	}
+	if (JXL_DEC_SUCCESS != JxlDecoderSetParallelRunner(cache.decoder.get(),
+		JxlResizableParallelRunner,
+		cache.runner.get())) {
+		DeleteCache();
+		return false;
+	}
+
+	cache.data = new(std::nothrow) uint8_t[size];
+	if (cache.data == NULL) {
+		outOfMemory = true;
+		DeleteCache();
+		return false;
+	}
+	memcpy(cache.data, jxl, size);
+	cache.data_size = size;
+	JxlDecoderSetInput(cache.decoder.get(), cache.data, cache.data_size);
+	JxlDecoderCloseInput(cache.decoder.get());
+	return true;
+}
+
+bool JxlReader::HandleBasicInfo(bool& outOfMemory) {
+	JxlBasicInfo info = {};
+	if (JXL_DEC_SUCCESS != JxlDecoderGetBasicInfo(cache.decoder.get(), &info)) {
+		return false;
+	}
+	cache.info = info;
+	if (cache.info.xsize == 0 || cache.info.ysize == 0 ||
+		cache.info.xsize > MAX_IMAGE_DIMENSION || cache.info.ysize > MAX_IMAGE_DIMENSION) {
+		return false;
+	}
+	if ((double)cache.info.xsize * cache.info.ysize > MAX_IMAGE_PIXELS) {
+		outOfMemory = true;
+		return false;
+	}
+	JxlResizableParallelRunnerSetThreads(
+		cache.runner.get(),
+		JxlResizableParallelRunnerSuggestThreads(info.xsize, info.ysize));
+	return true;
+}
+
+void JxlReader::HandleColorEncoding(std::vector<uint8_t>* icc_profile) {
+	if (CSettingsProvider::This().UseEmbeddedColorProfiles() && !cache.info.uses_original_profile) {
+		JxlColorEncoding srgb{};
+		srgb.color_space = (cache.info.num_color_channels == 1) ? JXL_COLOR_SPACE_GRAY : JXL_COLOR_SPACE_RGB;
+		srgb.white_point = JXL_WHITE_POINT_D65;
+		srgb.primaries = JXL_PRIMARIES_SRGB;
+		srgb.transfer_function = JXL_TRANSFER_FUNCTION_SRGB;
+		srgb.rendering_intent = JXL_RENDERING_INTENT_RELATIVE;
+		JxlDecoderSetPreferredColorProfile(cache.decoder.get(), &srgb);
+	}
+	// Get the ICC color profile of the pixel data (non-fatal if unavailable)
+	size_t icc_size = 0;
+	if (JXL_DEC_SUCCESS ==
+		JxlDecoderGetICCProfileSize(cache.decoder.get(), JXL_COLOR_PROFILE_TARGET_DATA, &icc_size) &&
+		icc_size > 0) {
+		icc_profile->resize(icc_size);
+		if (JXL_DEC_SUCCESS != JxlDecoderGetColorAsICCProfile(
+			cache.decoder.get(),
+			JXL_COLOR_PROFILE_TARGET_DATA,
+			icc_profile->data(), icc_profile->size())) {
+			icc_profile->clear();
+		}
+	} else {
+		icc_profile->clear();
+	}
+}
+
+void JxlReader::HandleFrameHeader(int& frame_time) {
+	JxlFrameHeader header = {};
+	JxlDecoderGetFrameHeader(cache.decoder.get(), &header);
+	JxlAnimationHeader animation = cache.info.animation;
+	if (animation.tps_numerator) {
+		frame_time = (int)(1000.0 * header.duration * animation.tps_denominator / animation.tps_numerator);
+	} else {
+		frame_time = 0;
+	}
+}
+
+bool JxlReader::HandleNeedImageOutBuffer(std::vector<uint8_t>* pixels) {
+	JxlPixelFormat format = { 4, JXL_TYPE_UINT8, JXL_NATIVE_ENDIAN, 0 };
+	size_t buffer_size = 0;
+	if (JXL_DEC_SUCCESS != JxlDecoderImageOutBufferSize(cache.decoder.get(), &format, &buffer_size)) {
+		return false;
+	}
+	size_t expected_size = (size_t)cache.info.xsize * (size_t)cache.info.ysize * 4;
+	if (buffer_size != expected_size) {
+		return false;
+	}
+	pixels->resize(expected_size);
+	return JXL_DEC_SUCCESS == JxlDecoderSetImageOutBuffer(cache.decoder.get(), &format,
+		pixels->data(), pixels->size() * sizeof(uint8_t));
+}
+
+void JxlReader::FinishExifBox(bool& reading_exif) {
+	if (!reading_exif) {
+		return;
+	}
+	size_t remaining = JxlDecoderReleaseBoxBuffer(cache.decoder.get());
+	if (remaining <= cache.exif.size()) {
+		cache.exif.resize(cache.exif.size() - remaining);
+	} else {
+		cache.exif.clear();
+	}
+	reading_exif = false;
+}
+
+bool JxlReader::HandleBoxStart(bool& reading_exif, bool& exif_too_large) {
+	FinishExifBox(reading_exif);
+	if (!cache.exif.empty() || exif_too_large) {
+		return true;
+	}
+	JxlBoxType type = {};
+	if (JXL_DEC_SUCCESS != JxlDecoderGetBoxType(cache.decoder.get(), type, JXL_TRUE)) {
+		return false;
+	}
+	if (memcmp(type, "Exif", 4) == 0) {
+		cache.exif.resize(kJxlExifChunkSize);
+		JxlDecoderSetBoxBuffer(cache.decoder.get(), cache.exif.data(), cache.exif.size());
+		reading_exif = true;
+	}
+	return true;
+}
+
+bool JxlReader::HandleBoxNeedMoreOutput(bool& reading_exif, bool& exif_too_large) {
+	if (!reading_exif) {
+		return false;
+	}
+	size_t remaining = JxlDecoderReleaseBoxBuffer(cache.decoder.get());
+	size_t output_pos = (remaining <= cache.exif.size()) ? (cache.exif.size() - remaining) : cache.exif.size();
+	if (output_pos >= 65532 || cache.exif.size() >= kJxlMaxExifBuffer) {
+		// Exif box exceeds the 16-bit APP1 limit; stop buffering to prevent brotli decompression bombs
+		cache.exif.clear();
+		reading_exif = false;
+		exif_too_large = true;
+	} else {
+		cache.exif.resize(cache.exif.size() + kJxlExifChunkSize);
+		JxlDecoderSetBoxBuffer(cache.decoder.get(), cache.exif.data() + output_pos, cache.exif.size() - output_pos);
+	}
+	return true;
+}
+
+void JxlReader::HandleFullImage(bool& reading_exif, int& xsize, int& ysize, bool& have_animation, int& frame_count) {
+	FinishExifBox(reading_exif);
+	xsize = (int)cache.info.xsize;
+	ysize = (int)cache.info.ysize;
+	have_animation = (cache.info.have_animation != JXL_FALSE);
+	// TODO: Find a better way to indicate unknown frame count. JPEG XL images do not store number of frames.
+	frame_count = have_animation ? 2 : 1;
+}
+
+bool JxlReader::HandleDecodeSuccess(bool& reading_exif, bool& loop_check) {
+	FinishExifBox(reading_exif);
+	if (loop_check) {
+		return false; // escape infinite loop
+	}
+	loop_check = true;
+	JxlDecoderRewind(cache.decoder.get());
+	JxlDecoderSubscribeEvents(cache.decoder.get(), JXL_DEC_FRAME | JXL_DEC_FULL_IMAGE);
+	JxlDecoderSetInput(cache.decoder.get(), cache.data, cache.data_size);
+	JxlDecoderCloseInput(cache.decoder.get());
+	return true;
+}
+
 // based on https://github.com/libjxl/libjxl/blob/main/examples/decode_oneshot.cc
 // and https://github.com/libjxl/libjxl/blob/main/examples/decode_exif_metadata.cc
 bool JxlReader::DecodeJpegXlOneShot(const uint8_t* jxl, size_t size, std::vector<uint8_t>* pixels, int& xsize,
 	int& ysize, bool& have_animation, int& frame_count, int& frame_time, std::vector<uint8_t>* icc_profile, bool& outOfMemory) {
 
-	if (cache.decoder.get() == NULL) {
-		if (jxl == NULL || size == 0) {
-			return false;
-		}
-		cache.runner = JxlResizableParallelRunnerMake(nullptr);
-		cache.decoder = JxlDecoderMake(nullptr);
-		if (cache.runner.get() == NULL || cache.decoder.get() == NULL) {
-			outOfMemory = true;
-			DeleteCache();
-			return false;
-		}
-		if (JXL_DEC_SUCCESS !=
-			JxlDecoderSubscribeEvents(cache.decoder.get(), JXL_DEC_BASIC_INFO |
-				JXL_DEC_COLOR_ENCODING |
-				JXL_DEC_BOX |
-				JXL_DEC_FRAME |
-				JXL_DEC_FULL_IMAGE)) {
-			DeleteCache();
-			return false;
-		}
-
-		if (JXL_DEC_SUCCESS != JxlDecoderSetDecompressBoxes(cache.decoder.get(), JXL_TRUE)) {
-			DeleteCache();
-			return false;
-		}
-
-		if (JXL_DEC_SUCCESS != JxlDecoderSetParallelRunner(cache.decoder.get(),
-			JxlResizableParallelRunner,
-			cache.runner.get())) {
-			DeleteCache();
-			return false;
-		}
-
-		cache.data = new(std::nothrow) uint8_t[size];
-		if (cache.data == NULL) {
-			outOfMemory = true;
-			DeleteCache();
-			return false;
-		}
-		memcpy(cache.data, jxl, size);
-		cache.data_size = size;
-		JxlDecoderSetInput(cache.decoder.get(), cache.data, cache.data_size);
-		JxlDecoderCloseInput(cache.decoder.get());
+	if (cache.decoder.get() == NULL && !InitDecoder(jxl, size, outOfMemory)) {
+		return false;
 	}
 
-	JxlBasicInfo info;
-	JxlPixelFormat format = { 4, JXL_TYPE_UINT8, JXL_NATIVE_ENDIAN, 0 };
-	const constexpr size_t kChunkSize = 65536;
-	const constexpr size_t kMaxExifBuffer = 65536 * 2;
-	size_t output_pos = 0;
 	bool reading_exif = false;
 	bool exif_too_large = false;
-
 	bool loop_check = false;
+
 	for (;;) {
 		JxlDecoderStatus status = JxlDecoderProcessInput(cache.decoder.get());
-
-		if (status == JXL_DEC_ERROR) {
-			return false;
-		} else if (status == JXL_DEC_NEED_MORE_INPUT) {
-			return false;
-		} else if (status == JXL_DEC_BASIC_INFO) {
-			if (JXL_DEC_SUCCESS != JxlDecoderGetBasicInfo(cache.decoder.get(), &info)) {
-				return false;
-			}
-			cache.info = info;
-			if (cache.info.xsize == 0 || cache.info.ysize == 0 ||
-				cache.info.xsize > MAX_IMAGE_DIMENSION || cache.info.ysize > MAX_IMAGE_DIMENSION)
-				return false;
-			if ((double)cache.info.xsize * cache.info.ysize > MAX_IMAGE_PIXELS) {
-				outOfMemory = true;
-				return false;
-			}
-			JxlResizableParallelRunnerSetThreads(
-				cache.runner.get(),
-				JxlResizableParallelRunnerSuggestThreads(info.xsize, info.ysize));
-		} else if (status == JXL_DEC_COLOR_ENCODING) {
-			if (CSettingsProvider::This().UseEmbeddedColorProfiles() && !cache.info.uses_original_profile) {
-				JxlColorEncoding srgb{};
-				srgb.color_space = (cache.info.num_color_channels == 1) ? JXL_COLOR_SPACE_GRAY : JXL_COLOR_SPACE_RGB;
-				srgb.white_point = JXL_WHITE_POINT_D65;
-				srgb.primaries = JXL_PRIMARIES_SRGB;
-				srgb.transfer_function = JXL_TRANSFER_FUNCTION_SRGB;
-				srgb.rendering_intent = JXL_RENDERING_INTENT_RELATIVE;
-				JxlDecoderSetPreferredColorProfile(cache.decoder.get(), &srgb);
-			}
-			// Get the ICC color profile of the pixel data (non-fatal if unavailable)
-			size_t icc_size = 0;
-			if (JXL_DEC_SUCCESS ==
-				JxlDecoderGetICCProfileSize(
-					cache.decoder.get(), JXL_COLOR_PROFILE_TARGET_DATA, &icc_size) &&
-				icc_size > 0) {
-				icc_profile->resize(icc_size);
-				if (JXL_DEC_SUCCESS != JxlDecoderGetColorAsICCProfile(
-					cache.decoder.get(),
-					JXL_COLOR_PROFILE_TARGET_DATA,
-					icc_profile->data(), icc_profile->size())) {
-					icc_profile->clear();
-				}
-			} else {
-				icc_profile->clear();
-			}
-		} else if (status == JXL_DEC_FRAME) {
-			JxlFrameHeader header;
-			JxlDecoderGetFrameHeader(cache.decoder.get(), &header);
-			JxlAnimationHeader animation = cache.info.animation;
-			if (animation.tps_numerator)
-				frame_time = (int)(1000.0 * header.duration * animation.tps_denominator / animation.tps_numerator);
-			else
-				frame_time = 0;
-		} else if (status == JXL_DEC_NEED_IMAGE_OUT_BUFFER) {
-			size_t buffer_size;
-			if (JXL_DEC_SUCCESS !=
-				JxlDecoderImageOutBufferSize(cache.decoder.get(), &format, &buffer_size)) {
-				return false;
-			}
-			size_t expected_size = (size_t)cache.info.xsize * (size_t)cache.info.ysize * 4;
-			if (buffer_size != expected_size) {
-				return false;
-			}
-			pixels->resize(expected_size);
-			void* pixels_buffer = (void*)pixels->data();
-			size_t pixels_buffer_size = pixels->size() * sizeof(uint8_t);
-			if (JXL_DEC_SUCCESS != JxlDecoderSetImageOutBuffer(cache.decoder.get(), &format,
-				pixels_buffer,
-				pixels_buffer_size)) {
-				return false;
-			}
-		} else if (status == JXL_DEC_FULL_IMAGE) {
-			// Full frame has been decoded
-			if (reading_exif) {
-				size_t remaining = JxlDecoderReleaseBoxBuffer(cache.decoder.get());
-				if (remaining <= cache.exif.size())
-					cache.exif.resize(cache.exif.size() - remaining);
-				else
-					cache.exif.clear();
-				reading_exif = false;
-			}
-
-			xsize = (int)cache.info.xsize;
-			ysize = (int)cache.info.ysize;
-			have_animation = cache.info.have_animation;
-			if (have_animation) {
-				// TODO: Find a better way to indicate unknown frame count. JPEG XL images do not store number of frames.
-				frame_count = 2;
-			} else {
-				frame_count = 1;
-			}
-			return true;
-		} else if (status == JXL_DEC_SUCCESS) {
-			// All decoding successfully finished, we are at the end of the file.
-			// We must rewind the decoder to get a new frame.
-			if (reading_exif) {
-				size_t remaining = JxlDecoderReleaseBoxBuffer(cache.decoder.get());
-				if (remaining <= cache.exif.size())
-					cache.exif.resize(cache.exif.size() - remaining);
-				else
-					cache.exif.clear();
-				reading_exif = false;
-			}
-			if (loop_check)
-				return false; // escape infinite loop
-			loop_check = true;
-			JxlDecoderRewind(cache.decoder.get());
-			JxlDecoderSubscribeEvents(cache.decoder.get(), JXL_DEC_FRAME | JXL_DEC_FULL_IMAGE);
-			JxlDecoderSetInput(cache.decoder.get(), cache.data, cache.data_size);
-			JxlDecoderCloseInput(cache.decoder.get());
-		} else if (status == JXL_DEC_BOX) {
-			if (reading_exif) {
-				size_t remaining = JxlDecoderReleaseBoxBuffer(cache.decoder.get());
-				if (remaining <= cache.exif.size())
-					cache.exif.resize(cache.exif.size() - remaining);
-				else
-					cache.exif.clear();
-				reading_exif = false;
-			}
-			if (cache.exif.empty() && !exif_too_large) {
-				JxlBoxType type;
-				if (JXL_DEC_SUCCESS !=
-					JxlDecoderGetBoxType(cache.decoder.get(), type, true)) {
+		switch (status) {
+			case JXL_DEC_BASIC_INFO:
+				if (!HandleBasicInfo(outOfMemory)) {
 					return false;
 				}
-				if (!memcmp(type, "Exif", 4)) {
-					output_pos = 0;
-					cache.exif.resize(kChunkSize);
-					JxlDecoderSetBoxBuffer(cache.decoder.get(), cache.exif.data(), cache.exif.size());
-					reading_exif = true;
+				break;
+			case JXL_DEC_COLOR_ENCODING:
+				HandleColorEncoding(icc_profile);
+				break;
+			case JXL_DEC_FRAME:
+				HandleFrameHeader(frame_time);
+				break;
+			case JXL_DEC_NEED_IMAGE_OUT_BUFFER:
+				if (!HandleNeedImageOutBuffer(pixels)) {
+					return false;
 				}
-			}
-		} else if (status == JXL_DEC_BOX_NEED_MORE_OUTPUT) {
-			if (!reading_exif) {
+				break;
+			case JXL_DEC_FULL_IMAGE:
+				HandleFullImage(reading_exif, xsize, ysize, have_animation, frame_count);
+				return true;
+			case JXL_DEC_SUCCESS:
+				// All decoding successfully finished, rewind to get a new frame.
+				if (!HandleDecodeSuccess(reading_exif, loop_check)) {
+					return false;
+				}
+				break;
+			case JXL_DEC_BOX:
+				if (!HandleBoxStart(reading_exif, exif_too_large)) {
+					return false;
+				}
+				break;
+			case JXL_DEC_BOX_NEED_MORE_OUTPUT:
+				if (!HandleBoxNeedMoreOutput(reading_exif, exif_too_large)) {
+					return false;
+				}
+				break;
+			default:
 				return false;
-			}
-			size_t remaining = JxlDecoderReleaseBoxBuffer(cache.decoder.get());
-			output_pos = (remaining <= cache.exif.size()) ? (cache.exif.size() - remaining) : cache.exif.size();
-			if (output_pos >= 65532 || cache.exif.size() >= kMaxExifBuffer) {
-				// Exif box exceeds the 16-bit APP1 limit; stop buffering to prevent brotli decompression bombs
-				cache.exif.clear();
-				reading_exif = false;
-				exif_too_large = true;
-			} else {
-				cache.exif.resize(cache.exif.size() + kChunkSize);
-				JxlDecoderSetBoxBuffer(cache.decoder.get(), cache.exif.data() + output_pos, cache.exif.size() - output_pos);
-			}
-		} else {
-			return false;
 		}
 	}
 }

@@ -348,28 +348,34 @@ CEXIFReader::CEXIFReader(void* pApp1Block, int nBufferSize, EImageFormat eImageF
 	uint32 nOffsetIFD1 = ReadUInt(pLastIFD0, bLittleEndian);
 	m_pLastIFD0 = pLastIFD0;
 
-	// image orientation
-	uint8* pTagOrientation = NULL;
+	ParseIFD0Tags(pTIFFHeader, nTIFFSize, pIFD0, pLastIFD0, eImageFormat);
+	ParseGPSSubIFD(pTIFFHeader, nTIFFSize, pIFD0, pLastIFD0);
+	ParseExifSubIFD(pTIFFHeader, nTIFFSize, pIFD0, pLastIFD0);
+	ParseIFD1Thumbnail(pTIFFHeader, nTIFFSize, nOffsetIFD1);
+}
+
+void CEXIFReader::ParseIFD0Tags(uint8* pTIFFHeader, size_t nTIFFSize, uint8* pIFD0, uint8* pLastIFD0, EImageFormat eImageFormat) {
 	// orientation tags must be ignored for JXL and HEIF/AVIF
+	uint8* pTagOrientation = NULL;
 	if (eImageFormat != IF_JXL && eImageFormat != IF_HEIF && eImageFormat != IF_AVIF) {
-		pTagOrientation = FindTag(pIFD0, pLastIFD0, 0x112, bLittleEndian);
+		pTagOrientation = FindTag(pIFD0, pLastIFD0, 0x112, m_bLittleEndian);
 	}
 	if (pTagOrientation != NULL) {
-		m_nImageOrientation = ReadShortTag(pTagOrientation, bLittleEndian);
+		m_nImageOrientation = ReadShortTag(pTagOrientation, m_bLittleEndian);
 	}
 	m_pTagOrientation = pTagOrientation;
 
-	uint8* pTagModel = FindTag(pIFD0, pLastIFD0, 0x110, bLittleEndian);
-	ReadStringTag(m_sModel, pTagModel, pTIFFHeader, nTIFFSize, bLittleEndian);
+	uint8* pTagModel = FindTag(pIFD0, pLastIFD0, 0x110, m_bLittleEndian);
+	ReadStringTag(m_sModel, pTagModel, pTIFFHeader, nTIFFSize, m_bLittleEndian);
 
-	uint8* pTagImageDesc = FindTag(pIFD0, pLastIFD0, 0x10E, bLittleEndian);
-	ReadStringTag(m_sImageDescription, pTagImageDesc, pTIFFHeader, nTIFFSize, bLittleEndian, true);
+	uint8* pTagImageDesc = FindTag(pIFD0, pLastIFD0, 0x10E, m_bLittleEndian);
+	ReadStringTag(m_sImageDescription, pTagImageDesc, pTIFFHeader, nTIFFSize, m_bLittleEndian, true);
 
 	// Add the manufacturer name if not contained in model name
 	if (!m_sModel.IsEmpty()) {
 		CString sMake;
-		uint8* pTagMake = FindTag(pIFD0, pLastIFD0, 0x10F, bLittleEndian);
-		ReadStringTag(sMake, pTagMake, pTIFFHeader, nTIFFSize, bLittleEndian);
+		uint8* pTagMake = FindTag(pIFD0, pLastIFD0, 0x10F, m_bLittleEndian);
+		ReadStringTag(sMake, pTagMake, pTIFFHeader, nTIFFSize, m_bLittleEndian);
 		if (!sMake.IsEmpty()) {
 			int nSpace = sMake.Find(L' ');
 			CString sMakeL(nSpace > 0 ? sMake.Left(nSpace) : sMake);
@@ -379,111 +385,102 @@ CEXIFReader::CEXIFReader(void* pApp1Block, int nBufferSize, EImageFormat eImageF
 		}
 	}
 
-	uint8* pTagSoftware = FindTag(pIFD0, pLastIFD0, 0x0131, bLittleEndian);
-	ReadStringTag(m_sSoftware, pTagSoftware, pTIFFHeader, nTIFFSize, bLittleEndian);
+	uint8* pTagSoftware = FindTag(pIFD0, pLastIFD0, 0x0131, m_bLittleEndian);
+	ReadStringTag(m_sSoftware, pTagSoftware, pTIFFHeader, nTIFFSize, m_bLittleEndian);
 
-	uint8* pTagModDate = FindTag(pIFD0, pLastIFD0, 0x0132, bLittleEndian);
+	uint8* pTagModDate = FindTag(pIFD0, pLastIFD0, 0x0132, m_bLittleEndian);
 	CString sModDate;
-	ReadStringTag(sModDate, pTagModDate, pTIFFHeader, nTIFFSize, bLittleEndian);
+	ReadStringTag(sModDate, pTagModDate, pTIFFHeader, nTIFFSize, m_bLittleEndian);
 	ParseDateString(m_dateTime, sModDate);
+}
 
-	uint8* pTagGPSIFD = FindTag(pIFD0, pLastIFD0, 0x8825, bLittleEndian);
-	if (pTagGPSIFD != NULL) {
-		ReadGPSData(pTIFFHeader, pTagGPSIFD, nTIFFSize, bLittleEndian);
-	}
-
-	// Read EXIF IFD (if present)
+void CEXIFReader::ParseExifSubIFD(uint8* pTIFFHeader, size_t nTIFFSize, uint8* pIFD0, uint8* pLastIFD0) {
 	uint8* pEXIFIFD = NULL;
 	uint8* pLastEXIF = NULL;
-	uint8* pTagEXIFIFD = FindTag(pIFD0, pLastIFD0, 0x8769, bLittleEndian);
+	uint8* pTagEXIFIFD = FindTag(pIFD0, pLastIFD0, 0x8769, m_bLittleEndian);
 	if (pTagEXIFIFD != NULL) {
-		uint32 nOffsetEXIF = ReadLongTag(pTagEXIFIFD, bLittleEndian);
-		if (nOffsetEXIF != 0) {
-			if (!ReadIFDHeader(pTIFFHeader, nTIFFSize, nOffsetEXIF, bLittleEndian, false, pEXIFIFD, pLastEXIF)) {
-				pEXIFIFD = NULL;
-				pLastEXIF = NULL;
-			}
+		uint32 nOffsetEXIF = ReadLongTag(pTagEXIFIFD, m_bLittleEndian);
+		if (nOffsetEXIF != 0 && !ReadIFDHeader(pTIFFHeader, nTIFFSize, nOffsetEXIF, m_bLittleEndian, false, pEXIFIFD, pLastEXIF)) {
+			pEXIFIFD = NULL;
+			pLastEXIF = NULL;
 		}
 	}
 
-	uint8* pTagAcquisitionDate = FindTagWithFallback(pEXIFIFD, pLastEXIF, pIFD0, pLastIFD0, 0x9003, bLittleEndian);
+	uint8* pTagAcquisitionDate = FindTagWithFallback(pEXIFIFD, pLastEXIF, pIFD0, pLastIFD0, 0x9003, m_bLittleEndian);
 	CString sAcqDate;
-	ReadStringTag(sAcqDate, pTagAcquisitionDate, pTIFFHeader, nTIFFSize, bLittleEndian);
+	ReadStringTag(sAcqDate, pTagAcquisitionDate, pTIFFHeader, nTIFFSize, m_bLittleEndian);
 	ParseDateString(m_acqDate, sAcqDate);
 
-	uint8* pTagExposureTime = FindTagWithFallback(pEXIFIFD, pLastEXIF, pIFD0, pLastIFD0, 0x829A, bLittleEndian);
-	ReadRationalTag(m_exposureTime, pTagExposureTime, pTIFFHeader, nTIFFSize, bLittleEndian);
+	uint8* pTagExposureTime = FindTagWithFallback(pEXIFIFD, pLastEXIF, pIFD0, pLastIFD0, 0x829A, m_bLittleEndian);
+	ReadRationalTag(m_exposureTime, pTagExposureTime, pTIFFHeader, nTIFFSize, m_bLittleEndian);
 
-	uint8* pTagExposureBias = FindTagWithFallback(pEXIFIFD, pLastEXIF, pIFD0, pLastIFD0, 0x9204, bLittleEndian);
-	m_dExposureBias = ReadDoubleTag(pTagExposureBias, pTIFFHeader, nTIFFSize, bLittleEndian);
+	uint8* pTagExposureBias = FindTagWithFallback(pEXIFIFD, pLastEXIF, pIFD0, pLastIFD0, 0x9204, m_bLittleEndian);
+	m_dExposureBias = ReadDoubleTag(pTagExposureBias, pTIFFHeader, nTIFFSize, m_bLittleEndian);
 
-	uint8* pTagFlash = FindTagWithFallback(pEXIFIFD, pLastEXIF, pIFD0, pLastIFD0, 0x9209, bLittleEndian);
-	uint16 nFlash = ReadShortTag(pTagFlash, bLittleEndian);
+	uint8* pTagFlash = FindTagWithFallback(pEXIFIFD, pLastEXIF, pIFD0, pLastIFD0, 0x9209, m_bLittleEndian);
+	uint16 nFlash = ReadShortTag(pTagFlash, m_bLittleEndian);
 	m_bFlashFired = (nFlash & 1) != 0;
-	m_bFlashFlagPresent = pTagFlash != NULL;
+	m_bFlashFlagPresent = (pTagFlash != NULL);
 
-	uint8* pTagFocalLength = FindTagWithFallback(pEXIFIFD, pLastEXIF, pIFD0, pLastIFD0, 0x920A, bLittleEndian);
-	m_dFocalLength = ReadDoubleTag(pTagFocalLength, pTIFFHeader, nTIFFSize, bLittleEndian);
+	uint8* pTagFocalLength = FindTagWithFallback(pEXIFIFD, pLastEXIF, pIFD0, pLastIFD0, 0x920A, m_bLittleEndian);
+	m_dFocalLength = ReadDoubleTag(pTagFocalLength, pTIFFHeader, nTIFFSize, m_bLittleEndian);
 
-	uint8* pTagFNumber = FindTagWithFallback(pEXIFIFD, pLastEXIF, pIFD0, pLastIFD0, 0x829D, bLittleEndian);
-	m_dFNumber = ReadDoubleTag(pTagFNumber, pTIFFHeader, nTIFFSize, bLittleEndian);
+	uint8* pTagFNumber = FindTagWithFallback(pEXIFIFD, pLastEXIF, pIFD0, pLastIFD0, 0x829D, m_bLittleEndian);
+	m_dFNumber = ReadDoubleTag(pTagFNumber, pTIFFHeader, nTIFFSize, m_bLittleEndian);
 
-	uint8* pTagISOSpeed = FindTagWithFallback(pEXIFIFD, pLastEXIF, pIFD0, pLastIFD0, 0x8827, bLittleEndian);
+	uint8* pTagISOSpeed = FindTagWithFallback(pEXIFIFD, pLastEXIF, pIFD0, pLastIFD0, 0x8827, m_bLittleEndian);
+	uint8* pTagISOSpeed2 = FindTagWithFallback(pEXIFIFD, pLastEXIF, pIFD0, pLastIFD0, 0x8833, m_bLittleEndian);
+	m_nISOSpeed = (pTagISOSpeed != NULL) ? ReadShortTag(pTagISOSpeed, m_bLittleEndian) :
+		ReadLongTag(pTagISOSpeed2, m_bLittleEndian);
 
-	uint8* pTagISOSpeed2 = FindTagWithFallback(pEXIFIFD, pLastEXIF, pIFD0, pLastIFD0, 0x8833, bLittleEndian);
-
-	m_nISOSpeed = (pTagISOSpeed != NULL) ? ReadShortTag(pTagISOSpeed, bLittleEndian) :
-		ReadLongTag(pTagISOSpeed2, bLittleEndian);
-
-	uint8* pTagUserComment = FindTagWithFallback(pEXIFIFD, pLastEXIF, pIFD0, pLastIFD0, 0x9286, bLittleEndian);
-	ReadUserCommentTag(m_sUserComment, pTagUserComment, pTIFFHeader, nTIFFSize, bLittleEndian);
+	uint8* pTagUserComment = FindTagWithFallback(pEXIFIFD, pLastEXIF, pIFD0, pLastIFD0, 0x9286, m_bLittleEndian);
+	ReadUserCommentTag(m_sUserComment, pTagUserComment, pTIFFHeader, nTIFFSize, m_bLittleEndian);
 	// Samsung Galaxy puts this useless comment into each JPEG, just ignore
-	if (m_sUserComment == "User comments") {	
-		m_sUserComment = "";
+	if (m_sUserComment == L"User comments") {
+		m_sUserComment.Empty();
 	}
+}
 
-	// https://exiv2.org/tags.html
-	// uint8* pTagXPComment = FindTag(pIFD0, pLastIFD0, 0x9c9c, bLittleEndian);  // this is the XPComment tag to resolve this issue https://github.com/sylikc/jpegview/issues/72 , but I'm not sure how to decode it
-
-
-	if (nOffsetIFD1 != 0) {
-		uint8* pIFD1 = NULL;
-		uint8* pLastIFD1 = NULL;
-		if (!ReadIFDHeader(pTIFFHeader, nTIFFSize, nOffsetIFD1, bLittleEndian, false, pIFD1, pLastIFD1)) {
-			return;
-		}
-		m_pIFD1 = pIFD1;
-		m_pLastIFD1 = pLastIFD1;
-		uint8* pTagCompression = FindTag(m_pIFD1, pLastIFD1, 0x103, bLittleEndian);
-		if (pTagCompression == NULL) {
-			return;
-		}
-		if (ReadShortTag(pTagCompression, bLittleEndian) == 6) {
-			// compressed
-			uint8* pTagOffsetSOI = FindTag(m_pIFD1, pLastIFD1, 0x0201, bLittleEndian);
-			uint8* pTagJPEGLen = FindTag(m_pIFD1, pLastIFD1, 0x0202, bLittleEndian);
-			if (pTagOffsetSOI != NULL && pTagJPEGLen != NULL) {
-				uint32 nOffsetSOI = ReadLongTag(pTagOffsetSOI, bLittleEndian);
-				uint32 nJPEGBytes = ReadLongTag(pTagJPEGLen, bLittleEndian);
-				if (nJPEGBytes >= 2 && IsTIFFRangeValid(nOffsetSOI, nJPEGBytes, nTIFFSize)) {
-					uint8* pSOI = pTIFFHeader + nOffsetSOI;
-					uint8* pSOF = (uint8*) Helpers::FindJPEGMarker(pSOI, (int)nJPEGBytes, 0xC0);
-					if (pSOF != NULL && (size_t)(pSOI + nJPEGBytes - pSOF) >= 9) {
-						m_nThumbWidth = pSOF[7]*256 + pSOF[8];
-						m_nThumbHeight = pSOF[5]*256 + pSOF[6];
-						m_nJPEGThumbStreamLen = (int)nJPEGBytes;
-						m_bHasJPEGCompressedThumbnail = true;
-					}
+void CEXIFReader::ParseIFD1Thumbnail(uint8* pTIFFHeader, size_t nTIFFSize, uint32 nOffsetIFD1) {
+	if (nOffsetIFD1 == 0) {
+		return;
+	}
+	uint8* pIFD1 = NULL;
+	uint8* pLastIFD1 = NULL;
+	if (!ReadIFDHeader(pTIFFHeader, nTIFFSize, nOffsetIFD1, m_bLittleEndian, false, pIFD1, pLastIFD1)) {
+		return;
+	}
+	m_pIFD1 = pIFD1;
+	m_pLastIFD1 = pLastIFD1;
+	uint8* pTagCompression = FindTag(m_pIFD1, pLastIFD1, 0x103, m_bLittleEndian);
+	if (pTagCompression == NULL) {
+		return;
+	}
+	if (ReadShortTag(pTagCompression, m_bLittleEndian) == 6) {
+		// compressed
+		uint8* pTagOffsetSOI = FindTag(m_pIFD1, pLastIFD1, 0x0201, m_bLittleEndian);
+		uint8* pTagJPEGLen = FindTag(m_pIFD1, pLastIFD1, 0x0202, m_bLittleEndian);
+		if (pTagOffsetSOI != NULL && pTagJPEGLen != NULL) {
+			uint32 nOffsetSOI = ReadLongTag(pTagOffsetSOI, m_bLittleEndian);
+			uint32 nJPEGBytes = ReadLongTag(pTagJPEGLen, m_bLittleEndian);
+			if (nJPEGBytes >= 2 && IsTIFFRangeValid(nOffsetSOI, nJPEGBytes, nTIFFSize)) {
+				uint8* pSOI = pTIFFHeader + nOffsetSOI;
+				uint8* pSOF = (uint8*)Helpers::FindJPEGMarker(pSOI, (int)nJPEGBytes, 0xC0);
+				if (pSOF != NULL && (size_t)(pSOI + nJPEGBytes - pSOF) >= 9) {
+					m_nThumbWidth = pSOF[7] * 256 + pSOF[8];
+					m_nThumbHeight = pSOF[5] * 256 + pSOF[6];
+					m_nJPEGThumbStreamLen = (int)nJPEGBytes;
+					m_bHasJPEGCompressedThumbnail = true;
 				}
 			}
-		} else {
-			// uncompressed
-			uint8* pTagThumbWidth = FindTag(m_pIFD1, pLastIFD1, 0x0100, bLittleEndian);
-			uint8* pTagThumbHeight = FindTag(m_pIFD1, pLastIFD1, 0x0101, bLittleEndian);
-			if (pTagThumbWidth != NULL && pTagThumbHeight != NULL) {
-				m_nThumbWidth = ReadShortOrLongTag(pTagThumbWidth, bLittleEndian);
-				m_nThumbHeight = ReadShortOrLongTag(pTagThumbHeight, bLittleEndian);
-			}
+		}
+	} else {
+		// uncompressed
+		uint8* pTagThumbWidth = FindTag(m_pIFD1, pLastIFD1, 0x0100, m_bLittleEndian);
+		uint8* pTagThumbHeight = FindTag(m_pIFD1, pLastIFD1, 0x0101, m_bLittleEndian);
+		if (pTagThumbWidth != NULL && pTagThumbHeight != NULL) {
+			m_nThumbWidth = ReadShortOrLongTag(pTagThumbWidth, m_bLittleEndian);
+			m_nThumbHeight = ReadShortOrLongTag(pTagThumbHeight, m_bLittleEndian);
 		}
 	}
 }
@@ -532,39 +529,45 @@ void CEXIFReader::UpdateJPEGThumbnail(unsigned char* pJPEGStream, int nStreamLen
 	m_pApp1[3] = (uint8)(nNewApp1Size & 0xFF);
 }
 
-void CEXIFReader::ReadGPSData(uint8* pTIFFHeader, uint8* pTagGPSIFD, size_t nTIFFSize, bool bLittleEndian) {
-	uint32 nOffsetGPS = ReadLongTag(pTagGPSIFD, bLittleEndian);
+void CEXIFReader::ParseGPSSubIFD(uint8* pTIFFHeader, size_t nTIFFSize, uint8* pIFD0, uint8* pLastIFD0) {
+	uint8* pTagGPSIFD = FindTag(pIFD0, pLastIFD0, 0x8825, m_bLittleEndian);
+	if (pTagGPSIFD == NULL) {
+		return;
+	}
+	uint32 nOffsetGPS = ReadLongTag(pTagGPSIFD, m_bLittleEndian);
 	if (nOffsetGPS == 0) {
 		return;
 	}
 	uint8* pGPSIFD = NULL;
 	uint8* pLastGPS = NULL;
-	if (!ReadIFDHeader(pTIFFHeader, nTIFFSize, nOffsetGPS, bLittleEndian, false, pGPSIFD, pLastGPS)) {
+	if (!ReadIFDHeader(pTIFFHeader, nTIFFSize, nOffsetGPS, m_bLittleEndian, false, pGPSIFD, pLastGPS)) {
 		return;
 	}
 
-	uint8* pTagLatitudeRef = FindTag(pGPSIFD, pLastGPS, 0x1, bLittleEndian);
-	if (pTagLatitudeRef == NULL)
+	uint8* pTagLatitudeRef = FindTag(pGPSIFD, pLastGPS, 0x1, m_bLittleEndian);
+	if (pTagLatitudeRef == NULL) {
 		return;
+	}
 	CString latitudeRef;
-	ReadStringTag(latitudeRef, pTagLatitudeRef, pTIFFHeader, nTIFFSize, bLittleEndian, false, 2);
+	ReadStringTag(latitudeRef, pTagLatitudeRef, pTIFFHeader, nTIFFSize, m_bLittleEndian, false, 2);
 
-	uint8* pTagLatitude = FindTag(pGPSIFD, pLastGPS, 0x2, bLittleEndian);
-	m_pLatitude = ReadGPSCoordinate(pTIFFHeader, pTagLatitude, nTIFFSize, latitudeRef, bLittleEndian);
+	uint8* pTagLatitude = FindTag(pGPSIFD, pLastGPS, 0x2, m_bLittleEndian);
+	m_pLatitude = ReadGPSCoordinate(pTIFFHeader, pTagLatitude, nTIFFSize, latitudeRef, m_bLittleEndian);
 
-	uint8* pTagLongitudeRef = FindTag(pGPSIFD, pLastGPS, 0x3, bLittleEndian);
-	if (pTagLongitudeRef == NULL)
+	uint8* pTagLongitudeRef = FindTag(pGPSIFD, pLastGPS, 0x3, m_bLittleEndian);
+	if (pTagLongitudeRef == NULL) {
 		return;
+	}
 	CString longitudeRef;
-	ReadStringTag(longitudeRef, pTagLongitudeRef, pTIFFHeader, nTIFFSize, bLittleEndian, false, 2);
+	ReadStringTag(longitudeRef, pTagLongitudeRef, pTIFFHeader, nTIFFSize, m_bLittleEndian, false, 2);
 
-	uint8* pTagLongitude = FindTag(pGPSIFD, pLastGPS, 0x4, bLittleEndian);
-	m_pLongitude = ReadGPSCoordinate(pTIFFHeader, pTagLongitude, nTIFFSize, longitudeRef, bLittleEndian);
+	uint8* pTagLongitude = FindTag(pGPSIFD, pLastGPS, 0x4, m_bLittleEndian);
+	m_pLongitude = ReadGPSCoordinate(pTIFFHeader, pTagLongitude, nTIFFSize, longitudeRef, m_bLittleEndian);
 
-	uint8* pTagAltitude = FindTag(pGPSIFD, pLastGPS, 0x6, bLittleEndian);
+	uint8* pTagAltitude = FindTag(pGPSIFD, pLastGPS, 0x6, m_bLittleEndian);
 	if (pTagAltitude != NULL) {
-		m_dAltitude = ReadDoubleTag(pTagAltitude, pTIFFHeader, nTIFFSize, bLittleEndian);
-		uint8* pTagAltitudeRef = FindTag(pGPSIFD, pLastGPS, 0x5, bLittleEndian);
+		m_dAltitude = ReadDoubleTag(pTagAltitude, pTIFFHeader, nTIFFSize, m_bLittleEndian);
+		uint8* pTagAltitudeRef = FindTag(pGPSIFD, pLastGPS, 0x5, m_bLittleEndian);
 		if (pTagAltitudeRef != NULL && *(pTagAltitudeRef + 8) == 1) {
 			m_dAltitude *= -1;
 		}

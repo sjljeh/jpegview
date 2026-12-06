@@ -27,90 +27,93 @@ struct BMINFOHEADER {
 	unsigned int importantcolors;    /* Important colors          */
 };
 
-static bool ReadUShort(FILE* file, uint16* pUShort) {
-	return fread(pUShort, sizeof(uint16), 1, file) == 1;
+static bool ValidateBmpInfoHeader(const BMINFOHEADER& infoheader, bool& bOutOfMemory) {
+	/* Only uncompressed BI_RGB 8, 24 and 32 bpp */
+	if (infoheader.compression != BI_RGB ||
+		(infoheader.bits != 8 && infoheader.bits != 24 && infoheader.bits != 32)) {
+		return false;
+	}
+	/* Not too big files */
+	if (infoheader.width <= 0 || (unsigned int)infoheader.width > MAX_IMAGE_DIMENSION ||
+		infoheader.height == 0 || infoheader.height == INT_MIN ||
+		(unsigned int)abs(infoheader.height) > MAX_IMAGE_DIMENSION) {
+		return false;
+	}
+	if ((double)infoheader.width * abs(infoheader.height) > MAX_IMAGE_PIXELS) {
+		bOutOfMemory = true;
+		return false;
+	}
+	return true;
 }
 
-static bool ReadUInt(FILE* file, uint32* pUInt) {
-	return fread(pUInt, sizeof(uint32), 1, file) == 1;
+static bool ReadBmpHeaders(FILE* fptr, BMHEADER& header, BMINFOHEADER& infoheader, bool& bOutOfMemory) {
+	uint8 rawFileHeader[14] = {};
+	if (fread(rawFileHeader, 1, sizeof(rawFileHeader), fptr) != sizeof(rawFileHeader)) {
+		return false;
+	}
+	memcpy(&header.type, rawFileHeader + 0, sizeof(uint16));
+	memcpy(&header.size, rawFileHeader + 2, sizeof(uint32));
+	memcpy(&header.reserved1, rawFileHeader + 6, sizeof(uint16));
+	memcpy(&header.reserved2, rawFileHeader + 8, sizeof(uint16));
+	memcpy(&header.offset, rawFileHeader + 10, sizeof(uint32));
+	if (header.type != 0x4D42) {
+		return false;
+	}
+	if (fread(&infoheader, sizeof(BMINFOHEADER), 1, fptr) != 1 || infoheader.size < sizeof(BMINFOHEADER)) {
+		return false;
+	}
+	return ValidateBmpInfoHeader(infoheader, bOutOfMemory);
+}
+
+static bool ReadBmpPalette(FILE* fptr, const BMINFOHEADER& infoheader, uint8 palette[4 * 256]) {
+	if (infoheader.bits != 8) {
+		return true;
+	}
+	if (_fseeki64(fptr, (long long)infoheader.size + 14LL, SEEK_SET) != 0) {
+		return false;
+	}
+	unsigned int nPaletteColors = (infoheader.ncolors == 0 || infoheader.ncolors > 256) ? 256 : infoheader.ncolors;
+	return fread(palette, 4, nPaletteColors, fptr) == nPaletteColors;
+}
+
+static bool DecodeBmpRows(FILE* fptr, const BMHEADER& header, int height, int paddedWidth, bool bFlipped, uint8* pDest) {
+	if (_fseeki64(fptr, (long long)header.offset, SEEK_SET) != 0) {
+		return false;
+	}
+	uint8* pLine = bFlipped ? pDest + (size_t)paddedWidth * (size_t)(height - 1) : pDest;
+	ptrdiff_t rowStep = bFlipped ? -(ptrdiff_t)paddedWidth : (ptrdiff_t)paddedWidth;
+	for (int nLine = 0; nLine < height; nLine++) {
+		if ((size_t)paddedWidth != fread(pLine, 1, (size_t)paddedWidth, fptr)) {
+			return false;
+		}
+		pLine += rowStep;
+	}
+	return true;
 }
 
 CJPEGImage* CReaderBMP::ReadBmpImage(LPCWSTR strFileName, bool& bOutOfMemory) {
 	BMHEADER header = {};
 	BMINFOHEADER infoheader = {};
-	FILE *fptr;
-
 	bOutOfMemory = false;
 
-	/* Open file */
-	if ((fptr = _wfopen(strFileName,L"rb")) == NULL) {
+	FILE* fptr = _wfopen(strFileName, L"rb");
+	if (fptr == NULL) {
 		return NULL;
 	}
 
-	/* Read the header */
-	if (!ReadUShort(fptr, &header.type) ||
-		!ReadUInt(fptr, &header.size) ||
-		!ReadUShort(fptr, &header.reserved1) ||
-		!ReadUShort(fptr, &header.reserved2) ||
-		!ReadUInt(fptr, &header.offset) ||
-		header.type != 0x4D42) {
-		fclose(fptr);
-		return NULL;
-	}
-
-	/* Read and check the information header */
-	if (fread(&infoheader, sizeof(BMINFOHEADER), 1, fptr) != 1 || infoheader.size < sizeof(BMINFOHEADER)) {
-		fclose(fptr);
-		return NULL;
-	}
-	/* Only uncompressed BI_RGB 8, 24 and 32 bpp */
-	if (infoheader.compression != BI_RGB || (infoheader.bits != 24 && infoheader.bits != 32 && infoheader.bits != 8)) {
-		fclose(fptr);
-		return NULL;
-	}
-	/* Not too big files */
-	if (infoheader.width <= 0 || (unsigned int)infoheader.width > MAX_IMAGE_DIMENSION || infoheader.height == INT_MIN || (unsigned int)abs(infoheader.height) > MAX_IMAGE_DIMENSION) {
-		fclose(fptr);
-		return NULL;
-	}
-	if ((double)infoheader.width * abs(infoheader.height) > MAX_IMAGE_PIXELS) {
-		fclose(fptr);
-		bOutOfMemory = true;
-		return NULL;
-	}
-
-	// read palette for 8 bpp DIBs
-	uint8 palette[4*256] = {};
-	if (infoheader.bits == 8) {
-		if (_fseeki64(fptr, (long long)infoheader.size + 14LL, SEEK_SET) != 0) {
-			fclose(fptr);
-			return NULL;
-		}
-		unsigned int nPaletteColors = (infoheader.ncolors == 0 || infoheader.ncolors > 256) ? 256 : infoheader.ncolors;
-		if (fread(palette, 4, nPaletteColors, fptr) != nPaletteColors) {
-			fclose(fptr);
-			return NULL;
-		}
-	}
-
-	/* Seek to the start of the image data */
-	if (_fseeki64(fptr, (long long)header.offset, SEEK_SET) != 0) {
+	uint8 palette[4 * 256] = {};
+	if (!ReadBmpHeaders(fptr, header, infoheader, bOutOfMemory) ||
+		!ReadBmpPalette(fptr, infoheader, palette)) {
 		fclose(fptr);
 		return NULL;
 	}
 
 	// DIBs are normally stored flipped vertically (meaning they are stored bottom-up)
-	bool bFlipped;
-	if (infoheader.height < 0) {
-		infoheader.height = -infoheader.height;
-		bFlipped = false;
-	} else {
-		bFlipped = true;
-	}
-
-	int bytesPerPixel = infoheader.bits/8;
-	int paddedWidth = Helpers::DoPadding(infoheader.width*bytesPerPixel, 4);
-	long long fileSizeBytes = (long long)infoheader.height*paddedWidth;
+	bool bFlipped = (infoheader.height >= 0);
+	int height = abs(infoheader.height);
+	int bytesPerPixel = infoheader.bits / 8;
+	int paddedWidth = Helpers::DoPadding(infoheader.width * bytesPerPixel, 4);
+	long long fileSizeBytes = (long long)height * paddedWidth;
 	if (fileSizeBytes <= 0 || fileSizeBytes > (long long)MAX_BMP_FILE_SIZE) {
 		fclose(fptr);
 		bOutOfMemory = fileSizeBytes > (long long)MAX_BMP_FILE_SIZE;
@@ -123,31 +126,26 @@ CJPEGImage* CReaderBMP::ReadBmpImage(LPCWSTR strFileName, bool& bOutOfMemory) {
 		bOutOfMemory = true;
 		return NULL;
 	}
-	uint8* pStart = bFlipped ? pDest + (size_t)paddedWidth * (size_t)(infoheader.height - 1) : pDest;
-	for (int nLine = 0; nLine < infoheader.height; nLine++) {
-		if ((size_t)paddedWidth != fread(pStart, 1, paddedWidth, fptr)) {
-			delete[] pDest;
-			fclose(fptr);
-			return NULL;
-		}
-		pStart = pStart + (bFlipped ? -paddedWidth : paddedWidth);
+
+	bool bDecoded = DecodeBmpRows(fptr, header, height, paddedWidth, bFlipped, pDest);
+	fclose(fptr);
+	if (!bDecoded) {
+		delete[] pDest;
+		return NULL;
 	}
 
 	// Convert 8 bpp DIBs
 	if (infoheader.bits == 8) {
-		uint8* pTemp = (uint8*)CBasicProcessing::Convert8bppTo32bppDIB(infoheader.width, infoheader.height, pDest, palette);
+		uint8* pTemp = (uint8*)CBasicProcessing::Convert8bppTo32bppDIB(infoheader.width, height, pDest, palette);
 		delete[] pDest;
 		pDest = pTemp;
-		infoheader.bits = 32;
+		bytesPerPixel = 4;
 	}
 
 	// The CJPEGImage object gets ownership of the memory in pDest
-	CJPEGImage* pImage = (pDest == NULL) ? NULL : new CJPEGImage(infoheader.width, infoheader.height, pDest, NULL, infoheader.bits/8, 
+	CJPEGImage* pImage = (pDest == NULL) ? NULL : new CJPEGImage(infoheader.width, height, pDest, NULL, bytesPerPixel,
 		0, IF_WindowsBMP, false, 0, 1, 0);
 
-	fclose(fptr);
-
-	bOutOfMemory = pImage == NULL;
-
+	bOutOfMemory = (pImage == NULL);
 	return pImage;
 }

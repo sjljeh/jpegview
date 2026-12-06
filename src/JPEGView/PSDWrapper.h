@@ -29,4 +29,18 @@ private:
 		COMPRESSION_ZipWithoutPrediction = 2,
 		COMPRESSION_ZipWithPrediction = 3,
 	};
+
+	struct PsdHeader;
+	struct PsdResources;
+
+	static void ReadPsdHeader(HANDLE hFile, long long nFileSize, PsdHeader& header, bool& bOutOfMemory);
+	static void ParsePsdResources(HANDLE hFile, long long nFileSize, const PsdHeader& header, PsdResources& resources);
+	static void SkipPsdLayersAndMasks(HANDLE hFile, long long nFileSize, unsigned short nVersion, bool& bUseAlpha);
+	static void* PreparePsdColorTransform(PsdHeader& header, const PsdResources& resources);
+	static void DecodePsdRleChannel(const char* pBuffer, const unsigned char* pBufferEnd, size_t nTableBytes,
+		const PsdHeader& header, unsigned channel, unsigned rchannel, const unsigned char*& pOffset,
+		unsigned char* pPixelData, const unsigned char* pPixelDataEnd, size_t nRowSize);
+	static void DecodePsdImageData(const char* pBuffer, unsigned int nImageDataSize, unsigned short nCompressionMethod,
+		const PsdHeader& header, unsigned char* pPixelData, size_t nPixelDataSize, size_t nRowSize);
+	static void ComposePsdPixels(const PsdHeader& header, void* pPixelData, size_t nRowSize, void* transform);
 };

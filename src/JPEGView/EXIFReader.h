@@ -147,6 +147,9 @@ private:
 	uint8* m_pIFD1;
 	uint8* m_pLastIFD1;
 
-	void ReadGPSData(uint8* pTIFFHeader, uint8* pTagGPSIFD, size_t nTIFFSize, bool bLittleEndian);
+	void ParseIFD0Tags(uint8* pTIFFHeader, size_t nTIFFSize, uint8* pIFD0, uint8* pLastIFD0, EImageFormat eImageFormat);
+	void ParseExifSubIFD(uint8* pTIFFHeader, size_t nTIFFSize, uint8* pIFD0, uint8* pLastIFD0);
+	void ParseGPSSubIFD(uint8* pTIFFHeader, size_t nTIFFSize, uint8* pIFD0, uint8* pLastIFD0);
+	void ParseIFD1Thumbnail(uint8* pTIFFHeader, size_t nTIFFSize, uint32 nOffsetIFD1);
 	GPSCoordinate* ReadGPSCoordinate(uint8* pTIFFHeader, uint8* pTagLatOrLong, size_t nTIFFSize, LPCWSTR reference, bool bLittleEndian);
 };
