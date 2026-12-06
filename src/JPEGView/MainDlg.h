@@ -19,6 +19,7 @@ class CEXIFDisplayCtl;
 class CImageProcPanelCtl;
 class CNavigationPanelCtl;
 class CAnimationPanelCtl;
+class CQualityComparePanelCtl;
 class CRotationPanelCtl;
 class CTiltCorrectionPanelCtl;
 class CUnsharpMaskPanelCtl;
@@ -96,6 +97,7 @@ public:
     MESSAGE_HANDLER(WM_DROPFILES, OnDropFiles)
     MESSAGE_HANDLER(WM_CLOSE, OnClose)
     MESSAGE_HANDLER(WM_LOAD_FILE_ASYNCH, OnLoadFileAsynch)
+    MESSAGE_HANDLER(WM_QUALITY_COMPARE_COMPLETED, OnQualityCompareCompleted)
     MESSAGE_HANDLER(WM_COPYDATA, OnAnotherInstanceStarted)
     COMMAND_ID_HANDLER(IDOK, OnOK)
     COMMAND_ID_HANDLER(IDCANCEL, OnCancel)
@@ -236,6 +238,10 @@ public:
                              WPARAM /*wParam*/,
                              LPARAM lParam,
                              BOOL& /*bHandled*/);
+    LRESULT OnQualityCompareCompleted(UINT /*uMsg*/,
+                                      WPARAM /*wParam*/,
+                                      LPARAM lParam,
+                                      BOOL& /*bHandled*/);
     LRESULT OnClose(UINT /*uMsg*/,
                     WPARAM /*wParam*/,
                     LPARAM lParam,
@@ -372,6 +378,10 @@ public:
     CAnimationPanelCtl* GetAnimPanelCtl()
     {
         return m_pAnimPanelCtl;
+    }
+    CQualityComparePanelCtl* GetQualityComparePanelCtl()
+    {
+        return m_pQualityComparePanelCtl;
     }
     CEXIFDisplayCtl* GetEXIFDisplayCtl()
     {
@@ -621,6 +631,8 @@ private:
     CImageProcPanelCtl* m_pImageProcPanelCtl;
     CNavigationPanelCtl* m_pNavPanelCtl;
     CAnimationPanelCtl* m_pAnimPanelCtl;
+    CQualityComparePanelCtl* m_pQualityComparePanelCtl;
+    CRect m_lastDIBScreenRect;
     CEXIFDisplayCtl* m_pEXIFDisplayCtl;
     CWndButtonPanelCtl* m_pWndButtonPanelCtl;
     CInfoButtonPanelCtl* m_pInfoButtonPanelCtl;
@@ -744,6 +756,8 @@ private:
     bool ExecuteSettingsAndDBCommand(int nCommand);
     bool ExecutePanelAndToolCommand(int nCommand);
     bool ExecuteAnimationCommand(int nCommand);
+    bool ExecuteCompareCommand(int nCommand);
+    void OpenCompareReferenceWithDialog();
     void SaveCurrentImage(int nCommand);
     void DeleteCurrentFile(int nCommand);
     void TouchCurrentImage(int nCommand);

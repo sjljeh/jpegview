@@ -16,4 +16,8 @@
 // CMainDlg::m_sStartupFile
 #define WM_LOAD_FILE_ASYNCH (WM_APP + 24)
 
+// Posted to main dialog when an async SSIMULACRA2 quality comparison or
+// reference image load has finished. LPARAM is the request ID.
+#define WM_QUALITY_COMPARE_COMPLETED (WM_APP + 25)
+
 #define KEY_MAGIC 2978465

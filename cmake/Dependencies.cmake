@@ -300,5 +300,10 @@ include("${CMAKE_CURRENT_LIST_DIR}/deps/lunasvg.cmake")
 # ------------------------------------------------------------------------------
 include("${CMAKE_CURRENT_LIST_DIR}/deps/openjpeg.cmake")
 
+# ------------------------------------------------------------------------------
+# 16. ic-metrics (SSIMULACRA2 perceptual quality metric)
+# ------------------------------------------------------------------------------
+include("${CMAKE_CURRENT_LIST_DIR}/deps/ic_metrics.cmake")
+
 # Restore BUILD_SHARED_LIBS
 set(BUILD_SHARED_LIBS "${_SAVED_BUILD_SHARED_LIBS}" CACHE BOOL "" FORCE)

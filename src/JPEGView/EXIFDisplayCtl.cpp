@@ -4,6 +4,7 @@
 #include "JPEGImage.h"
 #include "EXIFDisplayCtl.h"
 #include "EXIFDisplay.h"
+#include "QualityComparePanelCtl.h"
 #include "EXIFHelpers.h"
 #include "RawMetadata.h"
 #include "SettingsProvider.h"
@@ -336,6 +337,17 @@ void CEXIFDisplayCtl::AddImageSummaryFields(const CFileList* pFileList)
     CString sFormat;
     FormatImageFormatLine(sFormat, CurrentImage());
     m_pEXIFDisplay->AddLine(CNLS::GetString(L"Format:"), sFormat);
+
+    CQualityComparePanelCtl* pCompareCtl =
+        m_pMainDlg->GetQualityComparePanelCtl();
+    if (pCompareCtl != NULL)
+    {
+        CString sQualitySummary;
+        if (pCompareCtl->GetF2ScoreSummary(sQualitySummary))
+        {
+            m_pEXIFDisplay->AddLine(L"SSIMULACRA2:", sQualitySummary);
+        }
+    }
 
     LPCWSTR sICCProfile = CurrentImage()->GetICCProfileName();
     if (sICCProfile != NULL && sICCProfile[0] != 0)

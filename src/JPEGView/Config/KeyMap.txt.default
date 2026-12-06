@@ -87,3 +87,6 @@ Period                  IDM_ANIM_NEXT_FRAME
 Shift+Comma             IDM_ANIM_SPEED_DEC
 Shift+Period            IDM_ANIM_SPEED_INC
 Back                    IDM_ANIM_SPEED_RESET
+Ctrl+K                  IDM_COMPARE_SET_REFERENCE
+Ctrl+Shift+K            IDM_COMPARE_WITH_FILE
+K                       IDM_COMPARE_TOGGLE_MODE

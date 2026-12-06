@@ -414,7 +414,10 @@ void CKeyMap::AddDefaultAnimationBindings()
         {VK_OEM_PERIOD, IDM_ANIM_NEXT_FRAME},
         {M_SHIFT + VK_OEM_COMMA, IDM_ANIM_SPEED_DEC},
         {M_SHIFT + VK_OEM_PERIOD, IDM_ANIM_SPEED_INC},
-        {VK_BACK, IDM_ANIM_SPEED_RESET}};
+        {VK_BACK, IDM_ANIM_SPEED_RESET},
+        {M_CTRL + 'K', IDM_COMPARE_SET_REFERENCE},
+        {M_CTRL + M_SHIFT + 'K', IDM_COMPARE_WITH_FILE},
+        {'K', IDM_COMPARE_TOGGLE_MODE}};
 
     for (size_t i = 0; i < _countof(kDefaults); i++)
     {

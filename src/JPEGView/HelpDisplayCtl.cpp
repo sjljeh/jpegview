@@ -143,6 +143,14 @@ void CHelpDisplayCtl::GenerateHelpDisplay()
                                L"between marked and current image"),
                (LPCWSTR)_KeyDesc(IDM_TOGGLE));
     m_pHelpDisplay->AddLine(_KeyDesc(IDM_MARK_FOR_TOGGLE), sMI);
+    m_pHelpDisplay->AddLine(
+        _KeyDesc(IDM_COMPARE_SET_REFERENCE, IDM_COMPARE_WITH_FILE),
+        CNLS::GetString(L"SSIMULACRA2 quality comparison: set current as "
+                        L"reference / compare with file"));
+    m_pHelpDisplay->AddLine(
+        _KeyDesc(IDM_COMPARE_TOGGLE_MODE),
+        CNLS::GetString(L"Cycle quality comparison view "
+                        L"(Current / Reference / Split Wipe / Error Map)"));
     m_pHelpDisplay->AddLineInfo(_KeyDesc(IDM_SHOW_NAVPANEL),
                                 m_pMainDlg->GetNavPanelCtl()->IsActive(),
                                 CNLS::GetString(L"Show/hide navigation panel"));

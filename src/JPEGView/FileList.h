@@ -162,6 +162,11 @@ public:
     void MarkCurrentFile();
     // Returns if there is a file marked for toggling
     bool FileMarkedForToggle();
+    // Returns the full path of the file marked for toggling, or NULL if none
+    LPCWSTR MarkedFile() const
+    {
+        return m_sMarkedFile.IsEmpty() ? NULL : (LPCWSTR)m_sMarkedFile;
+    }
     // Toggle between marked and current file
     void ToggleBetweenMarkedAndCurrentFile();
 

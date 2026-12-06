@@ -49,6 +49,7 @@
 #include "NavigationPanelCtl.h"
 #include "NavigationPanel.h"
 #include "AnimationPanelCtl.h"
+#include "QualityComparePanelCtl.h"
 #include "KeyMap.h"
 #include "JPEGLosslessTransform.h"
 #include "JXLHEIFLosslessTransform.h"
@@ -355,6 +356,8 @@ CMainDlg::CMainDlg(bool bForceFullScreen)
     m_pImageProcPanelCtl = NULL;
     m_pNavPanelCtl = NULL;
     m_pAnimPanelCtl = NULL;
+    m_pQualityComparePanelCtl = NULL;
+    m_lastDIBScreenRect = CRect(0, 0, 0, 0);
     m_pCropCtl = new CCropCtl(this);
     m_pKeyMap = new CKeyMap();  // routine to load the keymap, it's not as
                                 // simple as just loading one file anymore, but
@@ -477,6 +480,10 @@ LRESULT CMainDlg::OnInitDialog(UINT /*uMsg*/,
     m_pAnimPanelCtl = new CAnimationPanelCtl(
         this, m_pImageProcPanelCtl->GetPanel(), m_pNavPanelCtl->GetPanel());
     m_pPanelMgr->AddPanelController(m_pAnimPanelCtl);
+
+    // Create SSIMULACRA2 quality comparison HUD panel
+    m_pQualityComparePanelCtl = new CQualityComparePanelCtl(this);
+    m_pPanelMgr->AddPanelController(m_pQualityComparePanelCtl);
 
     // Create window button panel (on top, right)
     m_pWndButtonPanelCtl =
@@ -648,13 +655,26 @@ void* CMainDlg::GetCurrentImageDIB(const CSize& newSize,
                                   m_bAutoContrastSection, m_bLDC, false,
                                   m_bLandscapeMode));
     }
-    return m_pCurrentImage->GetDIB(
-        newSize, clippedSize, offsetsInImage, *m_pImageProcParams,
-        CreateProcessingFlags(
-            (m_bHQResampling || m_pCurrentImage->IsVectorImage()) &&
-                !m_bTemporaryLowQ && !m_bZoomMode,
-            m_bAutoContrast, m_bAutoContrastSection, m_bLDC, false,
-            m_bLandscapeMode));
+    EProcessingFlags eFlags = CreateProcessingFlags(
+        (m_bHQResampling || m_pCurrentImage->IsVectorImage()) &&
+            !m_bTemporaryLowQ && !m_bZoomMode,
+        m_bAutoContrast, m_bAutoContrastSection, m_bLDC, false,
+        m_bLandscapeMode);
+    void* pCurDIB = m_pCurrentImage->GetDIB(
+        newSize, clippedSize, offsetsInImage, *m_pImageProcParams, eFlags);
+    if (m_pQualityComparePanelCtl != NULL &&
+        m_pQualityComparePanelCtl->IsComparisonActive() &&
+        m_pQualityComparePanelCtl->GetViewMode() != CVM_Current)
+    {
+        void* pCompareDIB = m_pQualityComparePanelCtl->GetComparisonDIB(
+            newSize, clippedSize, offsetsInImage, *m_pImageProcParams, eFlags,
+            pCurDIB);
+        if (pCompareDIB != NULL)
+        {
+            return pCompareDIB;
+        }
+    }
+    return pCurDIB;
 }
 
 void CMainDlg::PaintCurrentImage(CPaintDC& dc,
@@ -715,9 +735,14 @@ void CMainDlg::PaintCurrentImage(CPaintDC& dc,
         CPoint ptDIBStart = HelpersGUI::DrawDIB32bppWithBlackBorders(
             dc, bmInfo, pDIBData, backBrush, m_clientRect, clippedSize,
             m_DIBOffsets);
+        m_lastDIBScreenRect = CRect(ptDIBStart, clippedSize);
         // The DIB is also blitted into the memory DCs of the panels
         memDCMgr.BlitImageToMemDC(pDIBData, &bmInfo, ptDIBStart,
                                   m_pNavPanelCtl->CurrentBlendingFactor());
+    }
+    else
+    {
+        m_lastDIBScreenRect = CRect(0, 0, 0, 0);
     }
     if (m_bZoomMode)
     {
@@ -756,6 +781,12 @@ void CMainDlg::PaintOverlays(CPaintDC& dc,
 
     // Display errors and warnings
     DisplayErrors(m_pCurrentImage, m_clientRect, dc);
+
+    // Paint split-wipe divider before panels so HUD panels sit cleanly on top
+    if (m_pQualityComparePanelCtl != NULL)
+    {
+        m_pQualityComparePanelCtl->PaintSplitOverlay(dc, m_lastDIBScreenRect);
+    }
 
     // Now blit the memory DCs of the panels to the screen
     memDCMgr.PaintMemDCToScreen();
@@ -1109,6 +1140,18 @@ LRESULT CMainDlg::OnLoadFileAsynch(UINT /*uMsg*/,
     return 0;
 }
 
+LRESULT CMainDlg::OnQualityCompareCompleted(UINT /*uMsg*/,
+                                            WPARAM /*wParam*/,
+                                            LPARAM lParam,
+                                            BOOL& /*bHandled*/)
+{
+    if (m_pQualityComparePanelCtl != NULL)
+    {
+        m_pQualityComparePanelCtl->OnCompareCompleted((int)lParam);
+    }
+    return 0;
+}
+
 LRESULT CMainDlg::OnClose(UINT /*uMsg*/,
                           WPARAM /*wParam*/,
                           LPARAM /*lParam*/,
@@ -1131,6 +1174,13 @@ LRESULT CMainDlg::OnLButtonDown(UINT /*uMsg*/,
         isCropping ? false
                    : m_pPanelMgr->OnMouseLButton(
                          MouseEvent_BtnDown, pointClicked.x, pointClicked.y);
+
+    if (!bEatenByPanel && !isCropping && m_pQualityComparePanelCtl != NULL &&
+        m_pQualityComparePanelCtl->OnSplitMouseLButton(
+            MouseEvent_BtnDown, pointClicked.x, pointClicked.y))
+    {
+        return 0;
+    }
 
     if (!bEatenByPanel)
     {
@@ -1192,6 +1242,12 @@ LRESULT CMainDlg::OnLButtonUp(UINT /*uMsg*/,
                               LPARAM lParam,
                               BOOL& /*bHandled*/)
 {
+    if (m_pQualityComparePanelCtl != NULL &&
+        m_pQualityComparePanelCtl->OnSplitMouseLButton(
+            MouseEvent_BtnUp, GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam)))
+    {
+        return 0;
+    }
     if (m_bZoomMode)
     {
         m_bZoomMode = false;
@@ -1316,6 +1372,13 @@ LRESULT CMainDlg::OnLButtonDblClk(UINT /*uMsg*/,
         {
             return 0;
         }
+        if (m_pQualityComparePanelCtl != NULL &&
+            m_pQualityComparePanelCtl->OnSplitMouseLButton(
+                MouseEvent_BtnDblClk, GET_X_LPARAM(lParam),
+                GET_Y_LPARAM(lParam)))
+        {
+            return 0;
+        }
     }
     if (!m_pCropCtl->IsCropping() && m_pCurrentImage != NULL)
     {
@@ -1400,7 +1463,13 @@ LRESULT CMainDlg::OnMouseMove(UINT /*uMsg*/,
     // Do dragging or cropping when needed, else pass event to panel manager and
     // zoom navigator
     bool bMouseCursorSet = false;
-    if (m_bZoomMode)
+    if (m_pQualityComparePanelCtl != NULL &&
+        m_pQualityComparePanelCtl->IsDraggingSplit())
+    {
+        bMouseCursorSet =
+            m_pQualityComparePanelCtl->OnSplitMouseMove(m_nMouseX, m_nMouseY);
+    }
+    else if (m_bZoomMode)
     {
         int nDX = m_nMouseX - m_nCapturedX;
         double dFactor = 1 + pow(nDX * nDX, 0.8) / 1500;
@@ -1420,11 +1489,21 @@ LRESULT CMainDlg::OnMouseMove(UINT /*uMsg*/,
     }
     else if (!m_pPanelMgr->OnMouseMove(m_nMouseX, m_nMouseY))
     {
-        m_pZoomNavigatorCtl->OnMouseMove(nOldMouseX, nOldMouseY);
+        if (m_pQualityComparePanelCtl != NULL &&
+            m_pQualityComparePanelCtl->OnSplitMouseMove(m_nMouseX, m_nMouseY))
+        {
+            bMouseCursorSet = true;
+        }
+        else
+        {
+            m_pZoomNavigatorCtl->OnMouseMove(nOldMouseX, nOldMouseY);
+        }
     }
     if (!m_bPanMouseCursorSet && !bMouseCursorSet)
     {
-        if (!m_pPanelMgr->MouseCursorCaptured())
+        if (!m_pPanelMgr->MouseCursorCaptured() &&
+            (m_pQualityComparePanelCtl == NULL ||
+             !m_pQualityComparePanelCtl->IsSplitCursorActive()))
         {
             ::SetCursor(::LoadCursor(NULL, IDC_ARROW));
         }
@@ -2056,6 +2135,105 @@ static void InsertGPSContextMenuItem(HMENU hMenu,
                  IDM_OPEN_GPS_MAP, sMenuText);
 }
 
+static void AppendCompareMenuItem(HMENU hSubMenu,
+                                  UINT nFlags,
+                                  UINT_PTR nId,
+                                  LPCWSTR sLabel,
+                                  CKeyMap* pKeyMap)
+{
+    CString sText(CNLS::GetString(sLabel));
+    if (pKeyMap != NULL)
+    {
+        CString sShortcut = pKeyMap->GetKeyStringForCommand((int)nId);
+        if (!sShortcut.IsEmpty())
+        {
+            sText += L'\t';
+            sText += sShortcut;
+        }
+    }
+    ::AppendMenu(hSubMenu, nFlags, nId, sText);
+}
+
+static void InsertCompareContextMenu(HMENU hMenu,
+                                     CJPEGImage* pImage,
+                                     CFileList* pFileList,
+                                     CQualityComparePanelCtl* pCompareCtl,
+                                     CKeyMap* pKeyMap)
+{
+    if (pImage == NULL || pCompareCtl == NULL)
+    {
+        return;
+    }
+    int nInsertPos = -1;
+    int nCount = ::GetMenuItemCount(hMenu);
+    for (int i = 0; i < nCount; i++)
+    {
+        if (::GetMenuItemID(hMenu, i) == (UINT)IDM_SHOW_FILEINFO)
+        {
+            nInsertPos = i + 1;
+            break;
+        }
+    }
+    if (nInsertPos < 0)
+    {
+        return;
+    }
+
+    HMENU hSub = ::CreatePopupMenu();
+    if (hSub == NULL)
+    {
+        return;
+    }
+    AppendCompareMenuItem(hSub, MF_STRING, IDM_COMPARE_SET_REFERENCE,
+                          L"Set as Reference Image", pKeyMap);
+    AppendCompareMenuItem(hSub, MF_STRING, IDM_COMPARE_WITH_FILE,
+                          L"Compare with File...", pKeyMap);
+    bool bHasMarked = (pFileList != NULL && pFileList->FileMarkedForToggle());
+    AppendCompareMenuItem(hSub, MF_STRING | (bHasMarked ? 0 : MF_GRAYED),
+                          IDM_COMPARE_WITH_MARKED, L"Compare with Marked Image",
+                          pKeyMap);
+
+    if (pCompareCtl->IsComparisonActive())
+    {
+        ::AppendMenu(hSub, MF_SEPARATOR, 0, NULL);
+        ECompareViewMode eMode = pCompareCtl->GetViewMode();
+        bool bCanRef = pCompareCtl->CanShowReference();
+        bool bCanMap = pCompareCtl->CanShowErrorMap();
+
+        AppendCompareMenuItem(
+            hSub, MF_STRING | ((eMode == CVM_Current) ? MF_CHECKED : 0),
+            IDM_COMPARE_VIEW_CURRENT, L"View: Current Image", pKeyMap);
+        AppendCompareMenuItem(hSub,
+                              MF_STRING | (bCanRef ? 0 : MF_GRAYED) |
+                                  ((eMode == CVM_Reference) ? MF_CHECKED : 0),
+                              IDM_COMPARE_VIEW_REFERENCE,
+                              L"View: Reference Image", pKeyMap);
+        AppendCompareMenuItem(hSub,
+                              MF_STRING | (bCanRef ? 0 : MF_GRAYED) |
+                                  ((eMode == CVM_Split) ? MF_CHECKED : 0),
+                              IDM_COMPARE_VIEW_SPLIT,
+                              L"View: Split Wipe (Ref | Cur)", pKeyMap);
+        AppendCompareMenuItem(hSub,
+                              MF_STRING | (bCanMap ? 0 : MF_GRAYED) |
+                                  ((eMode == CVM_ErrorMap) ? MF_CHECKED : 0),
+                              IDM_COMPARE_VIEW_ERRORMAP,
+                              L"View: SSIMULACRA2 Error Map", pKeyMap);
+
+        ::AppendMenu(hSub, MF_SEPARATOR, 0, NULL);
+        bool bHasScore = (pCompareCtl->GetStatus() == CS_Ready ||
+                          pCompareCtl->GetStatus() == CS_SameAsReference);
+        AppendCompareMenuItem(hSub, MF_STRING | (bHasScore ? 0 : MF_GRAYED),
+                              IDM_COMPARE_COPY_RESULT,
+                              L"Copy Score to Clipboard", pKeyMap);
+        AppendCompareMenuItem(hSub, MF_STRING, IDM_COMPARE_CLEAR,
+                              L"Exit Quality Comparison", pKeyMap);
+    }
+
+    ::InsertMenu(hMenu, (UINT)nInsertPos, MF_BYPOSITION | MF_POPUP,
+                 (UINT_PTR)hSub,
+                 CNLS::GetString(L"Compare Quality (SSIMULACRA2)"));
+}
+
 LRESULT CMainDlg::OnContextMenu(UINT /*uMsg*/,
                                 WPARAM /*wParam*/,
                                 LPARAM lParam,
@@ -2103,6 +2281,8 @@ LRESULT CMainDlg::OnContextMenu(UINT /*uMsg*/,
         ::DeleteMenu(hMenuTrackPopup, SUBMENU_POS_OPENWITH, MF_BYPOSITION);
     }
     PopulateContextMenuMovieModeStates(hMenuTrackPopup);
+    InsertCompareContextMenu(hMenuTrackPopup, m_pCurrentImage, m_pFileList,
+                             m_pQualityComparePanelCtl, m_pKeyMap);
     InsertGPSContextMenuItem(hMenuTrackPopup, m_pCurrentImage, m_pKeyMap);
 
     int nMenuCmd = TrackPopupMenu(CPoint(nX, nY), hMenuTrackPopup);
@@ -2866,6 +3046,11 @@ void CMainDlg::HandleDefaultEscape()
             StopAnimation();  // stop any running animation
         }
     }
+    else if (m_pQualityComparePanelCtl != NULL &&
+             m_pQualityComparePanelCtl->IsComparisonActive())
+    {
+        m_pQualityComparePanelCtl->ClearComparison();
+    }
     else
     {
         CleanupAndTerminate();
@@ -3219,6 +3404,10 @@ bool CMainDlg::ExecuteTransformCommand(int nCommand)
                 m_bUserZoom = false;
                 m_bUserPan = false;
                 AdjustWindowToImage(false);
+                if (m_pQualityComparePanelCtl != NULL)
+                {
+                    m_pQualityComparePanelCtl->OnCurrentImageModified();
+                }
                 this->Invalidate(FALSE);
             }
             return true;
@@ -3239,6 +3428,10 @@ bool CMainDlg::ExecuteTransformCommand(int nCommand)
                         dlgResize.GetFilter(), dlgResize.GetNewSize());
                     ::SetCursor(hOldCursor);
                     m_pImageProcPanelCtl->ShowHideSaveDBButtons();
+                    if (m_pQualityComparePanelCtl != NULL)
+                    {
+                        m_pQualityComparePanelCtl->OnCurrentImageModified();
+                    }
                     this->Invalidate(FALSE);
                 }
             }
@@ -3253,6 +3446,10 @@ bool CMainDlg::ExecuteTransformCommand(int nCommand)
             {
                 m_pCurrentImage->Mirror(nCommand == IDM_MIRROR_H);
                 m_pImageProcPanelCtl->ShowHideSaveDBButtons();
+                if (m_pQualityComparePanelCtl != NULL)
+                {
+                    m_pQualityComparePanelCtl->OnCurrentImageModified();
+                }
                 this->Invalidate(FALSE);
             }
             return true;
@@ -3572,6 +3769,86 @@ bool CMainDlg::ExecutePanelAndToolCommand(int nCommand)
     }
 }
 
+void CMainDlg::OpenCompareReferenceWithDialog()
+{
+    if (m_pCurrentImage == NULL || m_pQualityComparePanelCtl == NULL)
+    {
+        return;
+    }
+    StopMovieMode();
+    StopAnimation();
+    MouseOn();
+    CFileOpenDialog dlgOpen(this->m_hWnd, m_pFileList->Current(),
+                            CFileList::GetSupportedFileEndings(),
+                            m_bFullScreenMode);
+    if (IDOK == dlgOpen.DoModal(this->m_hWnd))
+    {
+        m_pQualityComparePanelCtl->LoadReferenceFromFile(dlgOpen.m_szFileName);
+    }
+}
+
+bool CMainDlg::ExecuteCompareCommand(int nCommand)
+{
+    if (m_pQualityComparePanelCtl == NULL)
+    {
+        return false;
+    }
+    switch (nCommand)
+    {
+        case IDM_COMPARE_SET_REFERENCE:
+            m_pQualityComparePanelCtl->SetCurrentAsReference();
+            return true;
+        case IDM_COMPARE_WITH_FILE:
+            OpenCompareReferenceWithDialog();
+            return true;
+        case IDM_COMPARE_WITH_MARKED:
+            if (m_pFileList != NULL && m_pFileList->MarkedFile() != NULL)
+            {
+                m_pQualityComparePanelCtl->LoadReferenceFromFile(
+                    m_pFileList->MarkedFile());
+            }
+            return true;
+        case IDM_COMPARE_TOGGLE_MODE:
+            if (m_pQualityComparePanelCtl->IsComparisonActive())
+            {
+                m_pQualityComparePanelCtl->CycleViewMode();
+            }
+            else if (m_pFileList != NULL && m_pFileList->MarkedFile() != NULL &&
+                     CurrentFileName(false) != NULL &&
+                     _wcsicmp(m_pFileList->MarkedFile(),
+                              CurrentFileName(false)) != 0)
+            {
+                m_pQualityComparePanelCtl->LoadReferenceFromFile(
+                    m_pFileList->MarkedFile());
+            }
+            else
+            {
+                m_pQualityComparePanelCtl->SetCurrentAsReference();
+            }
+            return true;
+        case IDM_COMPARE_CLEAR:
+            m_pQualityComparePanelCtl->ClearComparison();
+            return true;
+        case IDM_COMPARE_VIEW_CURRENT:
+            m_pQualityComparePanelCtl->SetViewMode(CVM_Current);
+            return true;
+        case IDM_COMPARE_VIEW_REFERENCE:
+            m_pQualityComparePanelCtl->SetViewMode(CVM_Reference);
+            return true;
+        case IDM_COMPARE_VIEW_SPLIT:
+            m_pQualityComparePanelCtl->SetViewMode(CVM_Split);
+            return true;
+        case IDM_COMPARE_VIEW_ERRORMAP:
+            m_pQualityComparePanelCtl->SetViewMode(CVM_ErrorMap);
+            return true;
+        case IDM_COMPARE_COPY_RESULT:
+            m_pQualityComparePanelCtl->CopyResultToClipboard();
+            return true;
+        default:
+            return false;
+    }
+}
+
 bool CMainDlg::ExecuteAnimationCommand(int nCommand)
 {
     switch (nCommand)
@@ -3655,6 +3932,10 @@ void CMainDlg::ExecuteCommand(int nCommand)
         return;
     }
     if (ExecuteAnimationCommand(nCommand))
+    {
+        return;
+    }
+    if (ExecuteCompareCommand(nCommand))
     {
         return;
     }

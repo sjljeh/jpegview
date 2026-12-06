@@ -303,6 +303,17 @@
 #define IDM_ANIM_SPEED_INC	16104		// :KeyMap: increase animation playback speed
 #define IDM_ANIM_SPEED_RESET	16105		// :KeyMap: reset animation playback speed to 1x
 
+#define IDM_COMPARE_SET_REFERENCE	16300		// :KeyMap: set current image as SSIMULACRA2 reference
+#define IDM_COMPARE_WITH_FILE	16301		// :KeyMap: compare current image quality (SSIMULACRA2) with a file
+#define IDM_COMPARE_TOGGLE_MODE	16302		// :KeyMap: cycle SSIMULACRA2 comparison view (Current/Reference/Split/Error Map)
+#define IDM_COMPARE_CLEAR	16303		// :KeyMap: exit SSIMULACRA2 quality comparison mode
+#define IDM_COMPARE_VIEW_CURRENT	16304		// :KeyMap: show current image in quality comparison
+#define IDM_COMPARE_VIEW_REFERENCE	16305		// :KeyMap: show reference image in quality comparison
+#define IDM_COMPARE_VIEW_SPLIT	16306		// :KeyMap: show split wipe view in quality comparison
+#define IDM_COMPARE_VIEW_ERRORMAP	16307		// :KeyMap: show SSIMULACRA2 error map in quality comparison
+#define IDM_COMPARE_COPY_RESULT	16308		// :KeyMap: copy SSIMULACRA2 comparison result to clipboard
+#define IDM_COMPARE_WITH_MARKED	16309		// :KeyMap: compare current image quality with marked toggle image
+
 #define IDM_CROP_SEL		20000
 #define IDM_LOSSLESS_CROP_SEL 20010
 #define IDM_COPY_SEL		20100

@@ -180,6 +180,9 @@ set(JPEGVIEW_SOURCES
     "${JPEGVIEW_SRC_DIR}/ProcessingThreadPool.cpp"
     "${JPEGVIEW_SRC_DIR}/PSDWrapper.cpp"
     "${JPEGVIEW_SRC_DIR}/QOIWrapper.cpp"
+    "${JPEGVIEW_SRC_DIR}/QualityCompare.cpp"
+    "${JPEGVIEW_SRC_DIR}/QualityComparePanel.cpp"
+    "${JPEGVIEW_SRC_DIR}/QualityComparePanelCtl.cpp"
     "${JPEGVIEW_SRC_DIR}/RAWWrapper.cpp"
     "${JPEGVIEW_SRC_DIR}/ReaderBMP.cpp"
     "${JPEGVIEW_SRC_DIR}/ReaderDDS.cpp"
@@ -261,6 +264,7 @@ target_link_libraries(JPEGView PRIVATE
     JPEGView::jxl
     JPEGView::lunasvg
     JPEGView::openjpeg
+    JPEGView::ic_metrics
     gdiplus
     comctl32
     winmm
