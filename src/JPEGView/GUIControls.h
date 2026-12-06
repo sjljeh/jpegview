@@ -60,6 +60,7 @@ private:
 class CTooltipMgr {
 public:
 	CTooltipMgr(HWND hWnd);
+	~CTooltipMgr();
 
 public:
 	void OnMouseLButton(EMouseEvent eMouseEvent, int nX, int nY);

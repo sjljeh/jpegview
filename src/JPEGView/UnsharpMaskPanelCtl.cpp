@@ -81,7 +81,9 @@ void CUnsharpMaskPanelCtl::StartUnsharpMaskPanel() {
 void CUnsharpMaskPanelCtl::TerminateUnsharpMaskPanel() {
 	m_bVisible = false;
 	m_pMainDlg->GetNavPanelCtl()->SetActive(m_bOldShowNavPanel);
-	CurrentImage()->FreeUnsharpMaskResources();
+	if (CurrentImage() != NULL) {
+		CurrentImage()->FreeUnsharpMaskResources();
+	}
 	InvalidateMainDlg();
 }
 
@@ -91,12 +93,14 @@ void CUnsharpMaskPanelCtl::OnCancelUnsharpMask(void* pContext, int /*nParameter*
 
 void CUnsharpMaskPanelCtl::OnApplyUnsharpMask(void* pContext, int /*nParameter*/, CButtonCtrl & /*sender*/) {
 	CUnsharpMaskPanelCtl* pThis = (CUnsharpMaskPanelCtl*)pContext;
-	HCURSOR hOldCursor = ::SetCursor(::LoadCursor(NULL, IDC_WAIT));
-	if (!pThis->CurrentImage()->ApplyUnsharpMaskToOriginalPixels(*(pThis->m_pUnsharpMaskParams))) {
-		::MessageBox(pThis->m_pMainDlg->GetHWND(), CNLS::GetString(_T("The operation failed because not enough memory is available!")),
-			_T("JPEGView"), MB_ICONSTOP | MB_OK);
+	if (pThis->CurrentImage() != NULL) {
+		HCURSOR hOldCursor = ::SetCursor(::LoadCursor(NULL, IDC_WAIT));
+		if (!pThis->CurrentImage()->ApplyUnsharpMaskToOriginalPixels(*(pThis->m_pUnsharpMaskParams))) {
+			::MessageBox(pThis->m_pMainDlg->GetHWND(), CNLS::GetString(_T("The operation failed because not enough memory is available!")),
+				_T("JPEGView"), MB_ICONSTOP | MB_OK);
+		}
+		::SetCursor(hOldCursor);
 	}
-	::SetCursor(hOldCursor);
 	pThis->TerminateUnsharpMaskPanel();
 	pThis->m_pMainDlg->GetImageProcPanelCtl()->ShowHideSaveDBButtons();
 }

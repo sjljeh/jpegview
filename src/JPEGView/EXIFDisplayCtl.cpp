@@ -18,12 +18,11 @@ static int GetFileNameHeight(HDC dc) {
 }
 
 static CString CreateGPSString(GPSCoordinate* latitude, GPSCoordinate* longitude) {
-	const int BUFF_SIZE = 96;
-	TCHAR buff[BUFF_SIZE];
-	_stprintf_s(buff, BUFF_SIZE, _T("%.0f° %.0f' %.0f'' %s / %.0f° %.0f' %.0f'' %s"),
+	CString sGPS;
+	sGPS.Format(_T("%.0f° %.0f' %.0f'' %s / %.0f° %.0f' %.0f'' %s"),
 		latitude->Degrees, latitude->Minutes, latitude->Seconds, latitude->GetReference(),
 		longitude->Degrees, longitude->Minutes, longitude->Seconds, longitude->GetReference());
-	return CString(buff);
+	return sGPS;
 }
 
 static CString CreateGPSURL(GPSCoordinate* latitude, GPSCoordinate* longitude) {
@@ -37,14 +36,12 @@ static CString CreateGPSURL(GPSCoordinate* latitude, GPSCoordinate* longitude) {
 
 	CString mapProvider = CSettingsProvider::This().GPSMapProvider();
 
-	const int BUFF_SIZE = 32;
-	TCHAR buffLat[BUFF_SIZE];
-	TCHAR buffLng[BUFF_SIZE];
-	_stprintf_s(buffLat, BUFF_SIZE, _T("%.5f"), lat);
-	_stprintf_s(buffLng, BUFF_SIZE, _T("%.5f"), lng);
+	CString sLat, sLng;
+	sLat.Format(_T("%.5f"), lat);
+	sLng.Format(_T("%.5f"), lng);
 
-	mapProvider.Replace(_T("{lat}"), buffLat);
-	mapProvider.Replace(_T("{lng}"), buffLng);
+	mapProvider.Replace(_T("{lat}"), sLat);
+	mapProvider.Replace(_T("{lng}"), sLng);
 
 	return mapProvider;
 }

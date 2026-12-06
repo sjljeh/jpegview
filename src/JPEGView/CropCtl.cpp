@@ -69,11 +69,15 @@ CCropCtl::CCropCtl(CMainDlg* pMainDlg) {
 double CCropCtl::GetCropRectAR(void) {
 	switch (m_eCropMode) {
 		case CM_FixedAspectRatio:
+			if (m_sizeCropRectAspectRatio.cx <= 0 || m_sizeCropRectAspectRatio.cy <= 0)
+				return 0.0;
 			if (m_bCropRectAspectRatioReversed)
 				return (double)m_sizeCropRectAspectRatio.cy / m_sizeCropRectAspectRatio.cx;  // reversed ratio
 			else
 				return (double)m_sizeCropRectAspectRatio.cx / m_sizeCropRectAspectRatio.cy;
 		case CM_FixedAspectRatioImage:
+			if (m_sizeImageAspectRatio.cx <= 0 || m_sizeImageAspectRatio.cy <= 0)
+				return 0.0;
 			return (double)m_sizeImageAspectRatio.cx / m_sizeImageAspectRatio.cy;
 		case CM_Free:
 		case CM_FixedSize:
@@ -111,7 +115,7 @@ void CCropCtl::SetImageSize(CSize sizeImage) {
 }
 
 void CCropCtl::OnPaint(CPaintDC& dc) {
-	if (m_bCropping) {
+	if (m_bCropping && m_pMainDlg->GetCurrentImage() != NULL) {
 		CPoint mousePos = m_pMainDlg->GetMousePos();
 		double dZoom = m_pMainDlg->GetZoom();
 		if (m_dLastZoom != dZoom)
@@ -170,6 +174,9 @@ bool CCropCtl::OnTimer(int nTimerId) {
 
 void CCropCtl::StartCropping(int nX, int nY) {
 	m_eHitHandle = HH_None;
+	if (m_pMainDlg->GetCurrentImage() == NULL) {
+		return;
+	}
 	if (!m_pMainDlg->GetPanelMgr()->IsModalPanelShown()) {
 		if (m_bDontStartCropOnNextClick) {
 			m_eHitHandle = HitHandle(nX, nY);
@@ -260,6 +267,10 @@ void CCropCtl::AbortCropping() {
 }
 
 int CCropCtl::ShowCropContextMenu() {
+	if (m_pMainDlg->GetCurrentImage() == NULL) {
+		AbortCropping();
+		return 0;
+	}
 	// Display the crop menu
 	HMENU hMenu = ::LoadMenu(_Module.m_hInst, _T("CropMenu"));
 	int nMenuCmd = 0;
@@ -675,18 +686,22 @@ CPoint CCropCtl::ScreenToImage(int nX, int nY) {
 
 CPoint CCropCtl::PreserveAspectRatio(CPoint cropStart, CPoint cropEnd, bool adjustWidth, bool bCalculateEnd) {
 	if (m_eCropMode == CM_FixedAspectRatio || m_eCropMode == CM_FixedAspectRatioImage) {
+		double dAR = GetCropRectAR();
+		if (dAR <= 0.0) {
+			return bCalculateEnd ? cropEnd : cropStart;
+		}
 		CPoint newCropEnd;
 		int w = abs(cropStart.x - cropEnd.x);
 		int h = abs(cropStart.y - cropEnd.y);
 		if (adjustWidth) {
-			int newH = (int)(w * 1.0 / GetCropRectAR() + 0.5);
+			int newH = (int)(w * 1.0 / dAR + 0.5);
 			if (cropStart.y > cropEnd.y) {
 				newCropEnd = CPoint(cropEnd.x, cropStart.y - newH);
 			} else {
 				newCropEnd = CPoint(cropEnd.x, cropStart.y + newH);
 			}
 		} else {
-			int newW = (int)(h * GetCropRectAR() + 0.5);
+			int newW = (int)(h * dAR + 0.5);
 			if (cropStart.x > cropEnd.x) {
 				newCropEnd = CPoint(cropStart.x - newW, cropEnd.y);
 			} else {

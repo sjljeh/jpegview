@@ -12,10 +12,12 @@
 /////////////////////////////////////////////////////////////////////////////////////////////
 
 static CSize GetTextRect(HWND hWnd, LPCTSTR sText) {
-	CPaintDC dc(hWnd);
+	CClientDC dc(hWnd);
+	HFONT hOldFont = (HFONT)::GetCurrentObject(dc, OBJ_FONT);
 	HelpersGUI::SelectDefaultGUIFont(dc);
 	CSize textlen;
 	dc.GetTextExtent(sText, (int)_tcslen(sText), &textlen);
+	dc.SelectFont(hOldFont);
 	return textlen;
 }
 
@@ -97,6 +99,7 @@ CTextCtrl::CTextCtrl(CPanel* pPanel, LPCTSTR sTextInit, bool bEditable,
 }
 
 CTextCtrl::~CTextCtrl() {
+	TerminateEditMode(false);
 	if (m_hBoldFont != NULL) {
 		::DeleteObject(m_hBoldFont);
 	}
@@ -157,13 +160,19 @@ bool CTextCtrl::EnterEditMode() {
 void CTextCtrl::TerminateEditMode(bool bAcceptNewText) {
 	if (m_pEdit) {
 		TCHAR newName[MAX_PATH];
-		m_pEdit->GetWindowText(newName, MAX_PATH);
-		::RemoveProp(m_pEdit->m_hWnd, WINPROP_THIS);
-		::SetWindowLongPtr(m_pEdit->m_hWnd, GWLP_WNDPROC, (LONG_PTR)m_OrigEditProc);
-		m_pEdit->DestroyWindow();
+		if (m_pEdit->IsWindow()) {
+			m_pEdit->GetWindowText(newName, MAX_PATH);
+			::RemoveProp(m_pEdit->m_hWnd, WINPROP_THIS);
+			::SetWindowLongPtr(m_pEdit->m_hWnd, GWLP_WNDPROC, (LONG_PTR)m_OrigEditProc);
+			m_pEdit->DestroyWindow();
+		} else {
+			newName[0] = 0;
+		}
 		delete m_pEdit;
-		::SetFocus(m_pPanel->GetHWND());
 		m_pEdit = NULL;
+		if (::IsWindow(m_pPanel->GetHWND())) {
+			::SetFocus(m_pPanel->GetHWND());
+		}
 		if (bAcceptNewText) {
 			if (_tcscmp(newName, m_sText) != 0) {
 				bool bSetNewName = true;
@@ -173,9 +182,11 @@ void CTextCtrl::TerminateEditMode(bool bAcceptNewText) {
 				if (bSetNewName) SetText(newName);
 			}
 		}
-		CRect rect(m_position);
-		rect.right = rect.left + m_textSize.cx + HelpersGUI::ScaleToScreen(20);
-		::InvalidateRect(m_pPanel->GetHWND(), &rect, FALSE);
+		if (::IsWindow(m_pPanel->GetHWND())) {
+			CRect rect(m_position);
+			rect.right = rect.left + m_textSize.cx + HelpersGUI::ScaleToScreen(20);
+			::InvalidateRect(m_pPanel->GetHWND(), &rect, FALSE);
+		}
 	}
 }
 
@@ -220,7 +231,8 @@ void CTextCtrl::CreateBoldFont(CDC & dc) {
 
 int CTextCtrl::GetTextRectangleHeight(HWND hWnd, int nWidth) {
 	if (m_bAllowMultiline) {
-		CPaintDC dc = CPaintDC(hWnd);
+		CClientDC dc(hWnd);
+		HFONT hOldFont = (HFONT)::GetCurrentObject(dc, OBJ_FONT);
 		if (m_bBold) {
 			CreateBoldFont(dc);
 			dc.SelectFont(m_hBoldFont);
@@ -229,7 +241,7 @@ int CTextCtrl::GetTextRectangleHeight(HWND hWnd, int nWidth) {
 		}
 		CRect textRect(0, 0, nWidth, 1);
 		dc.DrawText(m_sText, m_sText.GetLength(), &textRect, DT_WORDBREAK | DT_CALCRECT | DT_VCENTER | DT_LEFT);
-		dc.SelectStockFont(DEFAULT_GUI_FONT);
+		dc.SelectFont(hOldFont);
 		return textRect.Height();
 	} else {
 		return GetTextRectangle(hWnd, m_sText).cy;
@@ -238,12 +250,13 @@ int CTextCtrl::GetTextRectangleHeight(HWND hWnd, int nWidth) {
 
 CSize CTextCtrl::GetTextRectangle(HWND hWnd, LPCTSTR sText) {
 	if (m_bBold) {
-		CPaintDC dc = CPaintDC(hWnd);
+		CClientDC dc(hWnd);
+		HFONT hOldFont = (HFONT)::GetCurrentObject(dc, OBJ_FONT);
 		CreateBoldFont(dc);
 		dc.SelectFont(m_hBoldFont);
 		CSize textlen;
 		dc.GetTextExtent(sText, (int)_tcslen(sText), &textlen);
-		dc.SelectStockFont(DEFAULT_GUI_FONT);
+		dc.SelectFont(hOldFont);
 		return CSize(textlen.cx + 1, textlen.cy);
 	} else {
 		return GetTextRect(hWnd, sText);
@@ -274,6 +287,15 @@ void CTextCtrl::Draw(CDC & dc, CRect position, bool bBlack) {
 // Subclass procedure 
 LRESULT APIENTRY CTextCtrl::EditSubclassProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) {
 	CTextCtrl* pThis = (CTextCtrl*)::GetProp(hwnd, WINPROP_THIS);
+	if (pThis == NULL) {
+		return ::DefWindowProc(hwnd, uMsg, wParam, lParam);
+	}
+	if (uMsg == WM_NCDESTROY) {
+		WNDPROC origProc = pThis->m_OrigEditProc;
+		::RemoveProp(hwnd, WINPROP_THIS);
+		::SetWindowLongPtr(hwnd, GWLP_WNDPROC, (LONG_PTR)origProc);
+		return ::CallWindowProc(origProc, hwnd, uMsg, wParam, lParam);
+	}
 	if (uMsg == WM_GETDLGCODE) {
 		return DLGC_WANTALLKEYS; // else we never get the ESC key...
 	} else if (uMsg == WM_KEYDOWN) {
@@ -444,7 +466,7 @@ void CButtonCtrl::PreDraw(CDC & dc, CRect position) {
 		memDCblack.CreateCompatibleDC(dc);
 		CBitmap bitmapBlack;
 		bitmapBlack.CreateCompatibleBitmap(dc, position.Width(), position.Height());
-		memDCblack.SelectBitmap(bitmapBlack);
+		HBITMAP hOldBmp = memDCblack.SelectBitmap(bitmapBlack);
 		memDCblack.FillRect(CRect(0, 0, position.Width(), position.Height()), (HBRUSH)::GetStockObject(BLACK_BRUSH));
 	
 		BLENDFUNCTION blendFunc;
@@ -453,6 +475,7 @@ void CButtonCtrl::PreDraw(CDC & dc, CRect position) {
 		blendFunc.SourceConstantAlpha = (unsigned char)(m_dimmingFactor*255 + 0.5f);
 		blendFunc.AlphaFormat = 0;
 		dc.AlphaBlend(position.left, position.top, position.Width(), position.Height(), memDCblack, 0, 0, position.Width(), position.Height(), blendFunc);
+		memDCblack.SelectBitmap(hOldBmp);
 	}
 }
 
@@ -515,9 +538,11 @@ CSliderDouble::CSliderDouble(CPanel* pPanel, LPCTSTR sName, int nSliderLen, doub
 	m_bNumberClicked = false;
 	m_bAllowPreviewAndReset = bAllowPreviewAndReset;
 
-	CPaintDC dc(m_pPanel->GetHWND());
+	CClientDC dc(m_pPanel->GetHWND());
+	HFONT hOldFont = (HFONT)::GetCurrentObject(dc, OBJ_FONT);
 	m_nNumberWidth = GetTextRect(dc, _T("--X.XX")).cx;
 	m_textSize = GetTextRect(dc, sName);
+	dc.SelectFont(hOldFont);
 	m_nSliderHeight = m_nNumberWidth/6;
 	m_nCheckHeight = pbEnable ? m_nNumberWidth/3 : 0;
 	m_nNameWidth = pbEnable ? m_textSize.cx + m_nCheckHeight + m_nCheckHeight/2 : m_textSize.cx;

@@ -12,7 +12,7 @@ CTooltip::CTooltip(HWND hWnd, const CUICtrl* pBoundCtrl, LPCTSTR sTooltip) :
 }
 
 CTooltip::CTooltip(HWND hWnd, const CUICtrl* pBoundCtrl, TooltipHandler ttHandler, void* pContext) :
-	m_hWnd(hWnd), m_pBoundCtrl(pBoundCtrl), m_TooltipRect(0, 0, 0, 0) {
+	m_hWnd(hWnd), m_pBoundCtrl(pBoundCtrl), m_TooltipRect(0, 0, 0, 0), m_oldRectBoundCtrl(0, 0, 0, 0) {
 	m_ttHandler = ttHandler;
 	m_pContext = pContext;
 }
@@ -80,6 +80,14 @@ CTooltipMgr::CTooltipMgr(HWND hWnd) {
 	m_bEnableTooltips = true;
 }
 
+CTooltipMgr::~CTooltipMgr() {
+	std::list<CTooltip*>::iterator iter;
+	for (iter = m_TooltipList.begin(); iter != m_TooltipList.end(); iter++) {
+		delete *iter;
+	}
+	m_TooltipList.clear();
+}
+
 void CTooltipMgr::OnMouseLButton(EMouseEvent eMouseEvent, int /*nX*/, int /*nY*/) {
 	if (eMouseEvent == MouseEvent_BtnDown) {
 		m_pBlockedTooltip = m_pMouseOnTooltip;
@@ -117,11 +125,15 @@ void CTooltipMgr::OnPaint(CDC & dc) {
 }
 
 void CTooltipMgr::AddTooltip(CUICtrl* pBoundCtrl, CTooltip* tooltip) {
-	std::list<CTooltip*>::const_iterator iter;
+	std::list<CTooltip*>::iterator iter;
 	for (iter = m_TooltipList.begin( ); iter != m_TooltipList.end( ); iter++ ) {
 		if ((*iter)->GetBoundCtrl() == pBoundCtrl) {
-			m_TooltipList.remove(*iter);
-			delete *iter;
+			CTooltip* pOldTooltip = *iter;
+			if (m_pActiveTooltip == pOldTooltip) m_pActiveTooltip = NULL;
+			if (m_pMouseOnTooltip == pOldTooltip) m_pMouseOnTooltip = NULL;
+			if (m_pBlockedTooltip == pOldTooltip) m_pBlockedTooltip = NULL;
+			m_TooltipList.erase(iter);
+			delete pOldTooltip;
 			break;
 		}
 	}

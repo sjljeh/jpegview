@@ -177,7 +177,7 @@ bool CImageProcPanelCtl::RenameCurrentFile(LPCTSTR sNewFileTitle) {
 	}
 
 	DWORD nAttributes = ::GetFileAttributes(sCurrentFileName);
-	if (nAttributes & FILE_ATTRIBUTE_READONLY) {
+	if (nAttributes != INVALID_FILE_ATTRIBUTES && (nAttributes & FILE_ATTRIBUTE_READONLY)) {
 		::MessageBox(m_pMainDlg->GetHWND(), CNLS::GetString(_T("The file is read-only!")), CNLS::GetString(_T("Can't rename file")), MB_OK | MB_ICONSTOP);
 		return false;
 	}
@@ -203,12 +203,14 @@ bool CImageProcPanelCtl::RenameCurrentFile(LPCTSTR sNewFileTitle) {
 		CString sError(CNLS::GetString(_T("Renaming file failed!")));
 		DWORD lastError = ::GetLastError();
 		LPTSTR lpMsgBuf = NULL;
-		::FormatMessage(FORMAT_MESSAGE_ALLOCATE_BUFFER | FORMAT_MESSAGE_FROM_SYSTEM, NULL, lastError,
+		::FormatMessage(FORMAT_MESSAGE_ALLOCATE_BUFFER | FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_IGNORE_INSERTS, NULL, lastError,
 			MAKELANGID(LANG_NEUTRAL, SUBLANG_DEFAULT), (LPTSTR) &lpMsgBuf, 0, NULL);
 		sError += _T("\n");
 		sError += CNLS::GetString(_T("Reason:")); sError += _T(" ");
-		sError += lpMsgBuf;
-		LocalFree(lpMsgBuf);
+		if (lpMsgBuf != NULL) {
+			sError += lpMsgBuf;
+			LocalFree(lpMsgBuf);
+		}
 		::MessageBox(m_pMainDlg->GetHWND(), sError, CNLS::GetString(_T("Can't rename file")), MB_OK | MB_ICONSTOP);
 		return false;
 	}

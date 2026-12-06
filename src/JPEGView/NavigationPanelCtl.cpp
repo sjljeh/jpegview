@@ -236,7 +236,7 @@ void CNavigationPanelCtl::DoNavPanelAnimation() {
 
 	if (bDoAnimation) {
 		CRect rectNavPanel = PanelRect();
-		CDC screenDC = m_pMainDlg->GetDC();
+		CClientDC screenDC(m_pMainDlg->GetHWND());
 		void* pDIBData = pCurrentImage->DIBPixelsLastProcessed(false);
 		if (pDIBData != NULL) {
 			if (m_pMemDCAnimation == NULL) {

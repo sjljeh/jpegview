@@ -119,12 +119,18 @@ void CRotationPanelCtl::EndTransforming() {
 }
 
 void CRotationPanelCtl::ApplyTransformation() {
+	if (CurrentImage() == NULL) {
+		return;
+	}
 	double rotation = m_dRotationLQ;
 	if (!CurrentImage()->IsClipboardImage() && !CurrentImage()->IsProcessedNoParamDB() && fabs(CurrentImage()->GetRotationParams().FreeRotation) > 0.009) {
 		rotation += 2 * 3.141592653 * CurrentImage()->GetRotationParams().FreeRotation / 360;
 		// there is already rotation applied - reload image with keeping parameters (this will reset the free rotation to zero and
 		// ignore any parameter DB value for free rotation)
 		m_pMainDlg->ReloadImage(true, false);
+		if (CurrentImage() == NULL) {
+			return;
+		}
 	}
 	if (!CurrentImage()->RotateOriginalPixels(rotation, m_bAutoCrop, m_bKeepAspectRatio)) {
 		::MessageBox(m_pMainDlg->GetHWND(), CNLS::GetString(_T("The operation failed because not enough memory is available!")),
@@ -133,12 +139,18 @@ void CRotationPanelCtl::ApplyTransformation() {
 }
 
 void CRotationPanelCtl::Reset() {
+	if (CurrentImage() == NULL) {
+		return;
+	}
 	m_dRotationLQ = m_dRotationBackup = -2 * 3.141592653 * CurrentImage()->GetRotationParams().FreeRotation / 360;
 	UpdatePanelTitle();
 	InvalidateMainDlg();
 }
 
 void CRotationPanelCtl::UpdatePanelTitle() {
+	if (CurrentImage() == NULL) {
+		return;
+	}
 	const int BUFF_SIZE = 24;
 	double dAngleDeg = CurrentImage()->GetRotationParams().FreeRotation + 360 * m_dRotationLQ / (2 * 3.141592653);
 	TCHAR buff[BUFF_SIZE];

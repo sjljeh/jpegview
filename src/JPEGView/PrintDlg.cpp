@@ -27,6 +27,8 @@ CPrintDlg::CPrintDlg(CPrintParameters* pPrintParameters, CPrintDialogEx* pPrintD
 	m_paperTypes = NULL;
 	m_paperSizes = NULL;
 	m_paperTrays = NULL;
+	m_numberOfPapers = 0;
+	m_numberOfTrays = 0;
 	m_blockUpdate = false;
 	m_lockPrinterDC = false;
 	m_dCurrentFixedPaperWidth = pPrintParameters->PrintWidth;
@@ -567,7 +569,10 @@ void CPrintDlg::SetupDataForCurrentPrinter() {
 	m_lockPrinterDC = true;
 
 	delete[] m_paperTypes;
+	m_paperTypes = NULL;
 	delete[] m_paperSizes;
+	m_paperSizes = NULL;
+	m_numberOfPapers = 0;
 	m_cbPaper.ResetContent();
 
 	LPCTSTR* paperNames = GetPaperNames(m_numberOfPapers, m_paperTypes, m_paperSizes);
@@ -575,7 +580,7 @@ void CPrintDlg::SetupDataForCurrentPrinter() {
 		for (int i = 0; i < m_numberOfPapers; i++) {
 			m_cbPaper.AddString(paperNames[i]);
 		}
-		delete (char*)paperNames;
+		delete[] (char*)paperNames;
 
 		int index;
 		if ((m_pDeviceMode->dmFields & DM_PAPERSIZE) != 0 && (index = GetIndexOfPaper(m_pDeviceMode->dmPaperSize)) >= 0) {
@@ -589,6 +594,8 @@ void CPrintDlg::SetupDataForCurrentPrinter() {
 	}
 
 	delete[] m_paperTrays;
+	m_paperTrays = NULL;
+	m_numberOfTrays = 0;
 	m_cbPaperTray.ResetContent();
 
 	LPCTSTR* trayNames = GetTrayNames(m_numberOfTrays, m_paperTrays);
@@ -596,7 +603,7 @@ void CPrintDlg::SetupDataForCurrentPrinter() {
 		for (int i = 0; i < m_numberOfTrays; i++) {
 			m_cbPaperTray.AddString(trayNames[i]);
 		}
-		delete (char*)trayNames;
+		delete[] (char*)trayNames;
 
 		if ((m_pDeviceMode->dmFields & DM_DEFAULTSOURCE) != 0) {
 			for (int i = 0; i < m_numberOfTrays; i++) {
@@ -629,27 +636,37 @@ void CPrintDlg::SetupDataForCurrentPrinter() {
 }
 
 LPCTSTR* CPrintDlg::GetPaperNames(int& numberOfPapers, WORD*& paperTypes, POINT*& paperSizes) {
+	numberOfPapers = 0;
+	paperTypes = NULL;
+	paperSizes = NULL;
 	if (m_pDeviceMode == NULL || m_printerName == NULL || m_portName == NULL) return NULL;
 	numberOfPapers = ::DeviceCapabilities(m_printerName, m_portName, DC_PAPERNAMES, NULL, m_pDeviceMode);
-	if (numberOfPapers <= 0) return NULL;
+	if (numberOfPapers <= 0) {
+		numberOfPapers = 0;
+		return NULL;
+	}
 
 	char* pBuffer = new char[sizeof(LPCTSTR)* numberOfPapers + sizeof(TCHAR)* 64 * numberOfPapers];
 	LPTSTR papersStart = (LPTSTR)(pBuffer + sizeof(LPCTSTR)* numberOfPapers);
 
 	if (::DeviceCapabilities(m_printerName, m_portName, DC_PAPERNAMES, papersStart, m_pDeviceMode) <= 0) {
 		delete[] pBuffer;
+		numberOfPapers = 0;
 		return NULL;
 	}
 
 	int numberOfEntries = ::DeviceCapabilities(m_printerName, m_portName, DC_PAPERS, NULL, m_pDeviceMode);
 	if (numberOfEntries != numberOfPapers) {
 		delete[] pBuffer;
+		numberOfPapers = 0;
 		return NULL;
 	}
 	paperTypes = new WORD[numberOfEntries];
 	if (::DeviceCapabilities(m_printerName, m_portName, DC_PAPERS, (LPWSTR)paperTypes, m_pDeviceMode) <= 0) {
 		delete[] pBuffer;
 		delete[] paperTypes;
+		paperTypes = NULL;
+		numberOfPapers = 0;
 		return NULL;
 	}
 
@@ -657,7 +674,10 @@ LPCTSTR* CPrintDlg::GetPaperNames(int& numberOfPapers, WORD*& paperTypes, POINT*
 	if (::DeviceCapabilities(m_printerName, m_portName, DC_PAPERSIZE, (LPWSTR)paperSizes, m_pDeviceMode) <= 0) {
 		delete[] pBuffer;
 		delete[] paperTypes;
+		paperTypes = NULL;
 		delete[] paperSizes;
+		paperSizes = NULL;
+		numberOfPapers = 0;
 		return NULL;
 	}
 
@@ -671,27 +691,36 @@ LPCTSTR* CPrintDlg::GetPaperNames(int& numberOfPapers, WORD*& paperTypes, POINT*
 }
 
 LPCTSTR* CPrintDlg::GetTrayNames(int& numberOfTrays, WORD*& paperTrays)  {
+	numberOfTrays = 0;
+	paperTrays = NULL;
 	if (m_pDeviceMode == NULL || m_printerName == NULL || m_portName == NULL) return NULL;
 	numberOfTrays = ::DeviceCapabilities(m_printerName, m_portName, DC_BINNAMES, NULL, m_pDeviceMode);
-	if (numberOfTrays <= 0) return NULL;
+	if (numberOfTrays <= 0) {
+		numberOfTrays = 0;
+		return NULL;
+	}
 
 	char* pBuffer = new char[sizeof(LPCTSTR)* numberOfTrays + sizeof(TCHAR)* 24 * numberOfTrays];
 	LPTSTR traysStart = (LPTSTR)(pBuffer + sizeof(LPCTSTR)* numberOfTrays);
 
 	if (::DeviceCapabilities(m_printerName, m_portName, DC_BINNAMES, traysStart, m_pDeviceMode) <= 0) {
 		delete[] pBuffer;
+		numberOfTrays = 0;
 		return NULL;
 	}
 
 	int numberOfEntries = ::DeviceCapabilities(m_printerName, m_portName, DC_BINS, NULL, m_pDeviceMode);
 	if (numberOfEntries != numberOfTrays) {
 		delete[] pBuffer;
+		numberOfTrays = 0;
 		return NULL;
 	}
 	paperTrays = new WORD[numberOfEntries];
 	if (::DeviceCapabilities(m_printerName, m_portName, DC_BINS, (LPWSTR)paperTrays, m_pDeviceMode) <= 0) {
 		delete[] pBuffer;
 		delete[] paperTrays;
+		paperTrays = NULL;
+		numberOfTrays = 0;
 		return NULL;
 	}
 
@@ -705,6 +734,7 @@ LPCTSTR* CPrintDlg::GetTrayNames(int& numberOfTrays, WORD*& paperTrays)  {
 }
 
 int CPrintDlg::GetIndexOfPaper(WORD paper) {
+	if (m_paperTypes == NULL) return -1;
 	for (int i = 0; i < m_numberOfPapers; i++) {
 		if (paper == m_paperTypes[i]) {
 			return i;

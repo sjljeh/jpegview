@@ -79,16 +79,16 @@ LRESULT CManageOpenWithDlg::OnCloseDialog(WORD /*wNotifyCode*/, WORD /*wID*/, HW
 		m_btnDelete.EnableWindow(TRUE);
 		m_lbMenuEntries.EnableWindow(TRUE);
 		
-		TCHAR title[127];
-		int numChars = m_edtTitle.GetLine(0, (LPTSTR)title, 127);
+		TCHAR title[129];
+		int numChars = m_edtTitle.GetLine(0, (LPTSTR)title, 128);
 		title[numChars] = 0;
 		
 		TCHAR application[MAX_PATH + 1];
 		numChars = m_edtApplication.GetLine(0, (LPTSTR)application, MAX_PATH);
 		application[numChars] = 0;
 
-		TCHAR shortcut[63];
-		numChars = m_edtShortcut.GetLine(0, (LPTSTR)shortcut, 63);
+		TCHAR shortcut[65];
+		numChars = m_edtShortcut.GetLine(0, (LPTSTR)shortcut, 64);
 		shortcut[numChars] = 0;
 
 		CString keyCode;
@@ -244,11 +244,14 @@ CUserCommand* CManageOpenWithDlg::GetSelectedCommand() {
 }
 
 void CManageOpenWithDlg::EnableDisableSaveButton() {
-	TCHAR buffer[64];
+	TCHAR buffer[65];
 	bool isValid = m_edtTitle.GetLine(0, (LPTSTR)buffer, 16) > 0 && m_edtApplication.GetLine(0, (LPTSTR)buffer, 16) > 0;
-	if (isValid && m_edtShortcut.GetLine(0, (LPTSTR)buffer, 64) > 0) {
-		buffer[63] = 0;
-		isValid = CKeyMap::GetVirtualKeyCode(buffer) > 0;
+	if (isValid) {
+		int nLen = m_edtShortcut.GetLine(0, (LPTSTR)buffer, 64);
+		if (nLen > 0) {
+			buffer[nLen] = 0;
+			isValid = CKeyMap::GetVirtualKeyCode(buffer) > 0;
+		}
 	}
 	m_btnClose.EnableWindow(isValid);
 }

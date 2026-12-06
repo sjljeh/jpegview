@@ -208,6 +208,7 @@ CMainDlg::CMainDlg(bool bForceFullScreen) {
 	CHistogramCorr::SetContrastCorrectionStrength((float)sp.AutoContrastAmount());
 	CHistogramCorr::SetBrightnessCorrectionStrength((float)sp.AutoBrightnessAmount());
 
+	m_pDirectoryWatcher = NULL;
 	m_pFileList = NULL;
 	m_pJPEGProvider = NULL;
 	m_pCurrentImage = NULL;
@@ -290,11 +291,14 @@ CMainDlg::~CMainDlg() {
 	delete m_pFileList;
 	if (m_pJPEGProvider != NULL) delete m_pJPEGProvider;
 	delete m_pImageProcParams;
+	delete m_pImageProcParams2;
 	delete m_pImageProcParamsKept;
 	delete m_pZoomNavigatorCtl;
 	delete m_pCropCtl;
 	delete m_pPanelMgr; // this will delete all panel controllers and all panels
 	delete m_pKeyMap;
+	delete m_pPrintImage;
+	delete m_pHelpDlg;
 }
 
 void CMainDlg::SetStartupInfo(LPCTSTR sStartupFile, int nAutostartSlideShow, Helpers::ESorting eSorting, Helpers::ETransitionEffect eEffect, 
@@ -310,7 +314,7 @@ LRESULT CMainDlg::OnInitDialog(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM /*lParam
 	UpdateWindowTitle();
 
 	// set the scaling of the screen (DPI) compared to 96 DPI (design value)
-	CPaintDC dc(this->m_hWnd);
+	CClientDC dc(this->m_hWnd);
 	HelpersGUI::ScreenScaling = ::GetDeviceCaps(dc, LOGPIXELSX)/96.0f;
 
 	::SetClassLongPtr(m_hWnd, GCLP_HCURSOR, NULL);
@@ -539,7 +543,7 @@ LRESULT CMainDlg::OnPaint(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM /*lParam*/, B
 	memDCMgr.IncludeIntoClippingRegion(dc, excludedClippingRects);
 
 	// paint zoom navigator
-	CTrapezoid trapezoid = m_pTiltCorrectionPanelCtl->IsVisible() ? m_pTiltCorrectionPanelCtl->GetCurrentTrapezoid(CZoomNavigator::GetNavigatorRect(m_pCurrentImage, m_pImageProcPanelCtl->PanelRect(), m_pNavPanelCtl->PanelRect()).Size()) : CTrapezoid();
+	CTrapezoid trapezoid = (m_pCurrentImage != NULL && m_pTiltCorrectionPanelCtl->IsVisible()) ? m_pTiltCorrectionPanelCtl->GetCurrentTrapezoid(CZoomNavigator::GetNavigatorRect(m_pCurrentImage, m_pImageProcPanelCtl->PanelRect(), m_pNavPanelCtl->PanelRect()).Size()) : CTrapezoid();
 	m_pZoomNavigatorCtl->OnPaint(dc, visRectZoomNavigator, m_pImageProcParams,
 		CreateProcessingFlags(!m_pRotationPanelCtl->IsVisible() && !m_pTiltCorrectionPanelCtl->IsVisible(), m_bAutoContrast, false, m_bLDC, false, m_bLandscapeMode), 
 		m_pRotationPanelCtl->IsVisible() ? m_pRotationPanelCtl->GetLQRotationAngle() : 0.0, 
@@ -635,7 +639,7 @@ void CMainDlg::BlendBlackRect(CDC & targetDC, CPanel& panel, float fBlendFactor)
 	memDCPanel.CreateCompatibleDC(targetDC);
 	CBitmap bitmapPanel;
 	bitmapPanel.CreateCompatibleBitmap(targetDC, nW, nH);
-	memDCPanel.SelectBitmap(bitmapPanel);
+	HBITMAP hOldBmp = memDCPanel.SelectBitmap(bitmapPanel);
 	memDCPanel.FillSolidRect(0, 0, nW, nH, RGB(0, 0, 1)); // nVidia workaround: blending pure black has a bug
 	
 	BLENDFUNCTION blendFunc{};
@@ -643,6 +647,7 @@ void CMainDlg::BlendBlackRect(CDC & targetDC, CPanel& panel, float fBlendFactor)
 	blendFunc.SourceConstantAlpha = (unsigned char)(fBlendFactor*255 + 0.5f);
 	blendFunc.AlphaFormat = 0;
 	targetDC.AlphaBlend(panel.PanelRect().left, panel.PanelRect().top, nW, nH, memDCPanel, 0, 0, nW, nH, blendFunc);
+	memDCPanel.SelectBitmap(hOldBmp);
 }
 
 void CMainDlg::DisplayErrors(CJPEGImage* pCurrentImage, const CRect& clientRect, CDC& dc) {
@@ -713,9 +718,9 @@ LRESULT CMainDlg::OnGetMinMaxInfo(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM lPara
 LRESULT CMainDlg::OnAnotherInstanceStarted(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM lParam, BOOL& bHandled) {
 	bHandled = FALSE;
 	COPYDATASTRUCT* pData = (COPYDATASTRUCT*)lParam;
-	if (pData != NULL && pData->dwData == KEY_MAGIC && pData->cbData > 0 && 
+	if (pData != NULL && pData->dwData == KEY_MAGIC && pData->lpData != NULL && pData->cbData >= sizeof(TCHAR) && 
 		((m_bFullScreenMode && CSettingsProvider::This().SingleFullScreenInstance()) || CSettingsProvider::This().SingleInstance())) {
-		m_sStartupFile = CString((LPCTSTR)pData->lpData, pData->cbData / sizeof(TCHAR) - 1);
+		m_sStartupFile = CString((LPCTSTR)pData->lpData, (int)(pData->cbData / sizeof(TCHAR) - 1));
 		::PostMessage(m_hWnd, WM_LOAD_FILE_ASYNCH, 0, KEY_MAGIC);
 		bHandled = TRUE;
 		return KEY_MAGIC;
@@ -1024,12 +1029,15 @@ LRESULT CMainDlg::OnGetDlgCode(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM /*lParam
 
 LRESULT CMainDlg::OnImageLoadCompleted(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM lParam, BOOL& /*bHandled*/) {
 	// route to JPEG provider
-	m_pJPEGProvider->OnImageLoadCompleted((int)lParam);
+	if (m_pJPEGProvider != NULL) {
+		m_pJPEGProvider->OnImageLoadCompleted((int)lParam);
+	}
 	return 0;
 }
 
 LRESULT CMainDlg::OnDisplayedFileChangedOnDisk(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM /*lParam*/, BOOL& /*bHandled*/) {
-	if (CSettingsProvider::This().ReloadWhenDisplayedImageChanged() && m_pCurrentImage != NULL && !m_pCurrentImage->IsClipboardImage() &&
+	if (CSettingsProvider::This().ReloadWhenDisplayedImageChanged() && !m_pPanelMgr->IsModalPanelShown() &&
+		m_pCurrentImage != NULL && !m_pCurrentImage->IsClipboardImage() &&
 		m_pFileList != NULL && m_pFileList->CanOpenCurrentFileForReading()) {
 		ExecuteCommand(IDM_RELOAD);
 	}
@@ -1046,14 +1054,17 @@ LRESULT CMainDlg::OnActiveDirectoryFilelistChanged(UINT /*uMsg*/, WPARAM /*wPara
 
 LRESULT CMainDlg::OnDropFiles(UINT /*uMsg*/, WPARAM wParam, LPARAM /*lParam*/, BOOL& /*bHandled*/) {
 	HDROP hDrop = (HDROP) wParam;
-	if (hDrop != NULL && !m_pPanelMgr->IsModalPanelShown()) {
-		const int BUFF_SIZE = 512;
-		TCHAR buff[BUFF_SIZE];
-		if (::DragQueryFile(hDrop, 0, (LPTSTR) &buff, BUFF_SIZE - 1) > 0) {
-			if (::GetFileAttributes(buff) & FILE_ATTRIBUTE_DIRECTORY) {
-				_tcsncat_s(buff, BUFF_SIZE, _T("\\"), BUFF_SIZE);
+	if (hDrop != NULL) {
+		if (!m_pPanelMgr->IsModalPanelShown()) {
+			const int BUFF_SIZE = 512;
+			TCHAR buff[BUFF_SIZE];
+			if (::DragQueryFile(hDrop, 0, (LPTSTR) &buff, BUFF_SIZE - 1) > 0) {
+				DWORD attrs = ::GetFileAttributes(buff);
+				if (attrs != INVALID_FILE_ATTRIBUTES && (attrs & FILE_ATTRIBUTE_DIRECTORY)) {
+					_tcsncat_s(buff, BUFF_SIZE, _T("\\"), _TRUNCATE);
+				}
+				OpenFile(buff, false);
 			}
-			OpenFile(buff, false);
 		}
 		::DragFinish(hDrop);
 	}
@@ -1076,11 +1087,11 @@ LRESULT CMainDlg::OnTimer(UINT /*uMsg*/, WPARAM wParam, LPARAM /*lParam*/, BOOL&
 		}
 		// Goto next image if no other messages to process are pending
 		if (!::PeekMessage(&msg, this->m_hWnd, 0, 0, PM_NOREMOVE)) {
-			int nRealDisplayTimeMs = ::GetTickCount() - m_nLastSlideShowImageTickCount;
+			DWORD nRealDisplayTimeMs = ::GetTickCount() - m_nLastSlideShowImageTickCount;
 			if (m_nCurrentTimeout > 250 && wParam == SLIDESHOW_TIMER_EVENT_ID) {
-				if (m_nCurrentTimeout - nRealDisplayTimeMs > 100) {
+				if (nRealDisplayTimeMs < (DWORD)m_nCurrentTimeout && (DWORD)m_nCurrentTimeout - nRealDisplayTimeMs > 100) {
 					// restart timer
-					::Sleep(m_nCurrentTimeout - nRealDisplayTimeMs);
+					::Sleep((DWORD)m_nCurrentTimeout - nRealDisplayTimeMs);
 					::KillTimer(this->m_hWnd, SLIDESHOW_TIMER_EVENT_ID);
 					::SetTimer(this->m_hWnd, SLIDESHOW_TIMER_EVENT_ID, m_nCurrentTimeout, NULL);
 				}
@@ -1420,22 +1431,25 @@ void CMainDlg::ExecuteCommand(int nCommand) {
 		case IDM_MOVE_TO_RECYCLE_BIN_CONFIRM_PERMANENT_DELETE:
 			MouseOn();
 			if (m_pCurrentImage != NULL && m_pFileList != NULL && !m_pCurrentImage->IsClipboardImage() && sp.AllowFileDeletion()) {
-				LPCTSTR currentFileName = CurrentFileName(false);
-				bool noConfirmation = nCommand == IDM_MOVE_TO_RECYCLE_BIN ||
-					(nCommand == IDM_MOVE_TO_RECYCLE_BIN_CONFIRM_PERMANENT_DELETE && CFileList::DriveHasRecycleBin(currentFileName));
-				if (noConfirmation ||
-					IDYES == ::MessageBox(m_hWnd, CString(CNLS::GetString(_T("Do you really want to delete the current image file on disk?"))) + _T("\n") + currentFileName, CNLS::GetString(_T("Confirm")), MB_YESNOCANCEL | MB_ICONWARNING)) {
-					CFileList* fileListOfDeletedImage = m_pFileList;
-					GotoImage(POS_AwayFromCurrent, NO_REQUEST);
-					if (m_pFileList->DeleteFile(currentFileName)) {
-						fileListOfDeletedImage->Reload(NULL, false);
-						m_pFileList->DeleteHistory(true);
-						Invalidate();
-						GotoImage(POS_Current);
-					} else {
-						Invalidate();
-						if (m_pFileList->Current() == NULL) GotoImage(POS_First);
-						else GotoImage(POS_Previous);
+				LPCTSTR lpCurrentFileName = CurrentFileName(false);
+				if (lpCurrentFileName != NULL) {
+					CString currentFileName(lpCurrentFileName);
+					bool noConfirmation = nCommand == IDM_MOVE_TO_RECYCLE_BIN ||
+						(nCommand == IDM_MOVE_TO_RECYCLE_BIN_CONFIRM_PERMANENT_DELETE && CFileList::DriveHasRecycleBin(currentFileName));
+					if (noConfirmation ||
+						IDYES == ::MessageBox(m_hWnd, CString(CNLS::GetString(_T("Do you really want to delete the current image file on disk?"))) + _T("\n") + currentFileName, CNLS::GetString(_T("Confirm")), MB_YESNOCANCEL | MB_ICONWARNING)) {
+						CFileList* fileListOfDeletedImage = m_pFileList;
+						GotoImage(POS_AwayFromCurrent, NO_REQUEST);
+						if (m_pFileList->DeleteFile(currentFileName)) {
+							fileListOfDeletedImage->Reload(NULL, false);
+							m_pFileList->DeleteHistory(true);
+							Invalidate();
+							GotoImage(POS_Current);
+						} else {
+							Invalidate();
+							if (m_pFileList->Current() == NULL) GotoImage(POS_First);
+							else GotoImage(POS_Previous);
+						}
 					}
 				}
 			}
@@ -1755,7 +1769,7 @@ void CMainDlg::ExecuteCommand(int nCommand) {
 				SetCurrentWindowStyle();
 
 				HICON hIconSmall = (HICON)::LoadImage(_Module.GetResourceInstance(), MAKEINTRESOURCE(IDR_MAINFRAME), 
-					IMAGE_ICON, ::GetSystemMetrics(SM_CXSMICON), ::GetSystemMetrics(SM_CYSMICON), LR_DEFAULTCOLOR);
+					IMAGE_ICON, ::GetSystemMetrics(SM_CXSMICON), ::GetSystemMetrics(SM_CYSMICON), LR_DEFAULTCOLOR | LR_SHARED);
 				SetIcon(hIconSmall, FALSE);
 				CRect defaultWindowRect = CMultiMonitorSupport::GetDefaultWindowRect();
 				double dZoom = -1;
@@ -2024,11 +2038,10 @@ void CMainDlg::ExecuteCommand(int nCommand) {
 			if (m_pCurrentImage != NULL && m_pFileList->CurrentDirectory() != NULL) {
 				MouseOn();
 				EXIFHelpers::EXIFResult result = EXIFHelpers::SetModificationDateToEXIFAllFiles(m_pFileList->CurrentDirectory());
-				TCHAR buff1[128];
-				_stprintf_s(buff1, 128, CNLS::GetString(_T("Number of JPEG files in folder: %d")), result.NumberOfSucceededFiles + result.NumberOfFailedFiles);
-				TCHAR buff2[256];
-				_stprintf_s(buff2, 256, CNLS::GetString(_T("EXIF date successfully set on %d images, failed on %d images")), result.NumberOfSucceededFiles, result.NumberOfFailedFiles);
-				::MessageBox(m_hWnd, CString(buff1) + _T('\n') + buff2, _T(JPEGVIEW_TITLE), MB_OK | MB_ICONINFORMATION);
+				CString sMsg1, sMsg2;
+				sMsg1.Format(CNLS::GetString(_T("Number of JPEG files in folder: %d")), result.NumberOfSucceededFiles + result.NumberOfFailedFiles);
+				sMsg2.Format(CNLS::GetString(_T("EXIF date successfully set on %d images, failed on %d images")), result.NumberOfSucceededFiles, result.NumberOfFailedFiles);
+				::MessageBox(m_hWnd, sMsg1 + _T('\n') + sMsg2, _T(JPEGVIEW_TITLE), MB_OK | MB_ICONINFORMATION);
 				m_pFileList->Reload();
 				if (m_pEXIFDisplayCtl->IsActive()) {
 					this->Invalidate(FALSE);
@@ -2123,7 +2136,11 @@ LONG CMainDlg::SetCurrentWindowStyle() {
 
 
 void CMainDlg::ExploreFile() {
-	PIDLIST_ABSOLUTE pidl = ILCreateFromPath(CurrentFileName(false));
+	LPCTSTR fileName = CurrentFileName(false);
+	if (fileName == NULL) {
+		return;
+	}
+	PIDLIST_ABSOLUTE pidl = ILCreateFromPath(fileName);
 	if (pidl) {
 		// https://docs.microsoft.com/en-us/windows/win32/api/shlobj_core/nf-shlobj_core-shopenfolderandselectitems
 		SHOpenFolderAndSelectItems(pidl, 0, 0, 0);
@@ -2310,7 +2327,11 @@ void CMainDlg::HandleUserCommands(uint32 virtualKeyCode) {
 
 void CMainDlg::ExecuteUserCommand(CUserCommand* pUserCommand) {
 	MouseOn();
-	LPCTSTR sCurrentFileName = CurrentFileName(false);
+	LPCTSTR lpCurrentFileName = CurrentFileName(false);
+	if (lpCurrentFileName == NULL) {
+		return;
+	}
+	CString sCurrentFileName(lpCurrentFileName);
 	if (pUserCommand != NULL && pUserCommand->CanExecute(this->m_hWnd, sCurrentFileName)) {
 		bool bReloadCurrent = false;
 		// First go to next, then execute the command and reload current file.
@@ -3026,7 +3047,7 @@ void CMainDlg::AfterNewImageLoaded(bool bSynchronize, bool bAfterStartup, bool n
 				m_pImageProcParams->LightenShadows = m_pImageProcParamsKept->LightenShadows;
 			}
 			if (m_bKeepParams) {
-				m_nRotation = m_pCurrentImage->GetInitialRotation() + m_nUserRotation;
+				m_nRotation = (m_pCurrentImage->GetInitialRotation() + m_nUserRotation) % 360;
 			}
 		}
 		if (!bAfterStartup && !m_bIsAnimationPlaying && !noAdjustWindow) {
@@ -3331,12 +3352,12 @@ void CMainDlg::AnimateTransition() {
 
 	// paint to memory DC
 	int nW = m_clientRect.Width(), nH = m_clientRect.Height();
-	CDC paintDC(::GetDC(m_hWnd));
+	CClientDC paintDC(m_hWnd);
 	CDC memDC;
 	memDC.CreateCompatibleDC(paintDC);
 	CBitmap memDCBitmap;
 	memDCBitmap.CreateCompatibleBitmap(paintDC, nW, nH);
-	memDC.SelectBitmap(memDCBitmap);
+	HBITMAP hOldBmp = memDC.SelectBitmap(memDCBitmap);
 	PaintToDC(memDC);
 
 	int nSteps = max(1, (m_nTransitionTime + 20) / nFrameTimeMs);
@@ -3457,9 +3478,11 @@ void CMainDlg::AnimateTransition() {
 		if (::PeekMessage(&msg, m_hWnd, WM_KEYFIRST, WM_KEYLAST, PM_NOREMOVE)) break;
 		if (::PeekMessage(&msg, m_hWnd, WM_CONTEXTMENU, WM_CONTEXTMENU, PM_NOREMOVE)) break;
 	}
+	memDC.SelectBitmap(hOldBmp);
 }
 
 void CMainDlg::CleanupAndTerminate() {
+	CloseHelpDlg();
 	StopMovieMode();
 	StopAnimation();
 	delete m_pJPEGProvider; // delete this early to properly shut down the loading threads
@@ -3486,16 +3509,17 @@ void CMainDlg::StartAnimation() {
 	m_pNavPanelCtl->EndNavPanelAnimation();
 	m_nLastSlideShowImageTickCount = ::GetTickCount();
 	m_nLastAnimationOffset = 0;
-	m_nExpectedNextAnimationTickCount = ::GetTickCount() + nNewFrameTime;
+	m_nExpectedNextAnimationTickCount = ::GetTickCount() + (DWORD)nNewFrameTime;
 }
 
 void CMainDlg::AdjustAnimationFrameTime() {
 	// restart timer with new frame time
 	::KillTimer(this->m_hWnd, ANIMATION_TIMER_EVENT_ID);
-	m_nLastAnimationOffset += ::GetTickCount() - m_nExpectedNextAnimationTickCount;
-	m_nLastAnimationOffset = min(m_nLastAnimationOffset, max(100, m_pCurrentImage->FrameTimeMs())); // prevent offset from getting too big
+	int nDelta = (int)(::GetTickCount() - m_nExpectedNextAnimationTickCount);
+	int nMaxOffset = max(100, m_pCurrentImage->FrameTimeMs());
+	m_nLastAnimationOffset = max(-nMaxOffset, min(nMaxOffset, m_nLastAnimationOffset + nDelta)); // prevent offset from getting too big
 	int nNewFrameTime = max(10, m_pCurrentImage->FrameTimeMs() - max(0, m_nLastAnimationOffset));
-	m_nExpectedNextAnimationTickCount = ::GetTickCount() + max(10, m_pCurrentImage->FrameTimeMs());
+	m_nExpectedNextAnimationTickCount = ::GetTickCount() + (DWORD)max(10, m_pCurrentImage->FrameTimeMs());
 	::SetTimer(this->m_hWnd, ANIMATION_TIMER_EVENT_ID, nNewFrameTime, NULL);
 }
 

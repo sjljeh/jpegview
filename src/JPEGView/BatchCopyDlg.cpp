@@ -39,7 +39,10 @@ static CString MakeAbsolutePath(LPCTSTR strFileName, LPCTSTR strDirectory) {
 	CString strRelDirectory(strFullName, nIndexFileTitle);
 	LPTSTR notUsed;
 	TCHAR buffFullPathName[MAX_PATH];
-	::GetFullPathName(strRelDirectory, MAX_PATH, buffFullPathName, &notUsed);
+	DWORD nLen = ::GetFullPathName(strRelDirectory, MAX_PATH, buffFullPathName, &notUsed);
+	if (nLen == 0 || nLen >= MAX_PATH) {
+		return strFullName;
+	}
 	return CString(buffFullPathName) + _T('\\') + ((LPCTSTR)strFullName + nIndexFileTitle + 1);
 }
 
@@ -241,10 +244,12 @@ LRESULT CBatchCopyDlg::OnRename(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndC
 				strError += _T("\n");
 				strError += CNLS::GetString(_T("Reason:")); strError += _T(" ");
 				LPTSTR lpMsgBuf = NULL;
-				::FormatMessage(FORMAT_MESSAGE_ALLOCATE_BUFFER | FORMAT_MESSAGE_FROM_SYSTEM, NULL, lastError,
+				::FormatMessage(FORMAT_MESSAGE_ALLOCATE_BUFFER | FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_IGNORE_INSERTS, NULL, lastError,
 					MAKELANGID(LANG_NEUTRAL, SUBLANG_DEFAULT), (LPTSTR) &lpMsgBuf, 0, NULL);
-				strError += lpMsgBuf;
-				LocalFree(lpMsgBuf);
+				if (lpMsgBuf != NULL) {
+					strError += lpMsgBuf;
+					LocalFree(lpMsgBuf);
+				}
 				strError += _T("\n");
 				strError += CNLS::GetString(_T("Continue rename/copy?"));
 				if (IDNO == ::MessageBox(NULL, strError, CNLS::GetString(_T("Error during rename/copy")), MB_YESNO | MB_ICONSTOP)) {
@@ -332,9 +337,8 @@ int CBatchCopyDlg::CreateItemList() {
 }
 
 CString CBatchCopyDlg::GetPatternText() {
-	TCHAR strPattern[MAX_PATH];
-	((short*)strPattern)[0] = MAX_PATH;
-	int numChars = m_edtPattern.GetLine(0, strPattern);
+	TCHAR strPattern[MAX_PATH + 1];
+	int numChars = m_edtPattern.GetLine(0, strPattern, MAX_PATH);
 	strPattern[numChars] = 0;
 	return CString(strPattern);
 }
@@ -348,7 +352,10 @@ bool CBatchCopyDlg::IsCopyNeeded(LPCTSTR strName, LPCTSTR strDirectory) {
 	}
 	LPTSTR notUsed;
 	TCHAR buffFullPathName[MAX_PATH];
-	::GetFullPathName(strDirectory, MAX_PATH, buffFullPathName, &notUsed);
+	DWORD nLen = ::GetFullPathName(strDirectory, MAX_PATH, buffFullPathName, &notUsed);
+	if (nLen == 0 || nLen >= MAX_PATH) {
+		return true;
+	}
 	int nPathLen = (int)(_tcsrchr(strNewName, _T('\\')) - strNewName);
 	return _tcsnicmp(strNewName, buffFullPathName, nPathLen) != 0;
 }

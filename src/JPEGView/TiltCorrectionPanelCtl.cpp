@@ -27,8 +27,11 @@ CTiltCorrectionPanelCtl::CTiltCorrectionPanelCtl(CMainDlg* pMainDlg, CPanel* pIm
 
 CTrapezoid CTiltCorrectionPanelCtl::GetCurrentTrapezoid(CSize targetSize) {
 	CSize fullImageSize = targetSize;
+	if (CurrentImage() == NULL) {
+		return CTrapezoid();
+	}
 	CSize origImageSize = CurrentImage()->OrigSize();
-	float fFactorX = ((float)(fullImageSize.cx - 1))/(origImageSize.cx - 1);
+	float fFactorX = (origImageSize.cx > 1) ? ((float)(fullImageSize.cx - 1))/(origImageSize.cx - 1) : 1.0f;
 	float fLeftDeltaX = m_fLeftDeltaX * fFactorX;
 	float fRightDeltaX = m_fRightDeltaX * fFactorX;
 	return CTrapezoid(roundToInt(fLeftDeltaX), roundToInt(fRightDeltaX + fullImageSize.cx - 1),
@@ -71,7 +74,8 @@ void CTiltCorrectionPanelCtl::DoTransforming() {
 		int nDeltaY = m_nMouseY - m_nStartY;
 		m_nStartX = m_nMouseX;
 		m_nStartY = m_nMouseY;
-		float fFactorX = ((float)(CurrentImage()->OrigWidth() - 1))/(m_pMainDlg->VirtualImageSize().cx - 1);
+		int nVirtCx = m_pMainDlg->VirtualImageSize().cx;
+		float fFactorX = (nVirtCx > 1) ? ((float)(CurrentImage()->OrigWidth() - 1))/(nVirtCx - 1) : 1.0f;
 		if (m_eClickPosition == CP_Left) {
 			m_fLeftDeltaX += nDeltaX * m_fScale * fFactorX;
 		} else if (m_eClickPosition == CP_Right) {
@@ -93,6 +97,9 @@ void CTiltCorrectionPanelCtl::EndTransforming() {
 }
 
 void CTiltCorrectionPanelCtl::ApplyTransformation() {
+	if (CurrentImage() == NULL) {
+		return;
+	}
 	if (!CurrentImage()->TrapezoidOriginalPixels(GetCurrentTrapezoid(CurrentImage()->OrigSize()), m_bAutoCrop, m_bKeepAspectRatio)) {
 		::MessageBox(m_pMainDlg->GetHWND(), CNLS::GetString(_T("The operation failed because not enough memory is available!")),
 			_T("JPEGView"), MB_ICONSTOP | MB_OK);

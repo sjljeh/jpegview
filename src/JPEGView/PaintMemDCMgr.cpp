@@ -8,11 +8,15 @@ CPaintMemDCMgr::CPaintMemDCMgr(CPaintDC& paintDC) : m_paintDC(paintDC) {
 	m_nNumElems = 0;
 	for (int i = 0; i < MAX_REGIONS_CPaintMemDCMgr; i++) {
 		m_managedRegions[i].MemoryDC = CDC();
+		m_managedRegions[i].OffscreenBitmap = NULL;
 	}
 }
 
 CPaintMemDCMgr::~CPaintMemDCMgr() {
 	for (int i = 0; i < m_nNumElems; i++) {
+		if (m_managedRegions[i].MemoryDC.m_hDC != NULL) {
+			m_managedRegions[i].MemoryDC.DeleteDC();
+		}
 		if (m_managedRegions[i].OffscreenBitmap != NULL) {
 			::DeleteObject(m_managedRegions[i].OffscreenBitmap);
 		}
@@ -47,7 +51,7 @@ HBITMAP CPaintMemDCMgr::PrepareRectForMemDCPainting(CDC & memDC, CDC & paintDC, 
 	memDCBitmap.CreateCompatibleBitmap(paintDC, rect.Width(), rect.Height());
 	memDC.SelectBitmap(memDCBitmap);
 	memDC.FillRect(CRect(0, 0, rect.Width(), rect.Height()), backBrush);
-	return memDCBitmap.m_hBitmap;
+	return memDCBitmap.Detach();
 }
 
 // Blits the DIB data section to target DC using dimming (blending with a black bitmap)
@@ -65,7 +69,7 @@ void CPaintMemDCMgr::BitBltBlended(CDC & dc, CDC & paintDC, const CSize& dcSize,
 	memDCblack.CreateCompatibleDC(paintDC);
 	CBitmap bitmapBlack;
 	bitmapBlack.CreateCompatibleBitmap(paintDC, nW, nH);
-	memDCblack.SelectBitmap(bitmapBlack);
+	HBITMAP hOldBmp = memDCblack.SelectBitmap(bitmapBlack);
 	memDCblack.FillRect(CRect(0, 0, nW, nH), (HBRUSH)::GetStockObject(BLACK_BRUSH));
 	
 	dc.SetDIBitsToDevice(dibStart.x, dibStart.y, 
@@ -76,6 +80,7 @@ void CPaintMemDCMgr::BitBltBlended(CDC & dc, CDC & paintDC, const CSize& dcSize,
 	blendFunc.SourceConstantAlpha = (unsigned char)(fDimFactor*255 + 0.5f);
 	blendFunc.AlphaFormat = 0;
 	dc.AlphaBlend(0, 0, nW, nH, memDCblack, 0, 0, nW, nH, blendFunc);
+	memDCblack.SelectBitmap(hOldBmp);
 }
 
 // Blits the DIB data section to target DC using blending with painted version of given panel
@@ -92,7 +97,7 @@ void CPaintMemDCMgr::BitBltBlended(CDC & dc, CDC & paintDC, const CSize& dcSize,
 	memDCPanel.CreateCompatibleDC(paintDC);
 	CBitmap bitmapPanel;
 	bitmapPanel.CreateCompatibleBitmap(paintDC, nW, nH);
-	memDCPanel.SelectBitmap(bitmapPanel);
+	HBITMAP hOldBmp = memDCPanel.SelectBitmap(bitmapPanel);
 	memDCPanel.BitBlt(0, 0, nW, nH, dc, 0, 0, SRCCOPY);
 	panel.OnPaint(memDCPanel, offsetPanel);
 	
@@ -101,6 +106,7 @@ void CPaintMemDCMgr::BitBltBlended(CDC & dc, CDC & paintDC, const CSize& dcSize,
 	blendFunc.SourceConstantAlpha = (unsigned char)(fBlendFactor*255 + 0.5f);
 	blendFunc.AlphaFormat = 0;
 	dc.AlphaBlend(0, 0, nW, nH, memDCPanel, 0, 0, nW, nH, blendFunc);
+	memDCPanel.SelectBitmap(hOldBmp);
 }
 
 CRect CPaintMemDCMgr::CreatePanelRegion(CPanel* pPanel, float fDimFactor, bool bBlendPanel) {

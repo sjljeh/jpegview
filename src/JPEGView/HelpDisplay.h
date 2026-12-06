@@ -23,22 +23,24 @@ public:
 private:
 
 	struct TextLine {
-		TextLine(COLORREF color, COLORREF colorinfo, LPCTSTR key, LPCTSTR info, LPCTSTR help) {
-			Color = color;
-			ColorInfo = colorinfo;
-			Key = key;
-			Info = info;
-			Help = help;
+		TextLine(COLORREF color, COLORREF colorinfo, LPCTSTR key, LPCTSTR info, LPCTSTR help)
+			: Color(color), ColorInfo(colorinfo),
+			  Key(key != NULL ? key : _T("")),
+			  Info(info != NULL ? info : _T("")),
+			  Help(help != NULL ? help : _T("")),
+			  HasInfo(info != NULL),
+			  HasHelp(help != NULL) {
 		}
 
 		COLORREF Color;
 		COLORREF ColorInfo;
-		LPCTSTR Key;
-		LPCTSTR Info;
-		LPCTSTR Help;
+		CString Key;
+		CString Info;
+		CString Help;
+		bool HasInfo;
+		bool HasHelp;
 	};
 
-	LPCTSTR CopyStr(LPCTSTR str);
 	void AddTextLine(COLORREF color, COLORREF colorinfo, LPCTSTR key, LPCTSTR info, LPCTSTR help);
 
 	float m_fScaling;
@@ -48,6 +50,4 @@ private:
 	int m_nSizeX;
 	int m_nSizeY;
 	int m_nIncY;
-	TCHAR* m_pTextBuffStart;
-	int m_nTextBuffIndex;
 };
