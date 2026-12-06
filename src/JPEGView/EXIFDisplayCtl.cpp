@@ -120,6 +120,14 @@ static LPCWSTR GetImageFormatName(EImageFormat eFormat)
             return L"Camera RAW";
         case IF_TGA:
             return L"TGA";
+        case IF_DDS:
+            return L"DDS";
+        case IF_ICO:
+            return L"ICO/CUR";
+        case IF_SVG:
+            return L"SVG";
+        case IF_JP2:
+            return L"JPEG 2000";
         case IF_CLIPBOARD:
             return L"Clipboard";
         default:

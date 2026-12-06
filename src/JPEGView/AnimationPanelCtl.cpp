@@ -1,11 +1,11 @@
 #include "stdafx.h"
+#include "resource.h"
 #include "AnimationPanelCtl.h"
 #include "AnimationPanel.h"
 #include "MainDlg.h"
 #include "JPEGImage.h"
 #include "PanelMgr.h"
 #include "NavigationPanelCtl.h"
-#include "resource.h"
 
 CAnimationPanelCtl::CAnimationPanelCtl(CMainDlg* pMainDlg,
                                        CPanel* pImageProcPanel,
