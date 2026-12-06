@@ -632,13 +632,30 @@ CJPEGLosslessTransform::ETransformation CommandIdToLosslessTransformation(
 LPCWSTR LosslessTransformationResultToString(
     CJPEGLosslessTransform::EResult eResult)
 {
+    return LosslessTransformationResultToString(eResult, IF_JPEG);
+}
+
+LPCWSTR LosslessTransformationResultToString(
+    CJPEGLosslessTransform::EResult eResult,
+    EImageFormat eFormat)
+{
     switch (eResult)
     {
         case CJPEGLosslessTransform::ReadFileFailed:
-            return CNLS::GetString(L"Reading the JPEG file from disk failed");
+            if (eFormat == IF_JPEG)
+            {
+                return CNLS::GetString(
+                    L"Reading the JPEG file from disk failed");
+            }
+            return CNLS::GetString(L"Reading the image file from disk failed");
         case CJPEGLosslessTransform::WriteFileFailed:
+            if (eFormat == IF_JPEG)
+            {
+                return CNLS::GetString(
+                    L"Writing the resulting JPEG file to disk failed");
+            }
             return CNLS::GetString(
-                L"Writing the resulting JPEG file to disk failed");
+                L"Writing the resulting image file to disk failed");
         case CJPEGLosslessTransform::TransformationFailed:
             return CNLS::GetString(L"Performing the transformation failed");
         default:

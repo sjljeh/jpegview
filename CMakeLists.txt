@@ -156,6 +156,7 @@ set(JPEGVIEW_SOURCES
     "${JPEGVIEW_SRC_DIR}/JPEGLosslessTransform.cpp"
     "${JPEGVIEW_SRC_DIR}/JPEGProvider.cpp"
     "${JPEGVIEW_SRC_DIR}/JPEGView.cpp"
+    "${JPEGVIEW_SRC_DIR}/JXLHEIFLosslessTransform.cpp"
     "${JPEGVIEW_SRC_DIR}/JXLWrapper.cpp"
     "${JPEGVIEW_SRC_DIR}/KeyMap.cpp"
     "${JPEGVIEW_SRC_DIR}/LocalDensityCorr.cpp"

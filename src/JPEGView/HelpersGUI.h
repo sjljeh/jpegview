@@ -96,9 +96,12 @@ void DrawImageLoadErrorText(CDC& dc,
 CJPEGLosslessTransform::ETransformation CommandIdToLosslessTransformation(
     int nCommandId);
 
-// Convert the error result code from lossless JPEG transformation to a string
+// Convert the error result code from lossless transformation to a string
 LPCWSTR LosslessTransformationResultToString(
     CJPEGLosslessTransform::EResult eResult);
+LPCWSTR LosslessTransformationResultToString(
+    CJPEGLosslessTransform::EResult eResult,
+    EImageFormat eFormat);
 
 // Creates the submenu containing the user commands in hMenu, returns if there
 // are any menu items

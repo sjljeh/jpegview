@@ -50,6 +50,7 @@
 #include "NavigationPanel.h"
 #include "KeyMap.h"
 #include "JPEGLosslessTransform.h"
+#include "JXLHEIFLosslessTransform.h"
 #include "DirectoryWatcher.h"
 #include "DesktopWallpaper.h"
 #include "PrintImage.h"
@@ -1894,12 +1895,29 @@ void CMainDlg::PopulateContextMenuImageStates(HMENU hMenuTrackPopup,
                                               HMENU hMenuModDate,
                                               HMENU hMenuWallpaper)
 {
-    bool bCanDoLosslessJPEGTransform =
-        (m_pCurrentImage != NULL) &&
-        m_pCurrentImage->GetImageFormat() == IF_JPEG &&
-        !m_pCurrentImage->IsDestructivelyProcessed();
+    EImageFormat eCurrentFormat = (m_pCurrentImage != NULL)
+                                      ? m_pCurrentImage->GetImageFormat()
+                                      : IF_Unknown;
+    bool bCanDoLosslessTransform =
+        (m_pCurrentImage != NULL) && !m_pCurrentImage->IsClipboardImage() &&
+        !m_pCurrentImage->IsDestructivelyProcessed() &&
+        (eCurrentFormat == IF_JPEG || eCurrentFormat == IF_JXL ||
+         eCurrentFormat == IF_HEIF);
+    if (eCurrentFormat == IF_JXL || eCurrentFormat == IF_HEIF)
+    {
+        LPCWSTR sLosslessMenuTitle =
+            (eCurrentFormat == IF_JXL)
+                ? CNLS::GetString(L"Lossless JXL transformations")
+                : CNLS::GetString(L"Lossless HEIF transformations");
+        MENUITEMINFOW menuInfo{};
+        menuInfo.cbSize = sizeof(menuInfo);
+        menuInfo.fMask = MIIM_STRING;
+        menuInfo.dwTypeData = (LPWSTR)sLosslessMenuTitle;
+        ::SetMenuItemInfoW(hMenuTrackPopup, SUBMENU_POS_TRANSFORM_LOSSLESS,
+                           TRUE, &menuInfo);
+    }
     GrayMenuItemIf(hMenuTrackPopup, SUBMENU_POS_TRANSFORM_LOSSLESS,
-                   !bCanDoLosslessJPEGTransform, MF_BYPOSITION);
+                   !bCanDoLosslessTransform, MF_BYPOSITION);
 
     if (m_pCurrentImage == NULL)
     {
@@ -2448,44 +2466,88 @@ void CMainDlg::ClearCurrentImageFromParamDB()
 
 void CMainDlg::ExecuteLosslessTransform(int nCommand)
 {
-    if (m_pCurrentImage == NULL || m_pCurrentImage->GetImageFormat() != IF_JPEG)
+    if (m_pCurrentImage == NULL || m_pCurrentImage->IsClipboardImage() ||
+        m_pCurrentImage->IsDestructivelyProcessed() ||
+        m_pFileList->Current() == NULL)
     {
         return;
     }
+
+    EImageFormat eFormat = m_pCurrentImage->GetImageFormat();
+    if (eFormat != IF_JPEG && eFormat != IF_JXL && eFormat != IF_HEIF)
+    {
+        return;
+    }
+
+    LPCWSTR sDialogTitle = CNLS::GetString(L"Lossless JPEG transformations");
+    if (eFormat == IF_JXL)
+    {
+        sDialogTitle = CNLS::GetString(L"Lossless JXL transformations");
+    }
+    else if (eFormat == IF_HEIF)
+    {
+        sDialogTitle = CNLS::GetString(L"Lossless HEIF transformations");
+    }
+
     CSettingsProvider& sp = CSettingsProvider::This();
-    bool bCanTransformWithoutCrop =
-        m_pCurrentImage->CanUseLosslessJPEGTransformations();
-    bool bAskIfToCrop =
-        !(bCanTransformWithoutCrop || sp.CropWithoutPromptLosslessJPEG());
     bool bCrop = false;
     MouseOn();
-    if (bAskIfToCrop)
+
+    if (eFormat == IF_JPEG)
     {
-        bCrop =
-            IDYES ==
-            ::MessageBox(
-                m_hWnd,
-                CString(CNLS::GetString(
-                    L"Image width and height must be dividable by the JPEG "
-                    L"block size (8 or 16) for lossless transformations!")) +
-                    L"\n" +
-                    CNLS::GetString(
-                        L"The transformation can be applied if the image is "
-                        L"cropped to the next matching size but this will "
-                        L"remove some border pixels.") +
-                    L"\n" +
-                    CNLS::GetString(L"Crop the image and apply transformation? "
-                                    L"Cropping cannot be undone!") +
-                    L"\n\n" +
-                    CNLS::GetString(
-                        L"Note: Set the key "
-                        L"'CropWithoutPromptLosslessJPEG=true' in the INI file "
-                        L"to always crop without showing this message."),
-                CNLS::GetString(L"Lossless JPEG transformations"),
-                MB_YESNO | MB_ICONEXCLAMATION | MB_DEFBUTTON2);
-        if (!bCrop)
+        bool bCanTransformWithoutCrop =
+            m_pCurrentImage->CanUseLosslessJPEGTransformations();
+        bool bAskIfToCrop =
+            !(bCanTransformWithoutCrop || sp.CropWithoutPromptLosslessJPEG());
+        if (bAskIfToCrop)
         {
-            return;
+            bCrop =
+                IDYES ==
+                ::MessageBox(
+                    m_hWnd,
+                    CString(CNLS::GetString(
+                        L"Image width and height must be dividable by the JPEG "
+                        L"block size (8 or 16) for lossless "
+                        L"transformations!")) +
+                        L"\n" +
+                        CNLS::GetString(
+                            L"The transformation can be applied if the image "
+                            L"is cropped to the next matching size but this "
+                            L"will remove some border pixels.") +
+                        L"\n" +
+                        CNLS::GetString(
+                            L"Crop the image and apply transformation? "
+                            L"Cropping cannot be undone!") +
+                        L"\n\n" +
+                        CNLS::GetString(
+                            L"Note: Set the key "
+                            L"'CropWithoutPromptLosslessJPEG=true' in the INI "
+                            L"file to always crop without showing this "
+                            L"message."),
+                    sDialogTitle,
+                    MB_YESNO | MB_ICONEXCLAMATION | MB_DEFBUTTON2);
+            if (!bCrop)
+            {
+                return;
+            }
+        }
+        else if (nCommand == IDM_ROTATE_90_LOSSLESS_CONFIRM ||
+                 nCommand == IDM_ROTATE_270_LOSSLESS_CONFIRM)
+        {
+            LPCWSTR sConfirmMsg =
+                (nCommand == IDM_ROTATE_90_LOSSLESS_CONFIRM)
+                    ? CNLS::GetString(
+                          L"Rotate current file on disk lossless by 90 deg "
+                          L"(W/H must be multiple of 16)")
+                    : CNLS::GetString(
+                          L"Rotate current file on disk lossless by 270 deg "
+                          L"(W/H must be multiple of 16)");
+            if (IDYES != ::MessageBox(m_hWnd, sConfirmMsg,
+                                      CNLS::GetString(L"Confirm"),
+                                      MB_YESNOCANCEL | MB_ICONWARNING))
+            {
+                return;
+            }
         }
     }
     else if (nCommand == IDM_ROTATE_90_LOSSLESS_CONFIRM ||
@@ -2494,11 +2556,9 @@ void CMainDlg::ExecuteLosslessTransform(int nCommand)
         LPCWSTR sConfirmMsg =
             (nCommand == IDM_ROTATE_90_LOSSLESS_CONFIRM)
                 ? CNLS::GetString(
-                      L"Rotate current file on disk lossless by 90 deg (W/H "
-                      L"must be multiple of 16)")
+                      L"Rotate current file on disk lossless by 90 deg?")
                 : CNLS::GetString(
-                      L"Rotate current file on disk lossless by 270 deg (W/H "
-                      L"must be multiple of 16)");
+                      L"Rotate current file on disk lossless by 270 deg?");
         if (IDYES != ::MessageBox(m_hWnd, sConfirmMsg,
                                   CNLS::GetString(L"Confirm"),
                                   MB_YESNOCANCEL | MB_ICONWARNING))
@@ -2506,21 +2566,37 @@ void CMainDlg::ExecuteLosslessTransform(int nCommand)
             return;
         }
     }
+
+    CJPEGLosslessTransform::ETransformation eTransform =
+        HelpersGUI::CommandIdToLosslessTransformation(nCommand);
     CJPEGLosslessTransform::EResult eResult =
-        CJPEGLosslessTransform::PerformTransformation(
-            m_pFileList->Current(), m_pFileList->Current(),
-            HelpersGUI::CommandIdToLosslessTransformation(nCommand),
+        CJPEGLosslessTransform::TransformationFailed;
+    if (eFormat == IF_JPEG)
+    {
+        eResult = CJPEGLosslessTransform::PerformTransformation(
+            m_pFileList->Current(), m_pFileList->Current(), eTransform,
             bCrop || sp.CropWithoutPromptLosslessJPEG());
+    }
+    else if (eFormat == IF_JXL)
+    {
+        eResult = CJXLHEIFLosslessTransform::PerformJXLTransformation(
+            m_pFileList->Current(), m_pFileList->Current(), eTransform);
+    }
+    else if (eFormat == IF_HEIF)
+    {
+        eResult = CJXLHEIFLosslessTransform::PerformHEIFTransformation(
+            m_pFileList->Current(), m_pFileList->Current(), eTransform);
+    }
+
     if (eResult != CJPEGLosslessTransform::Success)
     {
-        ::MessageBox(
-            m_hWnd,
-            CString(CNLS::GetString(
-                L"Performing the lossless transformation failed!")) +
-                L"\n" + CNLS::GetString(L"Reason:") + L" " +
-                HelpersGUI::LosslessTransformationResultToString(eResult),
-            CNLS::GetString(L"Lossless JPEG transformations"),
-            MB_OK | MB_ICONWARNING);
+        ::MessageBox(m_hWnd,
+                     CString(CNLS::GetString(
+                         L"Performing the lossless transformation failed!")) +
+                         L"\n" + CNLS::GetString(L"Reason:") + L" " +
+                         HelpersGUI::LosslessTransformationResultToString(
+                             eResult, eFormat),
+                     sDialogTitle, MB_OK | MB_ICONWARNING);
     }
     else
     {
@@ -4098,8 +4174,7 @@ void CMainDlg::PrepareForNewImageLoad(EImagePosition ePos, int nFlags)
     m_pJPEGProvider->NotifyNotUsed(m_pCurrentImage);
     if (ePos == POS_Current || ePos == POS_AwayFromCurrent)
     {
-        m_pJPEGProvider->ClearRequest(m_pCurrentImage,
-                                      ePos == POS_AwayFromCurrent);
+        m_pJPEGProvider->ClearRequest(m_pCurrentImage, true);
     }
     m_pCurrentImage = NULL;
 }
