@@ -84,15 +84,29 @@ if(NOT EXISTS "${_dav1d_lib_a}" AND NOT EXISTS "${_dav1d_lib_lib}")
             set(_meson_cpu "x86_64")
         endif()
         set(_dav1d_cross_file "${CMAKE_BINARY_DIR}/deps/dav1d-cross.txt")
-        set(_meson_ar_line "")
+        if(CMAKE_C_COMPILER_TARGET)
+            set(_meson_c_entry "['${CMAKE_C_COMPILER}', '--target=${CMAKE_C_COMPILER_TARGET}']")
+        else()
+            set(_meson_c_entry "'${CMAKE_C_COMPILER}'")
+        endif()
+        if(CMAKE_CXX_COMPILER_TARGET)
+            set(_meson_cpp_entry "['${CMAKE_CXX_COMPILER}', '--target=${CMAKE_CXX_COMPILER_TARGET}']")
+        else()
+            set(_meson_cpp_entry "'${CMAKE_CXX_COMPILER}'")
+        endif()
+        set(_meson_extra_bins "")
         if(CMAKE_AR)
-            set(_meson_ar_line "ar = '${CMAKE_AR}'\n")
+            string(APPEND _meson_extra_bins "ar = '${CMAKE_AR}'\n")
+        endif()
+        if(CMAKE_LINKER MATCHES "lld-link")
+            string(APPEND _meson_extra_bins "c_ld = 'lld-link'\n")
+            string(APPEND _meson_extra_bins "cpp_ld = 'lld-link'\n")
         endif()
         file(WRITE "${_dav1d_cross_file}"
             "[binaries]\n"
-            "c = '${CMAKE_C_COMPILER}'\n"
-            "cpp = '${CMAKE_CXX_COMPILER}'\n"
-            "${_meson_ar_line}"
+            "c = ${_meson_c_entry}\n"
+            "cpp = ${_meson_cpp_entry}\n"
+            "${_meson_extra_bins}"
             "\n"
             "[host_machine]\n"
             "system = 'windows'\n"
@@ -105,24 +119,41 @@ if(NOT EXISTS "${_dav1d_lib_a}" AND NOT EXISTS "${_dav1d_lib_lib}")
 
     message(STATUS "JPEGView: Building vendored static dav1d via Meson (${JPEGVIEW_TARGET_ARCH}, ${_dav1d_buildtype}, ${_dav1d_vscrt}, asm=${_dav1d_asm})...")
     file(REMOVE_RECURSE "${_dav1d_build}")
-    execute_process(
-        COMMAND "${CMAKE_COMMAND}" -E env
-            "CC=${CMAKE_C_COMPILER}"
-            "CXX=${CMAKE_CXX_COMPILER}"
-            "${_meson_exe}" setup "${_dav1d_build}" "${_dav1d_src}"
-            ${_dav1d_cross_args}
-            --prefix "${_dav1d_install}"
-            --libdir lib
-            --default-library=static
-            --buildtype=${_dav1d_buildtype}
-            -Db_vscrt=${_dav1d_vscrt}
-            -Denable_asm=${_dav1d_asm}
-            -Denable_tools=false
-            -Denable_tests=false
-            -Denable_examples=false
-            -Denable_docs=false
-        RESULT_VARIABLE _dav1d_cfg_rc
-    )
+    if(_dav1d_cross_args)
+        execute_process(
+            COMMAND "${_meson_exe}" setup "${_dav1d_build}" "${_dav1d_src}"
+                ${_dav1d_cross_args}
+                --prefix "${_dav1d_install}"
+                --libdir lib
+                --default-library=static
+                --buildtype=${_dav1d_buildtype}
+                -Db_vscrt=${_dav1d_vscrt}
+                -Denable_asm=${_dav1d_asm}
+                -Denable_tools=false
+                -Denable_tests=false
+                -Denable_examples=false
+                -Denable_docs=false
+            RESULT_VARIABLE _dav1d_cfg_rc
+        )
+    else()
+        execute_process(
+            COMMAND "${CMAKE_COMMAND}" -E env
+                "CC=${CMAKE_C_COMPILER}"
+                "CXX=${CMAKE_CXX_COMPILER}"
+                "${_meson_exe}" setup "${_dav1d_build}" "${_dav1d_src}"
+                --prefix "${_dav1d_install}"
+                --libdir lib
+                --default-library=static
+                --buildtype=${_dav1d_buildtype}
+                -Db_vscrt=${_dav1d_vscrt}
+                -Denable_asm=${_dav1d_asm}
+                -Denable_tools=false
+                -Denable_tests=false
+                -Denable_examples=false
+                -Denable_docs=false
+            RESULT_VARIABLE _dav1d_cfg_rc
+        )
+    endif()
     if(NOT _dav1d_cfg_rc EQUAL 0)
         message(FATAL_ERROR "Failed to configure dav1d with Meson (exit ${_dav1d_cfg_rc})")
     endif()

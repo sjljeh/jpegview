@@ -40,6 +40,9 @@ set(_de265_cmake_args
     "-DENABLE_DECODER=OFF"
     "-DENABLE_ENCODER=OFF"
 )
+if(JPEGVIEW_TARGET_ARCH STREQUAL "ARM")
+    list(APPEND _de265_cmake_args "-DENABLE_SIMD=OFF")
+endif()
 if(JPEGVIEW_USING_CLANG_CL)
     if(JPEGVIEW_TARGET_ARCH MATCHES "^(AMD64|X86)$")
         list(APPEND _de265_cmake_args
@@ -58,8 +61,20 @@ else()
         "-DCMAKE_CXX_FLAGS=/EHsc /W0"
     )
 endif()
+if(CMAKE_C_COMPILER_TARGET)
+    list(APPEND _de265_cmake_args "-DCMAKE_C_COMPILER_TARGET=${CMAKE_C_COMPILER_TARGET}")
+endif()
+if(CMAKE_CXX_COMPILER_TARGET)
+    list(APPEND _de265_cmake_args "-DCMAKE_CXX_COMPILER_TARGET=${CMAKE_CXX_COMPILER_TARGET}")
+endif()
 if(CMAKE_LINKER)
     list(APPEND _de265_cmake_args "-DCMAKE_LINKER=${CMAKE_LINKER}")
+endif()
+if(CMAKE_AR)
+    list(APPEND _de265_cmake_args "-DCMAKE_AR=${CMAKE_AR}")
+endif()
+if(CMAKE_RC_COMPILER)
+    list(APPEND _de265_cmake_args "-DCMAKE_RC_COMPILER=${CMAKE_RC_COMPILER}")
 endif()
 
 ExternalProject_Add(libde265_ext
@@ -121,8 +136,20 @@ set(_heif_cmake_args
     "-DCMAKE_CXX_FLAGS=/EHsc /DLIBDE265_STATIC_BUILD /W0"
     "-DCMAKE_C_FLAGS=/DLIBDE265_STATIC_BUILD /W0"
 )
+if(CMAKE_C_COMPILER_TARGET)
+    list(APPEND _heif_cmake_args "-DCMAKE_C_COMPILER_TARGET=${CMAKE_C_COMPILER_TARGET}")
+endif()
+if(CMAKE_CXX_COMPILER_TARGET)
+    list(APPEND _heif_cmake_args "-DCMAKE_CXX_COMPILER_TARGET=${CMAKE_CXX_COMPILER_TARGET}")
+endif()
 if(CMAKE_LINKER)
     list(APPEND _heif_cmake_args "-DCMAKE_LINKER=${CMAKE_LINKER}")
+endif()
+if(CMAKE_AR)
+    list(APPEND _heif_cmake_args "-DCMAKE_AR=${CMAKE_AR}")
+endif()
+if(CMAKE_RC_COMPILER)
+    list(APPEND _heif_cmake_args "-DCMAKE_RC_COMPILER=${CMAKE_RC_COMPILER}")
 endif()
 
 ExternalProject_Add(libheif_ext

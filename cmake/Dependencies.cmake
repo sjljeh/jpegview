@@ -165,6 +165,21 @@ else()
     set(WEBP_BUILD_EXTRAS OFF CACHE BOOL "" FORCE)
     set(WEBP_BUILD_WEBP_JS OFF CACHE BOOL "" FORCE)
     add_subdirectory("${_webp_src}" "${CMAKE_BINARY_DIR}/deps/libwebp" EXCLUDE_FROM_ALL)
+    # Upstream libwebp/cmake/cpu.cmake appends -mfpu=neon to *_neon.c under
+    # clang-cl even on ARM64, where Clang rejects -mfpu=. Strip it on ARM64.
+    if(JPEGVIEW_USING_CLANG_CL AND JPEGVIEW_TARGET_ARCH STREQUAL "ARM64")
+        file(GLOB _webp_neon_srcs
+            "${_webp_src}/sharpyuv/*_neon.c"
+            "${_webp_src}/src/dsp/*_neon.c"
+        )
+        foreach(_f IN LISTS _webp_neon_srcs)
+            get_source_file_property(_flags "${_f}" DIRECTORY "${_webp_src}" COMPILE_FLAGS)
+            if(_flags)
+                string(REPLACE "-mfpu=neon" "" _flags "${_flags}")
+                set_source_files_properties("${_f}" DIRECTORY "${_webp_src}" PROPERTIES COMPILE_FLAGS "${_flags}")
+            endif()
+        endforeach()
+    endif()
     add_library(JPEGView::webp INTERFACE IMPORTED)
     target_link_libraries(JPEGView::webp INTERFACE webp webpdemux)
     target_include_directories(JPEGView::webp SYSTEM INTERFACE "${_webp_src}/src")

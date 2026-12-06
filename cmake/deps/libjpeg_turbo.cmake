@@ -78,8 +78,17 @@ set(_ljt_cmake_args
 if(_ljt_c_flags)
     list(APPEND _ljt_cmake_args "-DCMAKE_C_FLAGS=${_ljt_c_flags}")
 endif()
+if(CMAKE_C_COMPILER_TARGET)
+    list(APPEND _ljt_cmake_args "-DCMAKE_C_COMPILER_TARGET=${CMAKE_C_COMPILER_TARGET}")
+endif()
 if(CMAKE_LINKER)
     list(APPEND _ljt_cmake_args "-DCMAKE_LINKER=${CMAKE_LINKER}")
+endif()
+if(CMAKE_AR)
+    list(APPEND _ljt_cmake_args "-DCMAKE_AR=${CMAKE_AR}")
+endif()
+if(CMAKE_RC_COMPILER)
+    list(APPEND _ljt_cmake_args "-DCMAKE_RC_COMPILER=${CMAKE_RC_COMPILER}")
 endif()
 
 ExternalProject_Add(libjpeg_turbo_ext
