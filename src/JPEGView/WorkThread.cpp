@@ -8,22 +8,25 @@
 /////////////////////////////////////////////////////////////////////////////////////////////
 
 CWorkThread::CWorkThread(bool bCoInitialize)
-	: m_csList{}
+	: m_csList{}, m_bTerminate(false)
 {
-	m_bTerminate = false;
 	m_bCoInitialize = bCoInitialize;
 	::InitializeCriticalSection(&m_csList);
 	m_wakeUp = ::CreateEvent(0, TRUE, FALSE, NULL);
 
-	m_hThread = (HANDLE)_beginthread(ThreadFunc, 0, this);
+	m_hThread = (HANDLE)_beginthreadex(NULL, 0, ThreadFunc, this, 0, NULL);
 }
 
 CWorkThread::~CWorkThread(void) {
-	if (!m_bTerminate) {
-		Terminate();
+	Terminate();
+	for (std::list<CRequestBase*>::iterator iter = m_requestList.begin(); iter != m_requestList.end(); ++iter) {
+		delete *iter;
 	}
+	m_requestList.clear();
 	::DeleteCriticalSection(&m_csList);
-	::CloseHandle(m_wakeUp);
+	if (m_wakeUp != NULL) {
+		::CloseHandle(m_wakeUp);
+	}
 }
 
 void CWorkThread::ProcessAndWait(CRequestBase* pRequest) {
@@ -54,12 +57,14 @@ void CWorkThread::Terminate() {
 	m_bTerminate = true;
 	if (m_hThread != NULL) {
 		::SetEvent(m_wakeUp);
-		::WaitForSingleObject(m_hThread, 10000);
+		::WaitForSingleObject(m_hThread, INFINITE);
+		::CloseHandle(m_hThread);
 		m_hThread = NULL;
 	}
 }
 
 void CWorkThread::Abort() {
+	m_bTerminate = true;
 	try {
 		if (m_hThread != NULL) {
 			::SetEvent(m_wakeUp);
@@ -67,6 +72,7 @@ void CWorkThread::Abort() {
 				::TerminateThread(m_hThread, 1);
 				::WaitForSingleObject(m_hThread, 100);
 			}
+			::CloseHandle(m_hThread);
 			m_hThread = NULL;
 		}
 	} catch (...) {
@@ -78,7 +84,7 @@ void CWorkThread::Abort() {
 // Private
 /////////////////////////////////////////////////////////////////////////////////////////////
 
-void CWorkThread::ThreadFunc(void* arg) {
+unsigned int __stdcall CWorkThread::ThreadFunc(void* arg) {
 
 	CWorkThread* thisPtr = (CWorkThread*) arg;
 	if (thisPtr->m_bCoInitialize) {
@@ -134,21 +140,17 @@ void CWorkThread::ThreadFunc(void* arg) {
 	if (thisPtr->m_bCoInitialize) {
 		::CoUninitialize();
 	}
-	_endthread();
+	return 0;
 }
 
 void CWorkThread::DeleteAllRequestsMarkedForDeletion(CWorkThread* thisPtr) {
-	bool bDeleted = false;
-	std::list<CRequestBase*>::iterator iter;
-	for (iter = thisPtr->m_requestList.begin( ); iter != thisPtr->m_requestList.end( ); iter++ ) {
+	std::list<CRequestBase*>::iterator iter = thisPtr->m_requestList.begin();
+	while (iter != thisPtr->m_requestList.end()) {
 		if ((*iter)->Deleted) {
 			delete *iter;
-			thisPtr->m_requestList.erase(iter);
-			bDeleted = true;
-			break;
+			iter = thisPtr->m_requestList.erase(iter);
+		} else {
+			++iter;
 		}
-	}
-	if (bDeleted) {
-		DeleteAllRequestsMarkedForDeletion(thisPtr);
 	}
 }

@@ -1,5 +1,7 @@
 #pragma once
 
+#include <atomic>
+
 // Watcher thread for a directory. Sends the two messages WM_DISPLAYED_FILE_CHANGED_ON_DISK and WM_ACTIVE_DIRECTORY_FILELIST_CHANGED
 // to the specified window.
 class CDirectoryWatcher {
@@ -22,12 +24,12 @@ private:
 	HANDLE m_newDirectoryEvent; // New directory needs to be watched
 	HANDLE m_hThread; // watchdog thread
 	HWND m_hTargetWindow;
-	bool m_bTerminate;
+	std::atomic<bool> m_bTerminate;
 
 	CString m_sCurrentDirectory;
 	CString m_sCurrentFile;
 	BOOL m_bModificationTimeValid;
 	FILETIME m_modificationTimeCurrentFile;
 
-	static void  __cdecl ThreadFunc(void* arg);
+	static unsigned int __stdcall ThreadFunc(void* arg);
 };

@@ -6,18 +6,22 @@
 
 #ifndef WINXP
 
+#include <mutex>
+
 // This define is necessary for 32-bit builds to work, for some reason
 #define CMS_DLL
 #include "lcms2.h"
 #define TYPE_LabA_8 (COLORSPACE_SH(PT_Lab)|EXTRA_SH(1)|CHANNELS_SH(3)|BYTES_SH(1))
 
 
+static std::mutex s_iccMutex;
 void* ICCProfileTransform::sRGBProfile = NULL;
 
 void* ICCProfileTransform::CreateTransform(const void* profile, unsigned int size, PixelFormat format)
 {
 	if (profile == NULL || size == 0)
 		return NULL; // No ICC Profile
+	std::lock_guard<std::mutex> lock(s_iccMutex);
 	if (sRGBProfile == NULL) {
 		try {
 			sRGBProfile = cmsCreate_sRGBProfile();
@@ -92,6 +96,7 @@ void ICCProfileTransform::DeleteTransform(void* transform)
 }
 
 void* ICCProfileTransform::CreateLabTransform(PixelFormat format) {
+	std::lock_guard<std::mutex> lock(s_iccMutex);
 	cmsHTRANSFORM transform = NULL;
 	cmsHPROFILE hLabProfile = NULL;
 	try {
@@ -101,8 +106,12 @@ void* ICCProfileTransform::CreateLabTransform(PixelFormat format) {
 		}
 	} catch (...) {}
 
-	if (hLabProfile == NULL || sRGBProfile == NULL)
+	if (hLabProfile == NULL || sRGBProfile == NULL) {
+		if (hLabProfile != NULL) {
+			cmsCloseProfile(hLabProfile);
+		}
 		return NULL; // Could not create profile
+	}
 
 	// Create transform from CIELAB D50 (Photoshop "Lab mode") to sRGB
 	cmsUInt32Number flags = cmsFLAGS_BLACKPOINTCOMPENSATION | cmsFLAGS_COPY_ALPHA;

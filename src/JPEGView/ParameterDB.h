@@ -77,6 +77,8 @@ struct ParameterDBHeader {
 
 #pragma pack(pop)
 
+struct ParameterDBFileError;
+
 // Parameter database class, holding image processing parameters for images. The image is identified by a 64 bit
 // pixel hash value, making the DB entry independent from the storage location of the image and its file name.
 class CParameterDB {
@@ -84,9 +86,9 @@ public:
 	// Singleton instance
 	static CParameterDB& This();
 	
-	// Finds the entry with the given hash value in the DB and returns a pointer to the entry.
-	// If NULL, no such entry exists
-	CParameterDBEntry* FindEntry(__int64 nHash);
+	// Finds the entry with the given hash value in the DB and copies it to outEntry.
+	// Returns true if found, false otherwise.
+	bool FindEntry(__int64 nHash, CParameterDBEntry& outEntry);
 
 	// Deletes the entry with the given hash from the DB.
 	// Returns if the entry was deleted or not. Note that when the entry does not exist, false is returned.
@@ -97,13 +99,13 @@ public:
 	bool AddEntry(const CParameterDBEntry& newEntry);
 
 	// Returns if the parameter DB is empty (no persistent param DB exists)
-	bool IsEmpty() { return m_blockList.size() == 0; }
+	bool IsEmpty();
 
 	// Gets the name of the parameter DB (with path)
 	CString GetParamDBName();
 
 	// Merges the given parameter DB with the current parameter DB
-	bool MergeParamDB(LPCTSTR sParamDBName);
+	bool MergeParamDB(LPCTSTR sParamDBName, HWND hWnd = NULL);
 
 	// Backup and restore parameter DB to file - file is selected on file open - file save dialog
 	void BackupParamDB(HWND hWnd);
@@ -127,7 +129,7 @@ private:
 
 	CParameterDBEntry* FindEntryInternal(__int64 nHash, int& nIndex);
 	CParameterDBEntry* AllocateNewEntry(int& nIndex);
-	DBBlock* LoadFromFile(const CString& sParamDBName, bool bConvertOldFormats);
-	bool SaveToFile(int nIndex, const CParameterDBEntry & dbEntry);
-	bool ConvertVersion1To2(HANDLE hFile, const CString& sFileName);
+	DBBlock* LoadFromFile(const CString& sParamDBName, bool bConvertOldFormats, ParameterDBFileError& errorInfo);
+	bool SaveToFile(int nIndex, const CParameterDBEntry & dbEntry, ParameterDBFileError& errorInfo);
+	bool ConvertVersion1To2(HANDLE hFile, const CString& sFileName, ParameterDBFileError& errorInfo);
 };

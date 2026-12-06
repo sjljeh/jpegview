@@ -2,8 +2,6 @@
 #include "ProcessingThreadPool.h"
 #include "SettingsProvider.h"
 
-CProcessingThreadPool* CProcessingThreadPool::sm_instance;
-
 ///////////////////////////////////////////////////////////////////////////////////
 // Supporting classes
 ///////////////////////////////////////////////////////////////////////////////////
@@ -28,7 +26,7 @@ public:
 class CProcessingThread : public CWorkThread {
 public:
 	CProcessingThread(void) : CWorkThread(false) {}
-	~CProcessingThread(void) {}
+	~CProcessingThread(void) { Terminate(); }
 
 	// Start a processing request on this thread asynchronously, returns immediately
 	void StartProcess(CWrappedRequest* pRequest);
@@ -45,10 +43,8 @@ private:
 ///////////////////////////////////////////////////////////////////////////////////
 
 CProcessingThreadPool& CProcessingThreadPool::This() {
-	if (sm_instance == NULL) {
-		sm_instance = new CProcessingThreadPool();
-	}
-	return *sm_instance;
+	static CProcessingThreadPool* pInstance = new CProcessingThreadPool();
+	return *pInstance;
 }
 
 void CProcessingThreadPool::CreateThreadPoolThreads() {
@@ -68,6 +64,7 @@ void CProcessingThreadPool::StopAllThreads() {
 		m_threads[i]->Terminate();
 		delete m_threads[i];
 	}
+	delete[] m_threads;
 	m_nNumThreads = 0;
 	m_threads = NULL;
 }
@@ -75,18 +72,18 @@ void CProcessingThreadPool::StopAllThreads() {
 bool CProcessingThreadPool::Process(CProcessingRequest* pRequest) {
 	int nTargetCX = pRequest->ClippedTargetSize.cx;
 	int nTargetCY = pRequest->ClippedTargetSize.cy;
-	if (m_nNumThreads == 0) {
+	if (m_nNumThreads == 0 || (long long)nTargetCX * nTargetCY < 100000 || nTargetCY < 2 * pRequest->StripPadding) {
 		CProcessingThread::DoProcess(pRequest, 0, nTargetCY);
 	} else {
-		if (nTargetCX * nTargetCY < 100000 || nTargetCY <= 12) {
+		// Important: All slices must have a height dividable by 'StripPadding', except the last one
+		int nNumThreadsUsed = m_nNumThreads + 1; // we also use the calling thread, thus +1
+		int nSliceCY = 0;
+		while (nNumThreadsUsed > 1 && (nSliceCY = ~(pRequest->StripPadding - 1) & (nTargetCY / nNumThreadsUsed)) < pRequest->StripPadding) {
+			nNumThreadsUsed--;
+		}
+		if (nNumThreadsUsed <= 1) {
 			CProcessingThread::DoProcess(pRequest, 0, nTargetCY);
 		} else {
-			// Important: All slices must have a height dividable by 'StripPadding', except the last one
-			int nNumThreadsUsed = m_nNumThreads + 1; // we also use the calling thread, thus +1
-			int nSliceCY;
-			while ((nSliceCY = ~(pRequest->StripPadding - 1) & (nTargetCY / nNumThreadsUsed)) < pRequest->StripPadding) {
-				nNumThreadsUsed--;
-			}
 			int nLastCY = nTargetCY - (nNumThreadsUsed - 1)*nSliceCY;
 			volatile LONG nRequestThreadCounter = nNumThreadsUsed - 1;
 			int nCurrCY = 0;
@@ -107,7 +104,7 @@ bool CProcessingThreadPool::Process(CProcessingRequest* pRequest) {
 			delete [] pAllWrappedRequests;
 		}
 	}
-	return pRequest->Success;
+	return pRequest->Success != 0;
 }
 
 CProcessingThreadPool::CProcessingThreadPool(void) {
@@ -139,7 +136,7 @@ void CProcessingThread::DoProcess(CProcessingRequest* pRequest, int nOffsetY, in
 	while (nSizeProcessed < nSizeY) {
 		int nCurrentOffsetY = nOffsetY + nSizeProcessed;
 		if (!pRequest->ProcessStrip(nCurrentOffsetY, nCurrentSizeY)) {
-			pRequest->Success = false;
+			::InterlockedExchange(&pRequest->Success, 0);
 			break;
 		}
 		nSizeProcessed += nCurrentSizeY;

@@ -7,6 +7,7 @@
 #include "MaxImageDef.h"
 #include "Helpers.h"
 #include "ICCProfileTransform.h"
+#include <mutex>
 
 struct WebpReaderWriter::webp_cache {
 	WebPAnimDecoder* decoder;
@@ -17,6 +18,7 @@ struct WebpReaderWriter::webp_cache {
 	void* transform;
 };
 
+static std::recursive_mutex s_webpMutex;
 WebpReaderWriter::webp_cache WebpReaderWriter::cache = {};
 
 void* WebpReaderWriter::ReadImage(int& width,
@@ -30,6 +32,7 @@ void* WebpReaderWriter::ReadImage(int& width,
 	const void* buffer,
 	int sizebytes)
 {
+	std::lock_guard<std::recursive_mutex> lock(s_webpMutex);
 	uint8* pPixelData = NULL;
 	WebPBitstreamFeatures features;
 	width = height = 0;
@@ -54,25 +57,26 @@ void* WebpReaderWriter::ReadImage(int& width,
 		data.bytes = (const uint8_t*)buffer;
 		data.size = sizebytes;
 		WebPDemuxer* demuxer = WebPDemux(&data);
-		WebPChunkIterator chunk_iter;
 		void* transform = NULL;
-		
-		if (WebPDemuxGetChunk(demuxer, "ICCP", 1, &chunk_iter))
-			transform = ICCProfileTransform::CreateTransform(chunk_iter.chunk.bytes, (unsigned int)chunk_iter.chunk.size, ICCProfileTransform::FORMAT_BGRA);
-		WebPDemuxReleaseChunkIterator(&chunk_iter);
-		if (WebPDemuxGetChunk(demuxer, "EXIF", 1, &chunk_iter)) {
-			WebPData exif = chunk_iter.chunk;
-			if (exif.size > 8 && exif.size < 65528 && exif.bytes != NULL) {
-				exif_chunk = malloc(exif.size + 10);
-				if (exif_chunk != NULL) {
-					memcpy(exif_chunk, "\xFF\xE1\0\0Exif\0\0", 10);
-					*((unsigned short*)exif_chunk + 1) = _byteswap_ushort((unsigned short)(exif.size + 8));
-					memcpy((uint8_t*)exif_chunk + 10, exif.bytes, exif.size);
+		if (demuxer != NULL) {
+			WebPChunkIterator chunk_iter;
+			if (WebPDemuxGetChunk(demuxer, "ICCP", 1, &chunk_iter))
+				transform = ICCProfileTransform::CreateTransform(chunk_iter.chunk.bytes, (unsigned int)chunk_iter.chunk.size, ICCProfileTransform::FORMAT_BGRA);
+			WebPDemuxReleaseChunkIterator(&chunk_iter);
+			if (WebPDemuxGetChunk(demuxer, "EXIF", 1, &chunk_iter)) {
+				WebPData exif = chunk_iter.chunk;
+				if (exif.size > 8 && exif.size < 65528 && exif.bytes != NULL) {
+					exif_chunk = malloc(exif.size + 10);
+					if (exif_chunk != NULL) {
+						memcpy(exif_chunk, "\xFF\xE1\0\0Exif\0\0", 10);
+						*((unsigned short*)exif_chunk + 1) = _byteswap_ushort((unsigned short)(exif.size + 8));
+						memcpy((uint8_t*)exif_chunk + 10, exif.bytes, exif.size);
+					}
 				}
 			}
+			WebPDemuxReleaseChunkIterator(&chunk_iter);
+			WebPDemuxDelete(demuxer);
 		}
-		WebPDemuxReleaseChunkIterator(&chunk_iter);
-		WebPDemuxDelete(demuxer);
 
 		has_animation = features.has_animation;
 		if (!has_animation) {
@@ -80,6 +84,7 @@ void* WebpReaderWriter::ReadImage(int& width,
 			int size = height * nStride;
 			pPixelData = new(std::nothrow) unsigned char[size];
 			if (pPixelData == NULL) {
+				ICCProfileTransform::DeleteTransform(transform);
 				outOfMemory = true;
 				return NULL;
 			}
@@ -97,7 +102,12 @@ void* WebpReaderWriter::ReadImage(int& width,
 		WebPAnimDecoderOptions anim_config;
 		WebPAnimDecoderOptionsInit(&anim_config);
 		anim_config.color_mode = MODE_BGRA;
-		uint8_t* cached_webp_bytes = new uint8_t[sizebytes];
+		uint8_t* cached_webp_bytes = (uint8_t*)WebPMalloc(sizebytes);
+		if (cached_webp_bytes == NULL) {
+			ICCProfileTransform::DeleteTransform(transform);
+			outOfMemory = true;
+			return NULL;
+		}
 		memcpy(cached_webp_bytes, buffer, sizebytes);
 		cache.data.bytes = cached_webp_bytes;
 		cache.data.size = sizebytes;
@@ -148,6 +158,7 @@ void* WebpReaderWriter::ReadImage(int& width,
 }
 
 void WebpReaderWriter::DeleteCache() {
+	std::lock_guard<std::recursive_mutex> lock(s_webpMutex);
 	WebPAnimDecoderDelete(cache.decoder);
 	WebPDataClear(&cache.data);
 	ICCProfileTransform::DeleteTransform(cache.transform);
@@ -170,5 +181,5 @@ void* WebpReaderWriter::Compress(const void* source,
 }
 
 void WebpReaderWriter::FreeMemory(void* pointer) {
-	free(pointer);
+	WebPFree(pointer);
 }

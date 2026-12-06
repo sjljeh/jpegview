@@ -194,6 +194,7 @@ CResizeFilter::CResizeFilter(int nSourceSize, int nTargetSize, double dSharpen, 
 	m_nSourceSize = nSourceSize;
 	m_nTargetSize = nTargetSize;
 	m_dSharpen = min(0.5, max(0.0, dSharpen));
+	m_dEffectiveSharpen = m_dSharpen;
 	m_eFilter = eFilter;
 	m_filterSIMDType = filterSIMDType;
 
@@ -216,7 +217,8 @@ CResizeFilter::~CResizeFilter(void) {
 }
 
 bool CResizeFilter::ParametersMatch(int nSourceSize, int nTargetSize, double dSharpen, EFilterType eFilter, FilterSIMDType filterSIMDType) {
-	if (nSourceSize == m_nSourceSize && nTargetSize == m_nTargetSize && abs(dSharpen - m_dSharpen) < 1e-6 &&
+	double dClampedSharpen = min(0.5, max(0.0, dSharpen));
+	if (nSourceSize == m_nSourceSize && nTargetSize == m_nTargetSize && abs(dClampedSharpen - m_dSharpen) < 1e-6 &&
 		eFilter == m_eFilter && m_filterSIMDType == filterSIMDType) {
 			return true;
 	} else {
@@ -411,6 +413,7 @@ void CResizeFilter::CalculateAVXFilterKernels() {
 }
 
 void CResizeFilter::CalculateFilterParams(EFilterType eFilter) {
+	m_dEffectiveSharpen = m_dSharpen;
 	if (eFilter == Filter_Downsampling_Best_Quality) {
 		int nStdFilterLen = 4;
 		double dFactor = (double)m_nSourceSize/m_nTargetSize;
@@ -419,7 +422,7 @@ void CResizeFilter::CalculateFilterParams(EFilterType eFilter) {
 		m_nFilterLen = min(MAX_FILTER_LEN, m_nFilterLen);
 		m_nFilterOffset = (m_nFilterLen - 1)/2;
 		if (fabs(dFactor - 1) < 0.01) {
-			m_dSharpen = 0.0; // avoid to sharpen when no resizing
+			m_dEffectiveSharpen = 0.0; // avoid to sharpen when no resizing
 		}
 	} else if (eFilter == Filter_Downsampling_No_Aliasing) {
 		double dFactor = (double)m_nSourceSize/m_nTargetSize;
@@ -427,7 +430,7 @@ void CResizeFilter::CalculateFilterParams(EFilterType eFilter) {
 		m_nFilterLen = (int) (5*dFactor);
 		m_nFilterLen = min(MAX_FILTER_LEN, m_nFilterLen);
 		m_nFilterOffset = (m_nFilterLen - 1)/2;
-		m_dSharpen = 1 + m_dSharpen*7;
+		m_dEffectiveSharpen = 1 + m_dSharpen*7;
 	} else if (eFilter == Filter_Downsampling_Narrow) {
 		int nStdFilterLen = 4;
 		double dFactor = (double)m_nSourceSize/m_nTargetSize;
@@ -435,7 +438,7 @@ void CResizeFilter::CalculateFilterParams(EFilterType eFilter) {
 		m_nFilterLen = (int)(nStdFilterLen*dFactor + 0.99);
 		m_nFilterLen = min(MAX_FILTER_LEN, m_nFilterLen);
 		m_nFilterOffset = (m_nFilterLen - 1)/2;
-		m_dSharpen /= 2;
+		m_dEffectiveSharpen = m_dSharpen / 2;
 	} else if (eFilter == Filter_Upsampling_Bicubic) {
 		m_dMultX = 1.0;
 		m_nFilterLen = 4;
@@ -458,9 +461,9 @@ int16* CResizeFilter::GetFilter(uint16 nFrac, EFilterType eFilter) {
 		if (eFilter == Filter_Upsampling_Bicubic) {
 			dFilter[i] = EvaluateCubicFilterKernel(dFrac, i);
 		} else if (eFilter == Filter_Downsampling_No_Aliasing) {
-			dFilter[i] = EvaluateKernel(m_dMultX*(-m_nFilterOffset + i - dFrac), m_dSharpen, eFilter);
+			dFilter[i] = EvaluateKernel(m_dMultX*(-m_nFilterOffset + i - dFrac), m_dEffectiveSharpen, eFilter);
 		} else {
-			dFilter[i] = EvaluateKernelIntegrated(-m_nFilterOffset + i - dFrac, eFilter, m_dMultX, m_dSharpen);
+			dFilter[i] = EvaluateKernelIntegrated(-m_nFilterOffset + i - dFrac, eFilter, m_dMultX, m_dEffectiveSharpen);
 		}
 		dSum += dFilter[i];
 	}
@@ -480,14 +483,9 @@ int16* CResizeFilter::GetFilter(uint16 nFrac, EFilterType eFilter) {
 // CResizeFilterCache
 //////////////////////////////////////////////////////////////////////////////////////
 
-CResizeFilterCache* CResizeFilterCache::sm_instance;
-
 CResizeFilterCache& CResizeFilterCache::This() {
-	if (sm_instance == NULL) {
-		sm_instance = new CResizeFilterCache();
-		atexit(&Delete);
-	}
-	return *sm_instance;
+	static CResizeFilterCache instance;
+	return instance;
 }
 
 CResizeFilterCache::CResizeFilterCache()

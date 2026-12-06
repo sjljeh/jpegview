@@ -1,5 +1,7 @@
 #pragma once
 
+#include <atomic>
+
 // Base class for requests processed by a worker thread (i.e. an instance of CWorkThread class) 
 class CRequestBase {
 public:
@@ -19,6 +21,8 @@ public:
 		Deleted = false;
 		Type = 0;
 	}
+
+	virtual ~CRequestBase() {}
 
 	int Type; // Can be used to set the type of the request, default is 0
 	HANDLE EventFinished; // Event signaled when processing is finished
@@ -67,10 +71,10 @@ protected:
 	CRITICAL_SECTION m_csList; // the critical section protecting the request list (m_requestList)
 	HANDLE m_wakeUp; // wake up event for the tread (it sleeps while there is nothing to process)
 	HANDLE m_hThread; // working thread
-	volatile bool m_bTerminate; // flags termination for thread
+	std::atomic<bool> m_bTerminate; // flags termination for thread
 
 private:
-	static void  __cdecl ThreadFunc(void* arg);
+	static unsigned int __stdcall ThreadFunc(void* arg);
 	static void DeleteAllRequestsMarkedForDeletion(CWorkThread* thisPtr);
 
 	bool m_bCoInitialize;

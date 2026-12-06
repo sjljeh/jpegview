@@ -7,6 +7,7 @@
 #include "jxl/resizable_parallel_runner_cxx.h"
 #include "MaxImageDef.h"
 #include "ICCProfileTransform.h"
+#include <mutex>
 
 struct JxlReader::jxl_cache {
 	JxlDecoderPtr decoder;
@@ -21,6 +22,7 @@ struct JxlReader::jxl_cache {
 	std::vector<uint8_t> exif;
 };
 
+static std::recursive_mutex s_jxlMutex;
 JxlReader::jxl_cache JxlReader::cache = {};
 
 // based on https://github.com/libjxl/libjxl/blob/main/examples/decode_oneshot.cc
@@ -51,10 +53,19 @@ bool JxlReader::DecodeJpegXlOneShot(const uint8_t* jxl, size_t size, std::vector
 			return false;
 		}
 
-		JxlDecoderSetInput(cache.decoder.get(), jxl, size);
-		JxlDecoderCloseInput(cache.decoder.get());
-		cache.data = (uint8_t*)jxl;
+		if (jxl == NULL || size == 0) {
+			return false;
+		}
+		cache.data = new(std::nothrow) uint8_t[size];
+		if (cache.data == NULL) {
+			outOfMemory = true;
+			DeleteCache();
+			return false;
+		}
+		memcpy(cache.data, jxl, size);
 		cache.data_size = size;
+		JxlDecoderSetInput(cache.decoder.get(), cache.data, cache.data_size);
+		JxlDecoderCloseInput(cache.decoder.get());
 	}
 
 	JxlBasicInfo info;
@@ -184,6 +195,7 @@ void* JxlReader::ReadImage(int& width,
 	const void* buffer,
 	int sizebytes)
 {
+	std::lock_guard<std::recursive_mutex> lock(s_jxlMutex);
 	outOfMemory = false;
 	width = height = 0;
 	nchannels = 4;
@@ -231,7 +243,8 @@ void* JxlReader::ReadImage(int& width,
 }
 
 void JxlReader::DeleteCache() {
-	free(cache.data);
+	std::lock_guard<std::recursive_mutex> lock(s_jxlMutex);
+	delete[] cache.data;
 	ICCProfileTransform::DeleteTransform(cache.transform);
 	// Setting the decoder and runner to 0 (NULL) will automatically destroy them
 	cache = {};

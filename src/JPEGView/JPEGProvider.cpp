@@ -21,6 +21,7 @@ CJPEGProvider::CJPEGProvider(HWND handlerWnd, int nNumThreads, int nNumBuffers) 
 
 CJPEGProvider::~CJPEGProvider(void) {
 	for (int i = 0; i < m_nNumThread; i++) {
+		m_pWorkThreads[i]->Terminate();
 		delete m_pWorkThreads[i];
 	}
 	delete[] m_pWorkThreads;
@@ -92,6 +93,8 @@ CJPEGImage* CJPEGProvider::RequestImage(CFileList* pFileList, EReadAheadDirectio
 		if (FreeAllPossibleMemory()) {
 			DeleteElement(pRequest);
 			pRequest = StartRequestAndWaitUntilReady(strFileName, nFrameIndex, processParams);
+			pRequest->InUse = true;
+			pRequest->AccessTimeStamp = m_nCurrentTimeStamp++;
 		}
 	}
 
@@ -124,12 +127,15 @@ void CJPEGProvider::NotifyNotUsed(CJPEGImage* pImage) {
 }
 
 void CJPEGProvider::ClearAllRequests() {
-	std::list<CImageRequest*>::iterator iter;
-	for (iter = m_requestList.begin( ); iter != m_requestList.end( ); iter++ ) {
-		if (ClearRequest((*iter)->Image)) {
-			// removed from iteration, restart iteration to remove the rest
-			ClearAllRequests();
-			break;
+	std::list<CImageRequest*>::iterator iter = m_requestList.begin();
+	while (iter != m_requestList.end()) {
+		if ((*iter)->Ready) {
+			delete (*iter)->Image;
+			delete *iter;
+			iter = m_requestList.erase(iter);
+		} else {
+			(*iter)->Deleted = true;
+			++iter;
 		}
 	}
 }
@@ -187,8 +193,8 @@ void CJPEGProvider::OnImageLoadCompleted(int nHandle) {
 		if ((*iter)->Handle == nHandle) {
 			GetLoadedImageFromWorkThread(*iter);
 			if ((*iter)->Deleted) {
-				// this request was deleted, delete image now
-				ClearRequest((*iter)->Image);
+				// this request was deleted, delete image and request now (even if Image == NULL)
+				DeleteElementAt(iter);
 			}
 			break;
 		}

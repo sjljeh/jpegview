@@ -14,10 +14,6 @@
 #include <math.h>
 #include <assert.h>
 
-// Hacky workaround.  Look at comment block in CJPEGImage::Resample()
-// undefine this flag to investigate which optimization might cause that particular failure (TODO)
-#define AVX_SSE_FREEZE_FALLBACK
-
 ///////////////////////////////////////////////////////////////////////////////////
 // Static helpers
 ///////////////////////////////////////////////////////////////////////////////////
@@ -577,25 +573,6 @@ void* CJPEGImage::Resample(CSize fullTargetSize, CSize clippingSize, CPoint targ
 	//       which causes WaitForSingleObject to wait indefinitely on SampleUp_HQ_SIMD()
 	//       when window dimensions are > 3224 pixels wide.
 	//
-	// This obscure bug ONLY manifests itself on RELEASE builds, and not DEBUG builds, meaning
-	// it happens only when optimization is turned on.  I haven't had the chance to trial and error exactly
-	// which optimization flag causes the freeze, but that's a future TODO
-	//
-	// A lot of trial and error tests has a freeze happening at 3226 pixels wide, but not at 3224 pixels. (client rect pixels)
-	// (I was not able to test how this all behaves if it's 3224 pixels high, so, when displays get that cool, then we might have to revisit this hack)
-	// The AVX2 code is very advanced, and I don't have the expertise to debug it -sylikc
-	//
-	// The known workarounds based on GitHub issues is to either set CPUType=SSE or HighQualityResampling=false
-	//
-	// So, here, we detect and fallback to SSE when the conditions are met.  To be safe, I set the limit at 3200 pixels
-#ifdef AVX_SSE_FREEZE_FALLBACK
-	if (cpu == Helpers::CPU_AVX2 && clippingSize.cx > 3200) {
-		// only override the usage for SSE for these specific conditions
-		// AVX2 is supposed to be ~2.4x faster than SSE
-		cpu = Helpers::CPU_SSE;
-	}
-#endif
-
 	EFilterType filter = CSettingsProvider::This().DownsamplingFilter();
 
 	if (fullTargetSize.cx > 65535 || fullTargetSize.cy > 65535) return NULL;
@@ -842,18 +819,18 @@ void CJPEGImage::RestoreInitialParameters(LPCTSTR sFileName, const CImageProcess
 	m_dInitialZoom = dZoom;
 	m_initialOffsets = offsets;
 
-	CParameterDBEntry* dbEntry = CParameterDB::This().FindEntry(GetPixelHash());
-	m_bInParamDB = dbEntry != NULL;
-	m_bHasZoomStoredInParamDB = m_bInParamDB && dbEntry->HasZoomOffsetStored();
+	CParameterDBEntry dbEntry;
+	m_bInParamDB = CParameterDB::This().FindEntry(GetPixelHash(), dbEntry);
+	m_bHasZoomStoredInParamDB = m_bInParamDB && dbEntry.HasZoomOffsetStored();
 	bool bKeepParams = ::GetProcessingFlag(procFlags, PFLAG_KeepParams);
 	if (m_bInParamDB && !bKeepParams) {
 		CRotationParams rotationParams(m_nInitialRotation);
-		dbEntry->WriteToProcessParams(m_imageProcParamsInitial, m_eProcFlagsInitial, rotationParams);
+		dbEntry.WriteToProcessParams(m_imageProcParamsInitial, m_eProcFlagsInitial, rotationParams);
 		m_nInitialRotation = rotationParams.Rotation;
-		dbEntry->GetColorCorrectionAmounts(m_fColorCorrectionFactors);
+		dbEntry.GetColorCorrectionAmounts(m_fColorCorrectionFactors);
 
-		dbEntry->WriteToGeometricParams(m_dInitialZoom, m_initialOffsets, SizeAfterRotation(CRotationParams(m_rotationParams, m_nInitialRotation)),
-			dbEntry->IsStoredRelativeToScreenSize() ? monitorSize : targetSize);
+		dbEntry.WriteToGeometricParams(m_dInitialZoom, m_initialOffsets, SizeAfterRotation(CRotationParams(m_rotationParams, m_nInitialRotation)),
+			dbEntry.IsStoredRelativeToScreenSize() ? monitorSize : targetSize);
 	} else {
 		m_nInitialRotation = GetRotationFromEXIF(nRotation);
 		m_eProcFlagsInitial = bKeepParams ? procFlags : GetProcFlagsIncludeExcludeFolders(sFileName, procFlags);
@@ -867,11 +844,12 @@ void CJPEGImage::GetFileParams(LPCTSTR sFileName, EProcessingFlags& eFlags, CIma
 	if (IsClipboardImage()) {
 		return;
 	}
-	CParameterDBEntry* dbEntry = CParameterDB::This().FindEntry(GetPixelHash());
-	if (m_bInParamDB) {
+	CParameterDBEntry dbEntry;
+	bool bFound = CParameterDB::This().FindEntry(GetPixelHash(), dbEntry);
+	if (m_bInParamDB && bFound) {
 		CRotationParams notUsed(0);
 		if (!::GetProcessingFlag(eFlags, PFLAG_KeepParams)) {
-			dbEntry->WriteToProcessParams(params, eFlags, notUsed);
+			dbEntry.WriteToProcessParams(params, eFlags, notUsed);
 		}
 	} else {
 		params.LightenShadows *= m_fLightenShadowFactor;
@@ -882,15 +860,15 @@ void CJPEGImage::GetFileParams(LPCTSTR sFileName, EProcessingFlags& eFlags, CIma
 }
 
 void CJPEGImage::SetFileDependentProcessParams(LPCTSTR sFileName, CProcessParams* pParams) {
-	CParameterDBEntry* dbEntry = CParameterDB::This().FindEntry(GetPixelHash());
-	m_bInParamDB = dbEntry != NULL;
-	m_bHasZoomStoredInParamDB = m_bInParamDB && dbEntry->HasZoomOffsetStored();
+	CParameterDBEntry dbEntry;
+	m_bInParamDB = CParameterDB::This().FindEntry(GetPixelHash(), dbEntry);
+	m_bHasZoomStoredInParamDB = m_bInParamDB && dbEntry.HasZoomOffsetStored();
 	if (m_bInParamDB) {
 		if (!::GetProcessingFlag(pParams->ProcFlags, PFLAG_KeepParams)) {
-			dbEntry->WriteToProcessParams(pParams->ImageProcParams, pParams->ProcFlags, pParams->RotationParams);
-			dbEntry->GetColorCorrectionAmounts(m_fColorCorrectionFactors);
-			dbEntry->WriteToGeometricParams(pParams->Zoom, pParams->Offsets, SizeAfterRotation(pParams->RotationParams),
-				dbEntry->IsStoredRelativeToScreenSize() ? pParams->MonitorSize : CSize(pParams->TargetWidth, pParams->TargetHeight));
+			dbEntry.WriteToProcessParams(pParams->ImageProcParams, pParams->ProcFlags, pParams->RotationParams);
+			dbEntry.GetColorCorrectionAmounts(m_fColorCorrectionFactors);
+			dbEntry.WriteToGeometricParams(pParams->Zoom, pParams->Offsets, SizeAfterRotation(pParams->RotationParams),
+				dbEntry.IsStoredRelativeToScreenSize() ? pParams->MonitorSize : CSize(pParams->TargetWidth, pParams->TargetHeight));
 		}
 	} else {
 		pParams->RotationParams.Rotation = GetRotationFromEXIF(pParams->RotationParams.Rotation);

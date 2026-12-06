@@ -16,7 +16,7 @@ public:
 		FullTargetOffset = fullTargetOffset;
 		ClippedTargetSize = clippedTargetSize;
 		StripPadding = 8;
-		Success = true;
+		Success = 1;
 	}
 
 	// Process one strip of the image, starting at row offsetY and having the specified y-size
@@ -32,8 +32,8 @@ public:
 	CSize ClippedTargetSize;
 	int StripPadding; // Height of strip is padded to multiple of this
 
-	// Processing thread can signal failure by setting this flag to false. Must not be set to true by processing threads!
-	bool Success;
+	// Processing thread can signal failure by setting this flag to 0. Must not be set to 1 by processing threads!
+	volatile LONG Success;
 };
 
 // Thread pool for executing processing requests on multiple threads in parallel, processing a strip
@@ -53,8 +53,6 @@ public:
 	// method is called to process a strip of the image.
 	bool Process(CProcessingRequest* pRequest);
 private:
-	static CProcessingThreadPool* sm_instance;
-
 	CProcessingThread** m_threads;
 	int m_nNumThreads;
 

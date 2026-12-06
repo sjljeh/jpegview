@@ -9,6 +9,7 @@
 #include "ApplyFilterAVX.h"
 #endif
 #include <math.h>
+#include <mutex>
 
 
 // This macro allows for aligned definition of a 16 byte value with initialization of the 8 components
@@ -21,6 +22,7 @@
 #define ALPHA_OPAQUE 0xFF000000
 
 // holds last resize timing info
+static std::mutex s_timingInfoMutex;
 static TCHAR s_TimingInfo[256];
 
 /////////////////////////////////////////////////////////////////////////////////////////////
@@ -2385,7 +2387,10 @@ void* SampleDown_HQ_MMX_SSE_Core(CSize fullTargetSize, CPoint fullTargetOffset, 
 
 	delete pImage4;
 
-	_stprintf_s(s_TimingInfo, 256, _T("Create: %.2f, Filter1: %.2f, Rotate: %.2f, Filter2: %.2f, Rotate: %.2f"), t2 - t1, t3 - t2, t4 - t3, t5 - t4, t6 - t5);
+	{
+		std::lock_guard<std::mutex> lock(s_timingInfoMutex);
+		_stprintf_s(s_TimingInfo, 256, _T("Create: %.2f, Filter1: %.2f, Rotate: %.2f, Filter2: %.2f, Rotate: %.2f"), t2 - t1, t3 - t2, t4 - t3, t5 - t4, t6 - t5);
+	}
 	
 	return pTargetDIB;
 }
@@ -2447,7 +2452,10 @@ void* SampleDown_HQ_AVX_Core(CSize fullTargetSize, CPoint fullTargetOffset, CSiz
 
 	delete pImage4;
 
-	_stprintf_s(s_TimingInfo, 256, _T("Create: %.2f, Filter1: %.2f, Rotate: %.2f, Filter2: %.2f, Rotate: %.2f"), t2 - t1, t3 - t2, t4 - t3, t5 - t4, t6 - t5);
+	{
+		std::lock_guard<std::mutex> lock(s_timingInfoMutex);
+		_stprintf_s(s_TimingInfo, 256, _T("Create: %.2f, Filter1: %.2f, Rotate: %.2f, Filter2: %.2f, Rotate: %.2f"), t2 - t1, t3 - t2, t4 - t3, t5 - t4, t6 - t5);
+	}
 
 	return pTargetDIB;
 }
@@ -2562,7 +2570,11 @@ void* CBasicProcessing::SampleDown_HQ_SIMD(CSize fullTargetSize, CPoint fullTarg
 		nChannels, dSharpen, eFilter, simd);
 	bool bSuccess = threadPool.Process(&request);
 
-	return bSuccess ? pTarget : NULL;
+	if (!bSuccess) {
+		delete[] pTarget;
+		return NULL;
+	}
+	return pTarget;
 }
 
 void* CBasicProcessing::SampleUp_HQ_SIMD(CSize fullTargetSize, CPoint fullTargetOffset, CSize clippedTargetSize,
@@ -2579,7 +2591,11 @@ void* CBasicProcessing::SampleUp_HQ_SIMD(CSize fullTargetSize, CPoint fullTarget
 		nChannels, 0.0, Filter_Upsampling_Bicubic, simd);
 	bool bSuccess = threadPool.Process(&request);
 
-	return bSuccess ? pTarget : NULL;
+	if (!bSuccess) {
+		delete[] pTarget;
+		return NULL;
+	}
+	return pTarget;
 }
 
 /////////////////////////////////////////////////////////////////////////////////////////////
@@ -2674,6 +2690,7 @@ void* CBasicProcessing::UnsharpMask(CSize fullSize, CPoint offset, CSize rect, d
 }
 
 
-LPCTSTR CBasicProcessing::TimingInfo() {
-	return s_TimingInfo;
+CString CBasicProcessing::TimingInfo() {
+	std::lock_guard<std::mutex> lock(s_timingInfoMutex);
+	return CString(s_TimingInfo);
 }

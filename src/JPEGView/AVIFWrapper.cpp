@@ -5,6 +5,7 @@
 #include "BasicProcessing.h"
 #include "MaxImageDef.h"
 #include "ICCProfileTransform.h"
+#include <mutex>
 
 struct AvifReader::avif_cache {
 	avifDecoder* decoder;
@@ -14,6 +15,7 @@ struct AvifReader::avif_cache {
 	void* transform;
 };
 
+static std::recursive_mutex s_avifMutex;
 AvifReader::avif_cache AvifReader::cache = {};
 
 void* AvifReader::ReadImage(int& width,
@@ -28,6 +30,7 @@ void* AvifReader::ReadImage(int& width,
 	const void* buffer,
 	int sizebytes)
 {
+	std::lock_guard<std::recursive_mutex> lock(s_avifMutex);
 	outOfMemory = false;
 	width = height = 0;
 	nchannels = 4;
@@ -46,6 +49,10 @@ void* AvifReader::ReadImage(int& width,
 		}
 		memcpy(cache.data, buffer, sizebytes);
 		cache.decoder = avifDecoderCreate();
+		if (cache.decoder == NULL) {
+			DeleteCache();
+			return NULL;
+		}
 		cache.decoder->maxThreads = nthreads;
 		cache.decoder->strictFlags = AVIF_STRICT_DISABLED;
 		result = avifDecoderSetIOMemory(cache.decoder, cache.data, sizebytes);
@@ -156,6 +163,7 @@ void* AvifReader::ReadImage(int& width,
 }
 
 void AvifReader::DeleteCache() {
+	std::lock_guard<std::recursive_mutex> lock(s_avifMutex);
 	if (cache.decoder)
 		avifDecoderDestroy(cache.decoder);
 	free(cache.data);

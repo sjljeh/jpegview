@@ -246,7 +246,7 @@ public:
 		const int16* pGrayImage, const int16* pSmoothedGrayImage, const void* pSourcePixels, void* pTargetPixels, int nChannels);
 
 	// Debug: Gives some timing info of the last resize operation
-	static LPCTSTR TimingInfo();
+	static CString TimingInfo();
 
 private:
 	CBasicProcessing(void);

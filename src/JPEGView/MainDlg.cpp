@@ -287,9 +287,13 @@ CMainDlg::CMainDlg(bool bForceFullScreen) {
 }
 
 CMainDlg::~CMainDlg() {
-	delete m_pDirectoryWatcher;
 	delete m_pFileList;
-	if (m_pJPEGProvider != NULL) delete m_pJPEGProvider;
+	delete m_pDirectoryWatcher;
+	if (m_pJPEGProvider != NULL) {
+		delete m_pJPEGProvider;
+		m_pJPEGProvider = NULL;
+	}
+	CProcessingThreadPool::This().StopAllThreads();
 	delete m_pImageProcParams;
 	delete m_pImageProcParams2;
 	delete m_pImageProcParamsKept;
@@ -382,6 +386,9 @@ LRESULT CMainDlg::OnInitDialog(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM /*lParam
 		(m_eForcedSorting == Helpers::FS_Undefined) ? sp.Sorting() : m_eForcedSorting, sp.IsSortedAscending(), sp.WrapAroundFolder(),
 		0, m_eForcedSorting != Helpers::FS_Undefined);
 	m_pFileList->SetNavigationMode(sp.Navigation());
+
+	// pre-initialize parameter DB on UI thread before background loading threads are created
+	CParameterDB::This();
 
 	// create thread pool for processing requests on multiple CPU cores
 	CProcessingThreadPool::This().CreateThreadPoolThreads();
@@ -562,7 +569,7 @@ LRESULT CMainDlg::OnPaint(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM /*lParam*/, B
 	if (SHOW_TIMING_INFO && m_pCurrentImage != NULL) {
 		TCHAR buff[256];
 		_stprintf_s(buff, 256, _T("Loading: %.2f ms, Last op: %.2f ms, Last resize: %s, Last sharpen: %.2f ms"), m_pCurrentImage->GetLoadTickCount(), 
-			m_pCurrentImage->LastOpTickCount(), CBasicProcessing::TimingInfo(), m_pCurrentImage->GetUnsharpMaskTickCount());
+			m_pCurrentImage->LastOpTickCount(), (LPCTSTR)CBasicProcessing::TimingInfo(), m_pCurrentImage->GetUnsharpMaskTickCount());
 		dc.SetTextColor(RGB(255, 255, 255));
 		dc.SetBkMode(OPAQUE);
 		dc.TextOut(5, 5, buff);
@@ -1036,7 +1043,7 @@ LRESULT CMainDlg::OnImageLoadCompleted(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM 
 }
 
 LRESULT CMainDlg::OnDisplayedFileChangedOnDisk(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM /*lParam*/, BOOL& /*bHandled*/) {
-	if (CSettingsProvider::This().ReloadWhenDisplayedImageChanged() && !m_pPanelMgr->IsModalPanelShown() &&
+	if (m_pJPEGProvider != NULL && CSettingsProvider::This().ReloadWhenDisplayedImageChanged() && !m_pPanelMgr->IsModalPanelShown() &&
 		m_pCurrentImage != NULL && !m_pCurrentImage->IsClipboardImage() &&
 		m_pFileList != NULL && m_pFileList->CanOpenCurrentFileForReading()) {
 		ExecuteCommand(IDM_RELOAD);
@@ -1235,8 +1242,9 @@ LRESULT CMainDlg::OnContextMenu(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM lParam,
 		::EnableMenuItem(hMenuTrackPopup, SUBMENU_POS_TRANSFORM, MF_BYPOSITION  | MF_GRAYED);
 		::EnableMenuItem(hMenuTrackPopup, SUBMENU_POS_WALLPAPER, MF_BYPOSITION | MF_GRAYED);
 	} else {
+		CParameterDBEntry dbEntry;
 		if (m_bKeepParams || m_pCurrentImage->IsClipboardImage() ||
-			CParameterDB::This().FindEntry(m_pCurrentImage->GetPixelHash()) == NULL)
+			!CParameterDB::This().FindEntry(m_pCurrentImage->GetPixelHash(), dbEntry))
 			::EnableMenuItem(hMenuTrackPopup, IDM_CLEAR_PARAM_DB, MF_BYCOMMAND | MF_GRAYED);
 		if (m_bKeepParams || m_pCurrentImage->IsClipboardImage())
 			::EnableMenuItem(hMenuTrackPopup, IDM_SAVE_PARAM_DB, MF_BYCOMMAND | MF_GRAYED);
@@ -3485,8 +3493,16 @@ void CMainDlg::CleanupAndTerminate() {
 	CloseHelpDlg();
 	StopMovieMode();
 	StopAnimation();
+	if (m_pDirectoryWatcher != NULL) {
+		m_pDirectoryWatcher->Terminate();
+	}
+	if (m_pCurrentImage != NULL && m_pJPEGProvider != NULL) {
+		m_pJPEGProvider->NotifyNotUsed(m_pCurrentImage);
+	}
+	m_pCurrentImage = NULL;
 	delete m_pJPEGProvider; // delete this early to properly shut down the loading threads
 	m_pJPEGProvider = NULL;
+	CProcessingThreadPool::This().StopAllThreads();
 	EndDialog(0);
 }
 	

@@ -4,6 +4,7 @@
 #include "TJPEGWrapper.h"
 #include "MaxImageDef.h"
 #include "RawMetadata.h"
+#include <mutex>
 
 #define NODEPS
 #define DJGPP
@@ -9805,6 +9806,8 @@ void CLASS jpeg_thumb(CJPEGImage** Image, bool& bOutOfMemory)
     free(thumb);
 }
 
+static std::mutex s_dcrawMutex;
+
 int dcraw_main (LPCTSTR filename, CJPEGImage** Image, bool& bOutOfMemory)
 {
     int status = 1;
@@ -9818,6 +9821,23 @@ int dcraw_main (LPCTSTR filename, CJPEGImage** Image, bool& bOutOfMemory)
     thumb_load_raw = 0;
     write_thumb = 0;
     data_error = 0;
+
+    // Reset cross-call globals and bitstream decoder state not cleared by identify()
+    memset(&ph1, 0, sizeof(ph1));
+    strip_offset = 0;
+    profile_offset = 0;
+    exif_cfa = 0;
+    thumb_misc = 0;
+    canon_ev = 0.0f;
+    memset(xtrans, 0, sizeof(xtrans));
+    memset(xtrans_abs, 0, sizeof(xtrans_abs));
+    memset(sraw_mul, 0, sizeof(sraw_mul));
+    memset(cr2_slice, 0, sizeof(cr2_slice));
+    order = 0;
+    shrink = iheight = iwidth = 0;
+    shot_select = 0;
+    multi_out = 0;
+    getbithuff(-1, 0);
 
     int lenFileName = WideCharToMultiByte(CP_ACP, 0, filename, -1, NULL, 0, NULL, NULL);
     CHAR *fn = new CHAR[lenFileName > 0 ? lenFileName : 1];
@@ -9864,6 +9884,7 @@ cleanup:
     if (oprof) { free(oprof); oprof = 0; }
     if (image) { free(image); image = 0; }
     if (raw_image) { free(raw_image); raw_image = 0; }
+    getbithuff(-1, 0);
 
     delete[] fn;
 
@@ -9872,6 +9893,7 @@ cleanup:
 
 CJPEGImage* CReaderRAW::ReadRawImage(LPCTSTR strFileName, bool& bOutOfMemory)
 {
+    std::lock_guard<std::mutex> lock(s_dcrawMutex);
     bOutOfMemory = false;
     CJPEGImage *Image = NULL;
     make[0] = 0; model[0] = 0;
