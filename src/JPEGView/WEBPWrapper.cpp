@@ -58,7 +58,7 @@ void* WebpReaderWriter::ReadImage(int& width,
 		void* transform = NULL;
 		
 		if (WebPDemuxGetChunk(demuxer, "ICCP", 1, &chunk_iter))
-			transform = ICCProfileTransform::CreateTransform(chunk_iter.chunk.bytes, chunk_iter.chunk.size, ICCProfileTransform::FORMAT_BGRA);
+			transform = ICCProfileTransform::CreateTransform(chunk_iter.chunk.bytes, (unsigned int)chunk_iter.chunk.size, ICCProfileTransform::FORMAT_BGRA);
 		WebPDemuxReleaseChunkIterator(&chunk_iter);
 		if (WebPDemuxGetChunk(demuxer, "EXIF", 1, &chunk_iter)) {
 			WebPData exif = chunk_iter.chunk;
@@ -66,7 +66,7 @@ void* WebpReaderWriter::ReadImage(int& width,
 				exif_chunk = malloc(exif.size + 10);
 				if (exif_chunk != NULL) {
 					memcpy(exif_chunk, "\xFF\xE1\0\0Exif\0\0", 10);
-					*((unsigned short*)exif_chunk + 1) = _byteswap_ushort(exif.size + 8);
+					*((unsigned short*)exif_chunk + 1) = _byteswap_ushort((unsigned short)(exif.size + 8));
 					memcpy((uint8_t*)exif_chunk + 10, exif.bytes, exif.size);
 				}
 			}

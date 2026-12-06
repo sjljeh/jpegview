@@ -212,6 +212,10 @@ public:
 };
 
 
+#ifdef _MSC_VER
+#pragma warning(push)
+#pragma warning(disable: 4251)
+#endif
 class DllDef LibRaw_bigfile_buffered_datastream : public LibRaw_abstract_datastream
 {
 public:
@@ -262,6 +266,9 @@ protected:
     buffer_t iobuffers[2];
     int buffered;
 };
+#ifdef _MSC_VER
+#pragma warning(pop)
+#endif
 
 #endif
 
@@ -290,6 +297,10 @@ private:
   size_t streampos, streamsize;
 };
 
+#ifdef _MSC_VER
+#pragma warning(push)
+#pragma warning(disable: 4251)
+#endif
 class DllDef LibRaw_bigfile_datastream : public LibRaw_abstract_datastream
 {
 public:
@@ -327,6 +338,9 @@ protected:
   std::wstring wfilename;
 #endif
 };
+#ifdef _MSC_VER
+#pragma warning(pop)
+#endif
 
 #ifdef LIBRAW_WIN32_CALLS
 class DllDef LibRaw_windows_datastream : public LibRaw_buffer_datastream

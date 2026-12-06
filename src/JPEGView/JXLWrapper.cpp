@@ -205,11 +205,11 @@ void* JxlReader::ReadImage(int& width,
 		return NULL;
 	}
 	if (cache.transform == NULL)
-		cache.transform = ICCProfileTransform::CreateTransform(icc_profile.data(), icc_profile.size(), ICCProfileTransform::FORMAT_RGBA);
+		cache.transform = ICCProfileTransform::CreateTransform(icc_profile.data(), (unsigned int)icc_profile.size(), ICCProfileTransform::FORMAT_RGBA);
 	if (!ICCProfileTransform::DoTransform(cache.transform, pixels.data(), pPixelData, width, height)) {
 		// RGBA -> BGRA conversion (with little-endian integers)
 		uint32_t* data = (uint32_t*)pixels.data();
-		for (int i = 0; i * sizeof(uint32_t) < size; i++) {
+		for (int i = 0; (size_t)i * sizeof(uint32_t) < (size_t)size; i++) {
 			((uint32_t*)pPixelData)[i] = _rotr(_byteswap_ulong(data[i]), 8);
 		}
 	}
@@ -219,7 +219,7 @@ void* JxlReader::ReadImage(int& width,
 		exif_chunk = malloc(cache.exif.size() + 6);
 		if (exif_chunk != NULL) {
 			memcpy(exif_chunk, "\xFF\xE1\0\0Exif\0\0", 10);
-			*((unsigned short*)exif_chunk + 1) = _byteswap_ushort(cache.exif.size() + 4);
+			*((unsigned short*)exif_chunk + 1) = _byteswap_ushort((unsigned short)(cache.exif.size() + 4));
 			memcpy((uint8_t*)exif_chunk + 10, cache.exif.data() + 4, cache.exif.size() - 4);
 		}
 	}

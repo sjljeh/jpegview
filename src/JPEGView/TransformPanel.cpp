@@ -109,7 +109,7 @@ void CTransformPanel::RepositionAll() {
 	GetTextHint()->SetPosition(CRect(topLeft, bottomRight));
 }
 
-void CTransformPanel::PaintShowGridBtn(void* pContext, const CRect& rect, CDC& dc) {
+void CTransformPanel::PaintShowGridBtn(void* /*pContext*/, const CRect& rect, CDC& dc) {
 	CRect r = Helpers::InflateRect(rect, 0.2f);
 
 	int nDelta = r.Width() / 3;
@@ -124,7 +124,7 @@ void CTransformPanel::PaintShowGridBtn(void* pContext, const CRect& rect, CDC& d
 	dc.Rectangle(r);
 }
 
-void CTransformPanel::PaintAutoCropBtn(void* pContext, const CRect& rect, CDC& dc) {
+void CTransformPanel::PaintAutoCropBtn(void* /*pContext*/, const CRect& rect, CDC& dc) {
 	CRect r = Helpers::InflateRect(rect, 0.35f);
 	dc.Rectangle(r);
 	dc.MoveTo(r.left + 1, r.bottom + 2);
@@ -134,7 +134,7 @@ void CTransformPanel::PaintAutoCropBtn(void* pContext, const CRect& rect, CDC& d
 	dc.LineTo(r.left + 1, r.bottom + 2);
 }
 
-void CTransformPanel::PaintKeepARBtn(void* pContext, const CRect& rect, CDC& dc) {
+void CTransformPanel::PaintKeepARBtn(void* /*pContext*/, const CRect& rect, CDC& dc) {
 	CFont font;
 	font.CreatePointFont((int)(1200 * rect.Width() / 300 / HelpersGUI::ScreenScaling), _T("Arial"), dc, true, false);
 	HFONT oldFont = dc.SelectFont(font);

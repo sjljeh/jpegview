@@ -602,7 +602,7 @@ int CSettingsProvider::DeleteOpenWithCommand(CUserCommand* pCommand) {
 		index++;
 	}
 
-	if (index < m_openWithCommands.size()) {
+	if ((size_t)index < m_openWithCommands.size()) {
 		CString sKey;
 		sKey.Format(_T("OpenWith%d"), pCommand->GetIndex());
 
@@ -689,7 +689,7 @@ LPCTSTR CSettingsProvider::ReadGlobalIniString(LPCTSTR key) {
 LPCTSTR CSettingsProvider::ReadIniString(LPCTSTR key, LPCTSTR fileName, IniHashMap*& keyMap, TCHAR*& pBuffer) {
 	if (keyMap == NULL) {
 		keyMap = new IniHashMap();
-		ReadIniFile(m_sIniNameUser, keyMap, pBuffer);
+		ReadIniFile(fileName, keyMap, pBuffer);
 	}
 	IniHashMap::const_iterator iter = keyMap->find(key);
 	if (iter == keyMap->end()) {
@@ -712,7 +712,6 @@ void CSettingsProvider::ReadIniFile(LPCTSTR fileName, IniHashMap* keyMap, TCHAR*
 		actualSize = ::GetPrivateProfileSection(SECTION_NAME, pBuffer, bufferSize, fileName);
 	} while (actualSize == bufferSize - 2);
 
-	int index = 0;
 	LPTSTR current = pBuffer;
 	// TODO not sure why the original author manually parses the file instead of using GetPrivateProfileString/Int APIs
 	while (*current != 0) {

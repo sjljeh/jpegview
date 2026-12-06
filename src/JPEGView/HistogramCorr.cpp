@@ -357,7 +357,7 @@ uint8* CHistogramCorr::CombineLUTs(const uint8* pSingleChannelLUT, const uint8* 
 	if (pSingleChannelLUT == NULL && pThreeChannelLUT == NULL) {
 		// return identity LUT
 		for (int i = 0; i < 256; i++) {
-			pLUT[i] = pLUT[i + 256] = pLUT[i + 256*2] = i;
+			pLUT[i] = pLUT[i + 256] = pLUT[i + 256*2] = (uint8)i;
 		}
 	} else if (pSingleChannelLUT == NULL) {
 		memcpy(pLUT, pThreeChannelLUT, 3*256);

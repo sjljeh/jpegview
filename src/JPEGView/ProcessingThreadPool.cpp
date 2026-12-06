@@ -127,8 +127,8 @@ void CProcessingThread::DoProcess(CProcessingRequest* pRequest, int nOffsetY, in
 	uint32 nNumberOfPixelsInSource = (uint32)((pRequest->SourceSize.cx * (double)pRequest->ClippedTargetSize.cx / pRequest->FullTargetSize.cx) *
 		(pRequest->SourceSize.cy * (double)nSizeY / pRequest->FullTargetSize.cy));
 	uint32 nStrips = 1 + nNumberOfPixelsInSource / MAX_SRC_PIXELS_PER_STRIP;
-	uint32 nStripHeight = nSizeY / nStrips;
-	uint32 minimalStripHeight = min(16, pRequest->StripPadding);
+	int nStripHeight = (int)((uint32)nSizeY / nStrips);
+	int minimalStripHeight = min(16, pRequest->StripPadding);
 
 	if (nStrips > 1) {
 		nStripHeight = nStripHeight & ~(pRequest->StripPadding - 1); // must be dividable by 'StripPadding', except last strip

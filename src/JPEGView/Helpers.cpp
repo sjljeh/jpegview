@@ -590,11 +590,11 @@ CRect GetWindowRectMatchingImageSize(HWND hWnd, CSize minSize, CSize maxSize, do
 	int nRequiredHeight = borderSize.cy + nOrigHeight;
 	CRect workingArea = CMultiMonitorSupport::GetWorkingRect(hWnd);
 	if (bKeepAspectRatio && (nRequiredWidth > workingArea.Width() || nRequiredHeight > workingArea.Height())) {
-		double dZoom;
+		double dFitZoom;
 		CSize imageRect = Helpers::GetImageRect(nOrigWidth, nOrigHeight, 
 			min(maxSize.cx, workingArea.Width() - borderSize.cx),
 			min(maxSize.cy, workingArea.Height() - borderSize.cy),
-			false, false, false, dZoom);
+			false, false, false, dFitZoom);
 		nRequiredWidth = imageRect.cx + borderSize.cx;
 		nRequiredHeight = imageRect.cy + borderSize.cy;
 	} else {
@@ -790,7 +790,6 @@ CString GetShortFilePath(LPCTSTR sPath) {
 	if (::GetShortPathName(sPath, (LPTSTR)(&shortPath), MAX_PATH) != 0) {
 		return CString(shortPath);
 	} else {
-		int nError = ::GetLastError();
 		return CString(sPath);
 	}
 }
@@ -914,7 +913,7 @@ CString GetFileInfoString(LPCTSTR sFormat, CJPEGImage* pImage, CFileList* pFilel
 	if (_tcscmp(sFormat, _T("<i>  <p>")) == 0) {
 		if (isClipboardImage) return CString(CNLS::GetString(_T("Clipboard Image")));
 		CString sFileInfo;
-		sFileInfo.Format(_T("[%d/%d]  %s"), pFilelist->CurrentIndex() + 1, pFilelist->Size(), pFilelist->Current() + GetMultiframeIndex(pImage));
+		sFileInfo.Format(_T("[%d/%d]  %s"), pFilelist->CurrentIndex() + 1, pFilelist->Size(), (LPCTSTR)(pFilelist->Current() + GetMultiframeIndex(pImage)));
 		return sFileInfo;
 	}
 	

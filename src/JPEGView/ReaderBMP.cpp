@@ -114,7 +114,7 @@ CJPEGImage* CReaderBMP::ReadBmpImage(LPCTSTR strFileName, bool& bOutOfMemory) {
 	}
 	uint8* pStart = bFlipped ? pDest + paddedWidth*(infoheader.height-1) : pDest;
 	for (int nLine = 0; nLine < infoheader.height; nLine++) {
-		if (paddedWidth != fread(pStart, 1, paddedWidth, fptr)) {
+		if ((size_t)paddedWidth != fread(pStart, 1, paddedWidth, fptr)) {
 			delete[] pDest;
 			fclose(fptr);
 			return NULL;

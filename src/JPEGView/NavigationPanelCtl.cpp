@@ -344,7 +344,7 @@ void CNavigationPanelCtl::OnRotate(void* pContext, int nParameter, CButtonCtrl &
 	pThis->MoveMouseCursorToButton(sender, oldRect);
 }
 
-void CNavigationPanelCtl::OnToggleZoomFit(void* pContext, int nParameter, CButtonCtrl & sender) {
+void CNavigationPanelCtl::OnToggleZoomFit(void* pContext, int /*nParameter*/, CButtonCtrl & /*sender*/) {
 	CNavigationPanelCtl* pThis = (CNavigationPanelCtl*)pContext;
 	if (CMainDlg::IsCurrentImageFitToScreen(pThis->m_pMainDlg)) {
 		pThis->m_pMainDlg->ResetZoomTo100Percents(pThis->m_pMainDlg->IsMouseOn());
@@ -353,7 +353,7 @@ void CNavigationPanelCtl::OnToggleZoomFit(void* pContext, int nParameter, CButto
 	}
 }
 
-void CNavigationPanelCtl::OnToggleWindowMode(void* pContext, int nParameter, CButtonCtrl & sender) {
+void CNavigationPanelCtl::OnToggleWindowMode(void* pContext, int /*nParameter*/, CButtonCtrl & sender) {
 	CNavigationPanelCtl* pThis = (CNavigationPanelCtl*)pContext;
 	CRect oldRect = pThis->GetPanel()->PanelRect();
 	pThis->m_pMainDlg->ExecuteCommand(IDM_FULL_SCREEN_MODE);

@@ -80,7 +80,7 @@ CTooltipMgr::CTooltipMgr(HWND hWnd) {
 	m_bEnableTooltips = true;
 }
 
-void CTooltipMgr::OnMouseLButton(EMouseEvent eMouseEvent, int nX, int nY) {
+void CTooltipMgr::OnMouseLButton(EMouseEvent eMouseEvent, int /*nX*/, int /*nY*/) {
 	if (eMouseEvent == MouseEvent_BtnDown) {
 		m_pBlockedTooltip = m_pMouseOnTooltip;
 		RemoveActiveTooltip();

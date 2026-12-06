@@ -72,8 +72,8 @@ void CClipboard::CopyPathToClipboard(HWND hWnd, CJPEGImage* pImage, LPCTSTR file
 	pImage->EnableDimming(true);
 }
 
-CJPEGImage* CClipboard::PasteImageFromClipboard(HWND hWnd, const CImageProcessingParams& procParams, 
-												EProcessingFlags eFlags) {
+CJPEGImage* CClipboard::PasteImageFromClipboard(HWND hWnd, const CImageProcessingParams& /*procParams*/, 
+												EProcessingFlags /*eFlags*/) {
 	if (!::OpenClipboard(hWnd)) {
 		return NULL;
 	}

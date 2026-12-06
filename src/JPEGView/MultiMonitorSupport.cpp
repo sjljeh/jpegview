@@ -28,7 +28,7 @@ CRect CMultiMonitorSupport::GetVirtualDesktop() {
 }
 
 // Callback called during enumeration of monitors
-static BOOL CALLBACK MonitorEnumProc(HMONITOR hMonitor, HDC hdcMonitor, LPRECT lprcMonitor, LPARAM dwData) {
+static BOOL CALLBACK MonitorEnumProc(HMONITOR hMonitor, HDC /*hdcMonitor*/, LPRECT lprcMonitor, LPARAM dwData) {
 	MONITORINFO monitorInfo;
 	monitorInfo.cbSize = sizeof(MONITORINFO);
 	EnumMonitorParams* pParams = (EnumMonitorParams*) dwData;

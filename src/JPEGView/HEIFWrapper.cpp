@@ -50,12 +50,12 @@ void * HeifReader::ReadImage(int &width,
 		return NULL;
 	}
 	std::vector<uint8_t> iccp = image.get_raw_color_profile();
-	void* transform = ICCProfileTransform::CreateTransform(iccp.data(), iccp.size(), ICCProfileTransform::FORMAT_RGBA);
-	size_t i, j;
+	void* transform = ICCProfileTransform::CreateTransform(iccp.data(), (unsigned int)iccp.size(), ICCProfileTransform::FORMAT_RGBA);
+	int i, j;
 	if (!ICCProfileTransform::DoTransform(transform, data, pPixelData, width, height, stride=stride)) {
 		unsigned int* o = (unsigned int*)pPixelData;
 		for (i = 0; i < height; i++) {
-			unsigned int* p = (unsigned int*)(data + i * stride);
+			unsigned int* p = (unsigned int*)(data + (size_t)i * stride);
 			for (j = 0; j < width; j++) {
 				// RGBA -> BGRA conversion
 				*o = _rotr(_byteswap_ulong(*p), 8);
@@ -90,7 +90,7 @@ void * HeifReader::ReadImage(int &width,
 			if (exif_chunk != NULL) {
 				memcpy(exif_chunk, exif.data(), exif.size());
 				*((unsigned short*)exif_chunk) = _byteswap_ushort(0xFFE1);
-				*((unsigned short*)exif_chunk + 1) = _byteswap_ushort(exif.size() - 2);
+				*((unsigned short*)exif_chunk + 1) = _byteswap_ushort((unsigned short)(exif.size() - 2));
 			}
 		}
 	}

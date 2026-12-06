@@ -138,33 +138,33 @@ LRESULT CBatchCopyDlg::OnInitDialog(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM /*l
 	return TRUE;
 }
 
-LRESULT CBatchCopyDlg::OnCancelDialog(WORD /*wNotifyCode*/, WORD wID, HWND /*hWndCtl*/, BOOL& /*bHandled*/) {
+LRESULT CBatchCopyDlg::OnCancelDialog(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/) {
 	EndDialog(IDCANCEL);
 	return 0;
 }
 
-LRESULT CBatchCopyDlg::OnSelectAll(WORD /*wNotifyCode*/, WORD wID, HWND /*hWndCtl*/, BOOL& /*bHandled*/) {
+LRESULT CBatchCopyDlg::OnSelectAll(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/) {
 	for (int i = 0; i < m_nNumFiles; i++) {
 		m_lvFiles.SetCheckState(i, TRUE);
 	}
 	return 0;
 }
 
-LRESULT CBatchCopyDlg::OnSelectNone(WORD /*wNotifyCode*/, WORD wID, HWND /*hWndCtl*/, BOOL& /*bHandled*/) {
+LRESULT CBatchCopyDlg::OnSelectNone(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/) {
 	for (int i = 0; i < m_nNumFiles; i++) {
 		m_lvFiles.SetCheckState(i, FALSE);
 	}
 	return 0;
 }
 
-LRESULT CBatchCopyDlg::OnSavePattern(WORD /*wNotifyCode*/, WORD wID, HWND /*hWndCtl*/, BOOL& /*bHandled*/) {
+LRESULT CBatchCopyDlg::OnSavePattern(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/) {
 	CString strPattern = GetPatternText();
 	if (strPattern.IsEmpty()) return 0;
 	CSettingsProvider::This().SaveCopyRenamePattern(strPattern);
 	return 0;
 }
 
-LRESULT CBatchCopyDlg::OnPreview(WORD /*wNotifyCode*/, WORD wID, HWND /*hWndCtl*/, BOOL& /*bHandled*/) {
+LRESULT CBatchCopyDlg::OnPreview(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/) {
 	CString strPattern = GetPatternText();
 	if (strPattern.IsEmpty()) return 0;
 
@@ -185,7 +185,7 @@ LRESULT CBatchCopyDlg::OnPreview(WORD /*wNotifyCode*/, WORD wID, HWND /*hWndCtl*
 	return 0;
 }
 
-LRESULT CBatchCopyDlg::OnRename(WORD /*wNotifyCode*/, WORD wID, HWND /*hWndCtl*/, BOOL& /*bHandled*/) {
+LRESULT CBatchCopyDlg::OnRename(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/) {
 	m_lblResult.SetWindowText(_T(""));
 	CString strPattern = GetPatternText();
 	if (strPattern.IsEmpty()) return 0;
@@ -277,7 +277,7 @@ LRESULT CBatchCopyDlg::OnClose(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM /*lParam
 	return 0;
 }
 
-LRESULT CBatchCopyDlg::OnListViewItemChanged(WPARAM /*wParam*/, LPNMHDR lpnmhdr, BOOL& bHandled) {
+LRESULT CBatchCopyDlg::OnListViewItemChanged(WPARAM /*wParam*/, LPNMHDR lpnmhdr, BOOL& /*bHandled*/) {
 	if (m_bInOnListViewItemChanged) {
 		return 0;
 	}
@@ -298,7 +298,7 @@ LRESULT CBatchCopyDlg::OnListViewItemChanged(WPARAM /*wParam*/, LPNMHDR lpnmhdr,
 	return 0;
 }
 
-LRESULT CBatchCopyDlg::OnListViewKeyDown(WPARAM /*wParam*/, LPNMHDR lpnmhdr, BOOL& bHandled) {
+LRESULT CBatchCopyDlg::OnListViewKeyDown(WPARAM /*wParam*/, LPNMHDR lpnmhdr, BOOL& /*bHandled*/) {
 	// Select all items if CTRL-A is pressed
 	LPNMLVKEYDOWN lpKeyDown = (LPNMLVKEYDOWN) lpnmhdr;
 	if (lpKeyDown->wVKey == _T('A')) {

@@ -67,7 +67,7 @@ LRESULT CResizeDlg::OnInitDialog(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM /*lPar
 	return TRUE;
 }
 
-LRESULT CResizeDlg::OnResizeAndClose(WORD /*wNotifyCode*/, WORD wID, HWND /*hWndCtl*/, BOOL& /*bHandled*/) {
+LRESULT CResizeDlg::OnResizeAndClose(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/) {
 	sm_dPercents = m_dLastPercent;
 
 	sm_nSelectedFilter = m_cbFilter.GetCurSel();
@@ -102,12 +102,12 @@ LRESULT CResizeDlg::OnResizeAndClose(WORD /*wNotifyCode*/, WORD wID, HWND /*hWnd
 	return 0;
 }
 
-LRESULT CResizeDlg::OnCancel(WORD /*wNotifyCode*/, WORD wID, HWND /*hWndCtl*/, BOOL& /*bHandled*/) {
+LRESULT CResizeDlg::OnCancel(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/) {
 	EndDialog(IDCANCEL);
 	return 0;
 }
 
-LRESULT CResizeDlg::OnPercentChanged(WORD /*wNotifyCode*/, WORD wID, HWND /*hWndCtl*/, BOOL& /*bHandled*/) {
+LRESULT CResizeDlg::OnPercentChanged(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/) {
 	if (m_blockUpdate) return 0;
 	m_blockUpdate = true;
 	m_dLastPercent = ConvertToNumber(m_edtPercents);
@@ -117,7 +117,7 @@ LRESULT CResizeDlg::OnPercentChanged(WORD /*wNotifyCode*/, WORD wID, HWND /*hWnd
 	return 0;
 }
 
-LRESULT CResizeDlg::OnWidthChanged(WORD /*wNotifyCode*/, WORD wID, HWND /*hWndCtl*/, BOOL& /*bHandled*/) {
+LRESULT CResizeDlg::OnWidthChanged(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/) {
 	if (m_blockUpdate) return 0;
 	m_blockUpdate = true;
 	int nWidth = ConvertToNumber(m_edtWidth);
@@ -128,7 +128,7 @@ LRESULT CResizeDlg::OnWidthChanged(WORD /*wNotifyCode*/, WORD wID, HWND /*hWndCt
 	return 0;
 }
 
-LRESULT CResizeDlg::OnHeightChanged(WORD /*wNotifyCode*/, WORD wID, HWND /*hWndCtl*/, BOOL& /*bHandled*/) {
+LRESULT CResizeDlg::OnHeightChanged(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/) {
 	if (m_blockUpdate) return 0;
 	m_blockUpdate = true;
 	int nHeight = ConvertToNumber(m_edtHeight);

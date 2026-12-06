@@ -23,7 +23,7 @@ public:
 	virtual bool IsVisible();
 	virtual bool IsActive() { return m_bEnabled; }
 
-	virtual void SetVisible(bool bVisible) {} // not possible
+	virtual void SetVisible(bool /*bVisible*/) {} // not possible
 	virtual void SetActive(bool bActive);
 
 	virtual bool OnMouseLButton(EMouseEvent eMouseEvent, int nX, int nY);

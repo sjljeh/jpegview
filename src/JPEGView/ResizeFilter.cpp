@@ -29,7 +29,7 @@ static void NormalizeFilter(int16* pFilter, int nLen) {
 			pFilter[i] = (int16)((pFilter[i] * CResizeFilter::FP_ONE) / nSum);
 			nTotal += pFilter[i];
 		}
-		pFilter[0] += (CResizeFilter::FP_ONE - nTotal);
+		pFilter[0] = (int16)(pFilter[0] + (CResizeFilter::FP_ONE - nTotal));
 	}
 }
 

@@ -230,14 +230,14 @@ bool CEXIFDisplayCtl::OnMouseMove(int nX, int nY) {
 	return bHandled;
 }
 
-void CEXIFDisplayCtl::OnShowHistogram(void* pContext, int nParameter, CButtonCtrl & sender) {
+void CEXIFDisplayCtl::OnShowHistogram(void* pContext, int /*nParameter*/, CButtonCtrl & /*sender*/) {
 	CEXIFDisplayCtl* pThis = (CEXIFDisplayCtl*)pContext;
 	pThis->m_pEXIFDisplay->SetShowHistogram(!pThis->m_pEXIFDisplay->GetShowHistogram());
 	pThis->m_pEXIFDisplay->RequestRepositioning();
 	pThis->InvalidateMainDlg();
 }
 
-void CEXIFDisplayCtl::OnClose(void* pContext, int nParameter, CButtonCtrl & sender) {
+void CEXIFDisplayCtl::OnClose(void* pContext, int /*nParameter*/, CButtonCtrl & /*sender*/) {
 	CEXIFDisplayCtl* pThis = (CEXIFDisplayCtl*)pContext;
 	pThis->m_pMainDlg->ExecuteCommand(IDM_SHOW_FILEINFO);
 }

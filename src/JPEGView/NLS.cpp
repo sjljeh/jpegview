@@ -39,7 +39,7 @@ void CNLS::ReadStringTable(LPCTSTR sFileName) {
 	const int FILE_BUFF_SIZE = 32000;
 	TCHAR* pLineBuff = new TCHAR[FILE_BUFF_SIZE];
 	memset(pLineBuff, 0, FILE_BUFF_SIZE * sizeof(TCHAR));
-	size_t nReadBytes = fread(pLineBuff, 1, FILE_BUFF_SIZE*sizeof(TCHAR), fptr);
+	fread(pLineBuff, 1, FILE_BUFF_SIZE*sizeof(TCHAR), fptr);
 
 	TCHAR* pRunning = pLineBuff;
 	while (*pRunning != 0) {

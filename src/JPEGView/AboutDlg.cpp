@@ -94,7 +94,7 @@ LRESULT CAboutDlg::OnInitDialog(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM /*lPara
 	return TRUE;
 }
 
-LRESULT CAboutDlg::OnCloseDialog(WORD /*wNotifyCode*/, WORD wID, HWND /*hWndCtl*/, BOOL& /*bHandled*/) {
+LRESULT CAboutDlg::OnCloseDialog(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/) {
 	EndDialog(IDCANCEL);
 	return 0;
 }
@@ -104,7 +104,7 @@ LRESULT CAboutDlg::OnClose(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM /*lParam*/, 
 	return 0;
 }
 
-LRESULT CAboutDlg::OnLinkClicked(WPARAM wParam, LPNMHDR lpnmhdr, BOOL& bHandled) {
+LRESULT CAboutDlg::OnLinkClicked(WPARAM /*wParam*/, LPNMHDR lpnmhdr, BOOL& /*bHandled*/) {
 	ENLINK* pLink = (ENLINK*) lpnmhdr;
 	if (pLink->msg == WM_LBUTTONUP) {
 		int nLen = pLink->chrg.cpMax - pLink->chrg.cpMin;

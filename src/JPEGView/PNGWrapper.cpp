@@ -95,10 +95,10 @@ void BlendOver(unsigned char** rows_dst, unsigned char** rows_src, unsigned int 
 					u = sp[3] * 255;
 					v = (255 - sp[3]) * dp[3];
 					al = u + v;
-					dp[0] = (sp[0] * u + dp[0] * v) / al;
-					dp[1] = (sp[1] * u + dp[1] * v) / al;
-					dp[2] = (sp[2] * u + dp[2] * v) / al;
-					dp[3] = al / 255;
+					dp[0] = (unsigned char)((sp[0] * u + dp[0] * v) / al);
+					dp[1] = (unsigned char)((sp[1] * u + dp[1] * v) / al);
+					dp[2] = (unsigned char)((sp[2] * u + dp[2] * v) / al);
+					dp[3] = (unsigned char)(al / 255);
 				}
 				else
 					memcpy(dp, sp, 4);
@@ -159,7 +159,7 @@ void* PngReader::ReadNextFrame(void** exif_chunk, png_uint_32* exif_size)
 	return pixels;
 }
 
-bool PngReader::BeginReading(void* buffer, size_t sizebytes, bool& outOfMemory)
+bool PngReader::BeginReading(void* buffer, size_t, bool& outOfMemory)
 {
 	unsigned int    width, height, channels, rowbytes, size, j;
 	png_bytepp      rows_image;
@@ -176,10 +176,14 @@ bool PngReader::BeginReading(void* buffer, size_t sizebytes, bool& outOfMemory)
 	{
 		// don't cache ptrs until image is valid or else causes a double-free later when destroying object in DeleteCacheInternal()
 
+		// All locals in BeginReading are POD types; no C++ object destructors cross setjmp/longjmp.
+#pragma warning(push)
+#pragma warning(disable: 4611)
 		if (setjmp(png_jmpbuf(png_ptr)))
+#pragma warning(pop)
 		{
 			PngReader::DeleteCache();
-			throw std::runtime_error::runtime_error("Image contains errors.");
+			throw std::runtime_error("Image contains errors.");
 		}
 		// skip png signature since we already checked it
 		png_set_sig_bytes(png_ptr, 8);
@@ -345,7 +349,7 @@ void* PngReader::ReadImage(int& width,
 		exif_chunk = malloc(exif_size + 10);
 		if (exif_chunk != NULL) {
 			memcpy(exif_chunk, "\xFF\xE1\0\0Exif\0\0", 10);
-			*((unsigned short*)exif_chunk + 1) = _byteswap_ushort(exif_size + 8);
+			*((unsigned short*)exif_chunk + 1) = _byteswap_ushort((unsigned short)(exif_size + 8));
 			memcpy((uint8_t*)exif_chunk + 10, exif, exif_size);
 		}
 		
@@ -428,7 +432,7 @@ void* PngReader::GetEXIFBlock(void* buffer, size_t sizebytes) {
 			void* exif_chunk = malloc(chunksize + 10);
 			if (exif_chunk != NULL) {
 				memcpy(exif_chunk, "\xFF\xE1\0\0Exif\0\0", 10);
-				*((unsigned short*)exif_chunk + 1) = _byteswap_ushort(chunksize + 8);
+				*((unsigned short*)exif_chunk + 1) = _byteswap_ushort((unsigned short)(chunksize + 8));
 				memcpy((char*)exif_chunk + 10, (char*)buffer + offset + 8, chunksize);
 			}
 			return exif_chunk;

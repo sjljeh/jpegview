@@ -69,7 +69,7 @@ void* QoiReaderWriter::Compress(const void* source,
 	qoi_desc desc;
 	desc.width = width;
 	desc.height = height;
-	desc.channels = nchannels;
+	desc.channels = (unsigned char)nchannels;
 	desc.colorspace = QOI_SRGB;
 	int input_stride = width * nchannels;
 	int padded_stride = Helpers::DoPadding(input_stride, 4);

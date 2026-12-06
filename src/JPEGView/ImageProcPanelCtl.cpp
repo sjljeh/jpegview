@@ -229,10 +229,10 @@ bool CImageProcPanelCtl::RenameCurrentFile(LPCTSTR sNewFileTitle) {
 	return false;
 }
 
-void CImageProcPanelCtl::OnUnsharpMask(void* pContext, int nParameter, CButtonCtrl & sender) {
+void CImageProcPanelCtl::OnUnsharpMask(void* pContext, int /*nParameter*/, CButtonCtrl & /*sender*/) {
 	((CImageProcPanelCtl*)pContext)->m_pMainDlg->GetUnsharpMaskPanelCtl()->SetVisible(true);
 }
 
-bool CImageProcPanelCtl::OnRenameFile(void* pContext, CTextCtrl & sender, LPCTSTR sChangedText) {
+bool CImageProcPanelCtl::OnRenameFile(void* pContext, CTextCtrl & /*sender*/, LPCTSTR sChangedText) {
 	return ((CImageProcPanelCtl*)pContext)->RenameCurrentFile(sChangedText);
 }

@@ -17,7 +17,7 @@ CAppModule _Module;
 
 static HWND _HWNDOtherInstance = NULL;
 
-static BOOL CALLBACK EnumWindowsProc(HWND hwnd, LPARAM lParam) {
+static BOOL CALLBACK EnumWindowsProc(HWND hwnd, LPARAM /*lParam*/) {
 	const int BUF_LEN = 255;
 	TCHAR buff[BUF_LEN + 1];
 	buff[BUF_LEN] = 0;
@@ -135,8 +135,7 @@ static CRITICAL_SECTION s_lock;
 
 static BOOL GenerateDump(EXCEPTION_POINTERS* pExceptionPointers)
 {
-	WCHAR* szAppName = L"JPEGView";
-	DWORD dwBufferSize = MAX_PATH;
+	const WCHAR* szAppName = L"JPEGView";
 	HANDLE hDumpFile;
 	SYSTEMTIME stLocalTime;
 	MINIDUMP_EXCEPTION_INFORMATION ExpParam;
@@ -224,7 +223,7 @@ int WINAPI _tWinMain(HINSTANCE hInstance, HINSTANCE /*hPrevInstance*/, LPTSTR lp
 			copyData.lpData = (LPVOID)(LPCTSTR)sStartupFile;
 			ULONG_PTR result = 0;
 			PDWORD_PTR resultPtr = &result;
-			LRESULT res = ::SendMessageTimeout(_HWNDOtherInstance, WM_COPYDATA, 0, (LPARAM)&copyData, 0, 250, resultPtr);
+			::SendMessageTimeout(_HWNDOtherInstance, WM_COPYDATA, 0, (LPARAM)&copyData, 0, 250, resultPtr);
 			bFileLoadedByExistingInstance = *resultPtr == (ULONG_PTR)KEY_MAGIC;
 		}
 	}

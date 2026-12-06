@@ -17,7 +17,7 @@ public:
 	virtual bool IsActive() { return true; }
 
 	virtual void SetVisible(bool bVisible);
-	virtual void SetActive(bool bActive) {} // always active
+	virtual void SetActive(bool /*bActive*/) {} // always active
 
 	virtual bool OnMouseMove(int nX, int nY);
 

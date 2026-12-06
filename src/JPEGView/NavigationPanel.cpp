@@ -62,7 +62,7 @@ CString CNavigationPanel::GetTooltip(CKeyMap* keyMap, LPCTSTR tooltip, int comma
 		return CString(CNLS::GetString(tooltip));
 	}
 	CString result;
-	result.Format(_T("%s (%s)"), CNLS::GetString(tooltip), shortCut);
+	result.Format(_T("%s (%s)"), CNLS::GetString(tooltip), (LPCTSTR)shortCut);
 	return result;
 }
 
@@ -140,7 +140,7 @@ void CNavigationPanel::SetScaledWidth(float fScale) {
 	m_nGap = (int)(NAV_PANEL_GAP*m_fDPIScale*fScale);
 }
 
-void CNavigationPanel::PaintHomeBtn(void* pContext, const CRect& rect, CDC& dc) {
+void CNavigationPanel::PaintHomeBtn(void* /*pContext*/, const CRect& rect, CDC& dc) {
 	CRect r = Helpers::InflateRect(rect, 0.3f);
 	
 	dc.MoveTo(r.left, r.top);
@@ -157,7 +157,7 @@ void CNavigationPanel::PaintHomeBtn(void* pContext, const CRect& rect, CDC& dc) 
 	dc.LineTo(r.right+1, r.bottom);
 }
 
-void CNavigationPanel::PaintPrevBtn(void* pContext, const CRect& rect, CDC& dc) {
+void CNavigationPanel::PaintPrevBtn(void* /*pContext*/, const CRect& rect, CDC& dc) {
 	CRect r = Helpers::InflateRect(rect, 0.3f);
 
 	int nGapX = (int)(r.Width()*0.2f);
@@ -173,7 +173,7 @@ void CNavigationPanel::PaintPrevBtn(void* pContext, const CRect& rect, CDC& dc) 
 	dc.LineTo(nX2+1, r.bottom);
 }
 
-void CNavigationPanel::PaintNextBtn(void* pContext, const CRect& rect, CDC& dc) {
+void CNavigationPanel::PaintNextBtn(void* /*pContext*/, const CRect& rect, CDC& dc) {
 	CRect r = Helpers::InflateRect(rect, 0.3f);
 
 	int nGapX = (int)(r.Width()*0.2f);
@@ -189,7 +189,7 @@ void CNavigationPanel::PaintNextBtn(void* pContext, const CRect& rect, CDC& dc) 
 	dc.LineTo(nX2, r.bottom);
 }
 
-void CNavigationPanel::PaintEndBtn(void* pContext, const CRect& rect, CDC& dc) {
+void CNavigationPanel::PaintEndBtn(void* /*pContext*/, const CRect& rect, CDC& dc) {
 	CRect r = Helpers::InflateRect(rect, 0.3f);
 
 	int nW = r.Height() / 2;
@@ -206,7 +206,7 @@ void CNavigationPanel::PaintEndBtn(void* pContext, const CRect& rect, CDC& dc) {
 	dc.LineTo(r.right, r.bottom);
 }
 
-void CNavigationPanel::PaintDeleteBtn(void* pContext, const CRect& rect, CDC& dc) {
+void CNavigationPanel::PaintDeleteBtn(void* /*pContext*/, const CRect& rect, CDC& dc) {
 	CRect r = Helpers::InflateRect(rect, 0.3f);
 
 	int size = r.right - r.left;
@@ -217,7 +217,7 @@ void CNavigationPanel::PaintDeleteBtn(void* pContext, const CRect& rect, CDC& dc
 	dc.LineTo(r.left + size , r.top);
 }
 
-void CNavigationPanel::PaintZoomModeBtn(void* pContext, const CRect& rect, CDC& dc) {
+void CNavigationPanel::PaintZoomModeBtn(void* /*pContext*/, const CRect& rect, CDC& dc) {
 	CRect r = Helpers::InflateRect(rect, 0.25f);
 
 	int nW = (int)(r.Width() * 0.8f);
@@ -243,7 +243,7 @@ void CNavigationPanel::PaintZoomModeBtn(void* pContext, const CRect& rect, CDC& 
 	dc.LineTo(nSx + nLL - 1, nSy - nLL - 1);
 }
 
-void CNavigationPanel::PaintZoomToFitBtn(void* pContext, const CRect& rect, CDC& dc) {
+void CNavigationPanel::PaintZoomToFitBtn(void* /*pContext*/, const CRect& rect, CDC& dc) {
 	CRect r = Helpers::InflateRect(rect, 0.25f);
 
 	int nW = r.Width()/3;
@@ -265,7 +265,7 @@ void CNavigationPanel::PaintZoomToFitBtn(void* pContext, const CRect& rect, CDC&
 	}
 }
 
-void CNavigationPanel::PaintZoomTo1to1Btn(void* pContext, const CRect& rect, CDC& dc) {
+void CNavigationPanel::PaintZoomTo1to1Btn(void* /*pContext*/, const CRect& rect, CDC& dc) {
 	CFont font;
 	font.CreatePointFont(min(rect.Width() * 3, 80), _T("Microsoft Sans Serif"), dc, true, false);
 	HFONT oldFont = dc.SelectFont(font);
@@ -282,7 +282,7 @@ void CNavigationPanel::PaintZoomFitToggleBtn(void* pContext, const CRect& rect, 
 	}
 }
 
-void CNavigationPanel::PaintWindowModeBtn(void* pContext, const CRect& rect, CDC& dc) {
+void CNavigationPanel::PaintWindowModeBtn(void* /*pContext*/, const CRect& rect, CDC& dc) {
 	CRect r = Helpers::InflateRect(rect, 0.25f);
 
 	dc.SelectStockBrush(HOLLOW_BRUSH);
@@ -292,7 +292,7 @@ void CNavigationPanel::PaintWindowModeBtn(void* pContext, const CRect& rect, CDC
 	dc.LineTo(r.right, nTop);
 }
 
-void CNavigationPanel::PaintRotateCWBtn(void* pContext, const CRect& rect, CDC& dc) {
+void CNavigationPanel::PaintRotateCWBtn(void* /*pContext*/, const CRect& rect, CDC& dc) {
 	CRect r = Helpers::InflateRect(rect, 0.3f);
 
 	int nX = r.left + (int)(r.Width()*0.65f);
@@ -308,7 +308,7 @@ void CNavigationPanel::PaintRotateCWBtn(void* pContext, const CRect& rect, CDC& 
 	dc.LineTo(nX+2, r.bottom);
 }
 
-void CNavigationPanel::PaintRotateCCWBtn(void* pContext, const CRect& rect, CDC& dc) {
+void CNavigationPanel::PaintRotateCCWBtn(void* /*pContext*/, const CRect& rect, CDC& dc) {
 	CRect r = Helpers::InflateRect(rect, 0.3f);
 
 	int nX = r.left + (int)(r.Width()*0.33f);
@@ -324,7 +324,7 @@ void CNavigationPanel::PaintRotateCCWBtn(void* pContext, const CRect& rect, CDC&
 	dc.LineTo(nX+2, r.bottom);
 }
 
-void CNavigationPanel::PaintFreeRotBtn(void* pContext, const CRect& rect, CDC& dc) {
+void CNavigationPanel::PaintFreeRotBtn(void* /*pContext*/, const CRect& rect, CDC& dc) {
 	CRect r = Helpers::InflateRect(rect, 0.32f);
 	r.OffsetRect(0, -1);
 
@@ -340,7 +340,7 @@ void CNavigationPanel::PaintFreeRotBtn(void* pContext, const CRect& rect, CDC& d
 	dc.LineTo(nX - nArrowStart + nArrowLen, r.bottom - 1 - nArrowLen);
 }
 
-void CNavigationPanel::PaintPerspectiveBtn(void* pContext, const CRect& rect, CDC& dc) {
+void CNavigationPanel::PaintPerspectiveBtn(void* /*pContext*/, const CRect& rect, CDC& dc) {
 	CRect r = Helpers::InflateRect(rect, 0.3f);
 
 	int nW = (int)(r.Width() * 0.15f);
@@ -352,7 +352,7 @@ void CNavigationPanel::PaintPerspectiveBtn(void* pContext, const CRect& rect, CD
 	dc.LineTo(r.left + nW, r.bottom);
 }
 
-void CNavigationPanel::PaintKeepParamsBtn(void* pContext, const CRect& rect, CDC& dc) {
+void CNavigationPanel::PaintKeepParamsBtn(void* /*pContext*/, const CRect& rect, CDC& dc) {
 	CRect r = Helpers::InflateRect(rect, 0.25f);
 	int nX = (int)(r.Width()*0.28f);
 	int nY = r.bottom - (int)(r.Height()*0.25f);
@@ -366,7 +366,7 @@ void CNavigationPanel::PaintKeepParamsBtn(void* pContext, const CRect& rect, CDC
 	dc.LineTo(nXM, r.bottom + 1);
 }
 
-void CNavigationPanel::PaintLandscapeModeBtn(void* pContext, const CRect& rect, CDC& dc) {
+void CNavigationPanel::PaintLandscapeModeBtn(void* /*pContext*/, const CRect& rect, CDC& dc) {
 	CRect r = Helpers::InflateRect(rect, 0.3f);
 
 	CPoint p1(r.left-1, r.bottom);
@@ -383,7 +383,7 @@ void CNavigationPanel::PaintLandscapeModeBtn(void* pContext, const CRect& rect, 
 	dc.Ellipse(r.right - nRad - 1, r.top - nRad + 1, r.right + nRad - 1, r.top + nRad + 1);
 }
 
-void CNavigationPanel::PaintInfoBtn(void* pContext, const CRect& rect, CDC& dc) {
+void CNavigationPanel::PaintInfoBtn(void* /*pContext*/, const CRect& rect, CDC& dc) {
 	CFont font;
 	font.CreatePointFont(min(rect.Width() * 6, 160), _T("Times New Roman"), dc, false, true);
 	HFONT oldFont = dc.SelectFont(font);

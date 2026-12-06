@@ -61,7 +61,7 @@ protected:
 	virtual void ProcessRequest(CRequestBase& request) = 0;
 
 	// Called in the context of the worker thread after it has been signaled that the request has been processed
-	virtual void AfterFinishProcess(CRequestBase& request) {}
+	virtual void AfterFinishProcess(CRequestBase& /*request*/) {}
 
 	std::list<CRequestBase*> m_requestList; // list of requests, also contains processed requests not yet removed by client
 	CRITICAL_SECTION m_csList; // the critical section protecting the request list (m_requestList)

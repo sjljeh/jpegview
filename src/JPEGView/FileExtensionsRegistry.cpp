@@ -11,7 +11,7 @@
 // Helpers
 ///////////////////////////////////////////////////////////////////////////////////
 
-RegResult ResetPermissionsForRegistryKey(LPCTSTR subKeyRelativeToHKCU);
+static RegResult ResetPermissionsForRegistryKey(LPCTSTR subKeyRelativeToHKCU);
 
 // Auto closing registry key on destructor
 class auto_hkey {

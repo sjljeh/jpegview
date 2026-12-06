@@ -127,9 +127,9 @@ static CString ReplacePlaceholders(CString sMsg, LPCTSTR sFileName, const CRect&
 
 	if (bExpandEnvironmentVariables) {
 		const int MAX_COMMAND_LINE_LEN = 1024;
-		TCHAR buffer[MAX_COMMAND_LINE_LEN];
-		if (::ExpandEnvironmentStrings(sNewMsg, (LPTSTR)buffer, MAX_COMMAND_LINE_LEN)) {
-			sNewMsg = buffer;
+		TCHAR envBuffer[MAX_COMMAND_LINE_LEN];
+		if (::ExpandEnvironmentStrings(sNewMsg, (LPTSTR)envBuffer, MAX_COMMAND_LINE_LEN)) {
+			sNewMsg = envBuffer;
 		}
 	}
 

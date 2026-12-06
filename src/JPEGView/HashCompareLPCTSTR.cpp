@@ -4,8 +4,13 @@
 // the hash function (FNV-1a string hash)
 size_t CHashCompareLPCTSTR::operator()(const LPCTSTR& Key) const {
 	if (Key == NULL) return 0;
-	size_t nHash = sizeof(size_t) == 8 ? (size_t)14695981039346656037ULL : (size_t)2166136261U;
-	const size_t nPrime = sizeof(size_t) == 8 ? (size_t)1099511628211ULL : (size_t)16777619U;
+#ifdef _WIN64
+	size_t nHash = 14695981039346656037ULL;
+	const size_t nPrime = 1099511628211ULL;
+#else
+	size_t nHash = 2166136261U;
+	const size_t nPrime = 16777619U;
+#endif
 	for (LPCTSTR p = Key; *p != 0; ++p) {
 		nHash ^= (size_t)(*p);
 		nHash *= nPrime;

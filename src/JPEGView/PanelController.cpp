@@ -10,7 +10,7 @@ CPanelController::CPanelController(CMainDlg* pMainDlg, bool bIsModal) {
 	m_pPanel = NULL;
 }
 
-void CPanelController::MouseCapturedOrReleased(bool bCaptured, CUICtrl* pCtrl) {
+void CPanelController::MouseCapturedOrReleased(bool bCaptured, CUICtrl* /*pCtrl*/) {
 	m_pMainDlg->GetPanelMgr()->SetCapturedPanelController(bCaptured ? this : NULL);
 }
 

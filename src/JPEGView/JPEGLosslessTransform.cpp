@@ -3,10 +3,10 @@
 #include "Helpers.h"
 #include "libjpeg-turbo\include\turbojpeg.h"
 
-CJPEGLosslessTransform::EResult _DoTransformation(LPCTSTR sInputFile, LPCTSTR sOutputFile, tjtransform &transform);
-unsigned char* _ReadFile(LPCTSTR sFileName, unsigned int & nLengthBytes);
-bool _WriteFile(LPCTSTR sFileName, unsigned char* pBuffer, unsigned int nLengthBytes);
-int _TransformationEnumToOpCode(CJPEGLosslessTransform::ETransformation transformation);
+static CJPEGLosslessTransform::EResult _DoTransformation(LPCTSTR sInputFile, LPCTSTR sOutputFile, tjtransform &transform);
+static unsigned char* _ReadFile(LPCTSTR sFileName, unsigned int & nLengthBytes);
+static bool _WriteFile(LPCTSTR sFileName, unsigned char* pBuffer, unsigned int nLengthBytes);
+static int _TransformationEnumToOpCode(CJPEGLosslessTransform::ETransformation transformation);
 
 // Performs a lossless JPEG transformation, transforming the input file and writing the result to the output file.
 // Input and output file can be identical, then the input file is overwritten by the resulting output file.
@@ -45,7 +45,7 @@ static CJPEGLosslessTransform::EResult _DoTransformation(LPCTSTR sInputFile, LPC
 		unsigned char* pOutputJPEGBytes = NULL;
 		size_t nNumBytesOutput = 0;
 		if (0 == tj3Transform(hTransform, pInputJPEGBytes, nNumBytesInput, 1, &pOutputJPEGBytes, &nNumBytesOutput, &transform) && pOutputJPEGBytes != NULL) {
-			if (!_WriteFile(sOutputFile, pOutputJPEGBytes, nNumBytesOutput)) {
+			if (nNumBytesOutput != (size_t)(unsigned int)nNumBytesOutput || !_WriteFile(sOutputFile, pOutputJPEGBytes, (unsigned int)nNumBytesOutput)) {
 				eResult = CJPEGLosslessTransform::WriteFileFailed;
 			}
 		} else {
@@ -75,21 +75,22 @@ static unsigned char* _ReadFile(LPCTSTR sFileName, unsigned int & nLengthBytes) 
 	}
 
 	long long nFileSize = Helpers::GetFileSize(hFile);
-	if (nFileSize > MAX_JPEG_FILE_SIZE) {
+	if (nFileSize <= 0 || nFileSize > MAX_JPEG_FILE_SIZE) {
 		::CloseHandle(hFile);
 		return NULL;
 	}
 
-	unsigned char *pBuffer = new(std::nothrow) unsigned char[nFileSize];
+	unsigned int nFileSize32 = (unsigned int)nFileSize;
+	unsigned char *pBuffer = new(std::nothrow) unsigned char[nFileSize32];
 	if (pBuffer == NULL) {
 		::CloseHandle(hFile);
 		return NULL;
 	}
 
-	unsigned int nNumBytesRead;
-	if (::ReadFile(hFile, pBuffer, nFileSize, (LPDWORD) &nNumBytesRead, NULL) && nNumBytesRead == nFileSize) {
+	DWORD nNumBytesRead = 0;
+	if (::ReadFile(hFile, pBuffer, nFileSize32, &nNumBytesRead, NULL) && nNumBytesRead == nFileSize32) {
 		::CloseHandle(hFile);
-		nLengthBytes = nFileSize;
+		nLengthBytes = nFileSize32;
 		return pBuffer;
 	}
 	delete[] pBuffer;

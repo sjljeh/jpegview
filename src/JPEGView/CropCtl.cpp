@@ -116,11 +116,11 @@ void CCropCtl::OnPaint(CPaintDC& dc) {
 			m_dLastZoom = dZoom;
 			if (m_eCropMode == CM_FixedSize && CCropSizeDlg::UseScreenPixels()) {
 				CSize cropSize = CCropSizeDlg::GetCropSize();
-				double dZoom = m_pMainDlg->GetZoom();
-				if (dZoom < 0.0) {
-					dZoom = (double)m_pMainDlg->VirtualImageSize().cx/m_pMainDlg->GetCurrentImage()->OrigWidth();
+				double dEffectiveZoom = dZoom;
+				if (dEffectiveZoom < 0.0) {
+					dEffectiveZoom = (double)m_pMainDlg->VirtualImageSize().cx/m_pMainDlg->GetCurrentImage()->OrigWidth();
 				}
-				m_cropEnd = CPoint(m_cropStart.x + (int)(cropSize.cx/dZoom + 0.5) - 1, m_cropStart.y + (int)(cropSize.cy/dZoom + 0.5) - 1);
+				m_cropEnd = CPoint(m_cropStart.x + (int)(cropSize.cx/dEffectiveZoom + 0.5) - 1, m_cropStart.y + (int)(cropSize.cy/dEffectiveZoom + 0.5) - 1);
 			}
 		}
 		if (m_eHitHandle != HH_None) {
@@ -439,7 +439,7 @@ void CCropCtl::TrackCroppingRect(int nX, int nY, Handle eHandle) {
 	m_startTrackMousePos = trackPosInImage;
 } 
 
-void CCropCtl::UpdateCroppingRect(int nX, int nY, HDC hPaintDC, bool bShow) {
+void CCropCtl::UpdateCroppingRect(int nX, int nY, HDC /*hPaintDC*/, bool bShow) {
 	float fX = (float)nX, fY = (float)nY;
 	m_pMainDlg->ScreenToImage(fX, fY);
 
@@ -525,10 +525,14 @@ void CCropCtl::InvalidateSceenCropRect() {
 	CRect cropRect = GetScreenCropRect();
 	if (!cropRect.IsRectEmpty()) {
 		int nHandleOffset = m_nHandleSize / 2 + 1;
-		m_pMainDlg->InvalidateRect(&CRect(cropRect.left-nHandleOffset, cropRect.top-nHandleOffset, cropRect.left+nHandleOffset, cropRect.bottom+nHandleOffset), FALSE);
-		m_pMainDlg->InvalidateRect(&CRect(cropRect.right-nHandleOffset, cropRect.top-nHandleOffset, cropRect.right+nHandleOffset, cropRect.bottom+nHandleOffset), FALSE);
-		m_pMainDlg->InvalidateRect(&CRect(cropRect.left, cropRect.top-nHandleOffset, cropRect.right, cropRect.top+nHandleOffset), FALSE);
-		m_pMainDlg->InvalidateRect(&CRect(cropRect.left, cropRect.bottom-nHandleOffset, cropRect.right, cropRect.bottom+nHandleOffset), FALSE);
+		CRect rcLeft(cropRect.left-nHandleOffset, cropRect.top-nHandleOffset, cropRect.left+nHandleOffset, cropRect.bottom+nHandleOffset);
+		CRect rcRight(cropRect.right-nHandleOffset, cropRect.top-nHandleOffset, cropRect.right+nHandleOffset, cropRect.bottom+nHandleOffset);
+		CRect rcTop(cropRect.left, cropRect.top-nHandleOffset, cropRect.right, cropRect.top+nHandleOffset);
+		CRect rcBottom(cropRect.left, cropRect.bottom-nHandleOffset, cropRect.right, cropRect.bottom+nHandleOffset);
+		m_pMainDlg->InvalidateRect(&rcLeft, FALSE);
+		m_pMainDlg->InvalidateRect(&rcRight, FALSE);
+		m_pMainDlg->InvalidateRect(&rcTop, FALSE);
+		m_pMainDlg->InvalidateRect(&rcBottom, FALSE);
 	}
 }
 

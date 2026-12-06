@@ -132,9 +132,9 @@ static CString _GetKeyShortcutName(int nShortcut) {
 	int nRealShortcut = nShortcut & 0xFF;
 	for (int i = 0; i < NUM_KEYS; i++) {
 		if (KeyTable[i].KeyCode == nRealShortcut) {
-			if (KeyTable[i].Name == _T("Plus")) {
+			if (_tcscmp(KeyTable[i].Name, _T("Plus")) == 0) {
 				sKeyDesc += _T("+");
-			} else if (KeyTable[i].Name == _T("Minus")) {
+			} else if (_tcscmp(KeyTable[i].Name, _T("Minus")) == 0) {
 				sKeyDesc += _T("-");
 			} else {
 				sKeyDesc += KeyTable[i].Name;
@@ -310,11 +310,11 @@ CString CKeyMap::GetKeyStringForCommand(int nCommandId) {
 	}
 
 	CString sKeyDesc;
-	for (std::list<CString>::iterator iter = keys.begin(); iter != keys.end(); iter++) {
+	for (std::list<CString>::iterator keyIter = keys.begin(); keyIter != keys.end(); keyIter++) {
 		if (!sKeyDesc.IsEmpty()) {
 			sKeyDesc += _T("/");
 		}
-		sKeyDesc += *iter;
+		sKeyDesc += *keyIter;
 	}
 
 	return sKeyDesc;

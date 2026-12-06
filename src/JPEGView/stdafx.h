@@ -4,10 +4,6 @@
 
 #pragma once
 
-// disable these useless warnings
-#pragma warning(disable:4018)
-#pragma warning(disable:4800)
-
 // Change these values to use different versions
 #define WINVER		0x0501
 #define _WIN32_WINNT	0x0501
@@ -38,9 +34,7 @@ extern CAppModule _Module;
 #pragma warning(pop)
 
 // STL stuff
-#include  <list>
-
-#define _SILENCE_STDEXT_HASH_DEPRECATION_WARNINGS
+#include <list>
 
 // own stuff
 #include "ImageProcessingTypes.h"

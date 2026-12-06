@@ -88,6 +88,7 @@ class CUICtrl {
 public:
 	// pPanel: parent panel
 	CUICtrl(CPanel* pPanel);
+	virtual ~CUICtrl() = default;
 	
 	// Layout rectangle in main window client coordinates
 	CRect GetPosition() const { return m_position; }
@@ -130,13 +131,13 @@ public:
 	CGapCtrl(CPanel* pPanel, int nGap) : CUICtrl(pPanel) { m_nGap = nGap; m_bShow = false; }
 
 	virtual CSize GetMinSize() { return CSize(m_nGap, 0); }
-	virtual bool OnMouseLButton(EMouseEvent eMouseEvent, int nX, int nY) { return false; }
-	virtual bool OnMouseMove(int nX, int nY) { return false; }
+	virtual bool OnMouseLButton(EMouseEvent /*eMouseEvent*/, int /*nX*/, int /*nY*/) { return false; }
+	virtual bool OnMouseMove(int /*nX*/, int /*nY*/) { return false; }
 
 	int GapWidth() { return m_nGap; }
 
 protected:
-	virtual void Draw(CDC & dc, CRect position, bool bBlack) {}
+	virtual void Draw(CDC & /*dc*/, CRect /*position*/, bool /*bBlack*/) {}
 private:
 	int m_nGap;
 };

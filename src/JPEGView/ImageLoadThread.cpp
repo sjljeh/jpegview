@@ -481,12 +481,13 @@ void CImageLoadThread::ProcessReadJPEGRequest(CRequest * request) {
 	void* pBuffer = NULL;
 	try {
 		// Don't read too huge files
-		long long nFileSize = Helpers::GetFileSize(hFile);
-		if (nFileSize > MAX_JPEG_FILE_SIZE) {
+		long long nFileSize64 = Helpers::GetFileSize(hFile);
+		if (nFileSize64 > MAX_JPEG_FILE_SIZE) {
 			request->OutOfMemory = true;
 			::CloseHandle(hFile);
 			return;
 		}
+		int nFileSize = (int)nFileSize64;
 		hFileBuffer  = ::GlobalAlloc(GMEM_MOVEABLE, nFileSize);
 		pBuffer = (hFileBuffer == NULL) ? NULL : ::GlobalLock(hFileBuffer);
 		if (pBuffer == NULL) {
@@ -496,7 +497,7 @@ void CImageLoadThread::ProcessReadJPEGRequest(CRequest * request) {
 			return;
 		}
 		unsigned int nNumBytesRead;
-		if (::ReadFile(hFile, pBuffer, nFileSize, (LPDWORD) &nNumBytesRead, NULL) && nNumBytesRead == nFileSize) {
+		if (::ReadFile(hFile, pBuffer, (DWORD)nFileSize, (LPDWORD) &nNumBytesRead, NULL) && nNumBytesRead == (DWORD)nFileSize) {
 			bool bUseGDIPlus = CSettingsProvider::This().ForceGDIPlus() || CSettingsProvider::This().UseEmbeddedColorProfiles();
 			if (bUseGDIPlus) {
 				IStream* pStream = NULL;
@@ -586,7 +587,7 @@ void CImageLoadThread::ProcessReadWEBPRequest(CRequest * request) {
 		bUseCachedDecoder = true;
 	}
 
-	HANDLE hFile;
+	HANDLE hFile = INVALID_HANDLE_VALUE;
 	if (!bUseCachedDecoder) {
 		hFile = ::CreateFile(request->FileName, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
 		if (hFile == INVALID_HANDLE_VALUE) {
@@ -595,16 +596,17 @@ void CImageLoadThread::ProcessReadWEBPRequest(CRequest * request) {
 	}
 	char* pBuffer = NULL;
 	try {
-		long long nFileSize = 0;
+		int nFileSize = 0;
 		unsigned int nNumBytesRead;
 		if (!bUseCachedDecoder) {
 			// Don't read too huge files
-			nFileSize = Helpers::GetFileSize(hFile);
-			if (nFileSize > MAX_WEBP_FILE_SIZE) {
+			long long nFileSize64 = Helpers::GetFileSize(hFile);
+			if (nFileSize64 > MAX_WEBP_FILE_SIZE) {
 				request->OutOfMemory = true;
 				::CloseHandle(hFile);
 				return;
 			}
+			nFileSize = (int)nFileSize64;
 
 			pBuffer = new(std::nothrow) char[nFileSize];
 			if (pBuffer == NULL) {
@@ -613,7 +615,7 @@ void CImageLoadThread::ProcessReadWEBPRequest(CRequest * request) {
 				return;
 			}
 		}
-		if (bUseCachedDecoder || (::ReadFile(hFile, pBuffer, nFileSize, (LPDWORD)&nNumBytesRead, NULL) && nNumBytesRead == nFileSize)) {
+		if (bUseCachedDecoder || (::ReadFile(hFile, pBuffer, (DWORD)nFileSize, (LPDWORD)&nNumBytesRead, NULL) && nNumBytesRead == (DWORD)nFileSize)) {
 			int nWidth, nHeight;
 			bool bHasAnimation = bUseCachedDecoder;
 			int nFrameCount = 1;
@@ -660,7 +662,7 @@ void CImageLoadThread::ProcessReadPNGRequest(CRequest* request) {
 		bUseCachedDecoder = true;
 	}
 
-	HANDLE hFile;
+	HANDLE hFile = INVALID_HANDLE_VALUE;
 	if (!bUseCachedDecoder) {
 		hFile = ::CreateFile(request->FileName, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
 		if (hFile == INVALID_HANDLE_VALUE) {
@@ -670,16 +672,17 @@ void CImageLoadThread::ProcessReadPNGRequest(CRequest* request) {
 	HGLOBAL hFileBuffer = NULL;
 	void* pBuffer = NULL;
 	try {
-		long long nFileSize;
-		unsigned int nNumBytesRead;
+		DWORD nFileSize = 0;
+		DWORD nNumBytesRead = 0;
 		if (!bUseCachedDecoder) {
 			// Don't read too huge files
-			nFileSize = Helpers::GetFileSize(hFile);
-			if (nFileSize > MAX_PNG_FILE_SIZE) {
+			long long nFileSize64 = Helpers::GetFileSize(hFile);
+			if (nFileSize64 > MAX_PNG_FILE_SIZE) {
 				request->OutOfMemory = true;
 				::CloseHandle(hFile);
 				return;
 			}
+			nFileSize = (DWORD)nFileSize64;
 			hFileBuffer = ::GlobalAlloc(GMEM_MOVEABLE, nFileSize);
 			pBuffer = (hFileBuffer == NULL) ? NULL : ::GlobalLock(hFileBuffer);
 			if (pBuffer == NULL) {
@@ -688,12 +691,10 @@ void CImageLoadThread::ProcessReadPNGRequest(CRequest* request) {
 				::CloseHandle(hFile);
 				return;
 			}
-		} else {
-			nFileSize = 0; // to avoid compiler warnings, not used
 		}
-		if (bUseCachedDecoder || (::ReadFile(hFile, pBuffer, nFileSize, (LPDWORD)&nNumBytesRead, NULL) && nNumBytesRead == nFileSize)) {
-			int nWidth, nHeight, nBPP, nFrameCount, nFrameTimeMs;
-			bool bHasAnimation;
+		if (bUseCachedDecoder || (::ReadFile(hFile, pBuffer, nFileSize, &nNumBytesRead, NULL) && nNumBytesRead == nFileSize)) {
+			int nWidth = 0, nHeight = 0, nBPP = 0, nFrameCount = 1, nFrameTimeMs = 0;
+			bool bHasAnimation = false;
 			uint8* pPixelData = NULL;
 			void* pEXIFData = NULL;
 
@@ -756,7 +757,7 @@ void CImageLoadThread::ProcessReadJXLRequest(CRequest* request) {
 		bUseCachedDecoder = true;
 	}
 
-	HANDLE hFile;
+	HANDLE hFile = INVALID_HANDLE_VALUE;
 	if (!bUseCachedDecoder) {
 		hFile = ::CreateFile(request->FileName, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
 		if (hFile == INVALID_HANDLE_VALUE) {
@@ -766,16 +767,17 @@ void CImageLoadThread::ProcessReadJXLRequest(CRequest* request) {
 	char* pBuffer = NULL;
 	UINT nPrevErrorMode = SetErrorMode(SEM_FAILCRITICALERRORS);
 	try {
-		long long nFileSize = 0;
+		int nFileSize = 0;
 		unsigned int nNumBytesRead;
 		if (!bUseCachedDecoder) {
 			// Don't read too huge files
-			nFileSize = Helpers::GetFileSize(hFile);
-			if (nFileSize > MAX_JXL_FILE_SIZE) {
+			long long nFileSize64 = Helpers::GetFileSize(hFile);
+			if (nFileSize64 > MAX_JXL_FILE_SIZE) {
 				request->OutOfMemory = true;
 				::CloseHandle(hFile);
 				return;
 			}
+			nFileSize = (int)nFileSize64;
 
 			pBuffer = new(std::nothrow) char[nFileSize];
 			if (pBuffer == NULL) {
@@ -784,7 +786,7 @@ void CImageLoadThread::ProcessReadJXLRequest(CRequest* request) {
 				return;
 			}
 		}
-		if (bUseCachedDecoder || (::ReadFile(hFile, pBuffer, nFileSize, (LPDWORD)&nNumBytesRead, NULL) && nNumBytesRead == nFileSize)) {
+		if (bUseCachedDecoder || (::ReadFile(hFile, pBuffer, (DWORD)nFileSize, (LPDWORD)&nNumBytesRead, NULL) && nNumBytesRead == (DWORD)nFileSize)) {
 			int nWidth, nHeight, nBPP, nFrameCount, nFrameTimeMs;
 			bool bHasAnimation;
 			void* pEXIFData;
@@ -829,7 +831,7 @@ void CImageLoadThread::ProcessReadAVIFRequest(CRequest* request) {
 		bUseCachedDecoder = true;
 	}
 
-	HANDLE hFile;
+	HANDLE hFile = INVALID_HANDLE_VALUE;
 	if (!bUseCachedDecoder) {
 		hFile = ::CreateFile(request->FileName, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
 		if (hFile == INVALID_HANDLE_VALUE) {
@@ -839,16 +841,17 @@ void CImageLoadThread::ProcessReadAVIFRequest(CRequest* request) {
 	char* pBuffer = NULL;
 	UINT nPrevErrorMode = SetErrorMode(SEM_FAILCRITICALERRORS);
 	try {
-		long long nFileSize = 0;
+		int nFileSize = 0;
 		unsigned int nNumBytesRead;
 		if (!bUseCachedDecoder) {
 			// Don't read too huge files
-			nFileSize = Helpers::GetFileSize(hFile);
-			if (nFileSize > MAX_HEIF_FILE_SIZE) {
+			long long nFileSize64 = Helpers::GetFileSize(hFile);
+			if (nFileSize64 > MAX_HEIF_FILE_SIZE) {
 				request->OutOfMemory = true;
 				::CloseHandle(hFile);
 				return;
 			}
+			nFileSize = (int)nFileSize64;
 
 			pBuffer = new(std::nothrow) char[nFileSize];
 			if (pBuffer == NULL) {
@@ -857,7 +860,7 @@ void CImageLoadThread::ProcessReadAVIFRequest(CRequest* request) {
 				return;
 			}
 		}
-		if (bUseCachedDecoder || (::ReadFile(hFile, pBuffer, nFileSize, (LPDWORD)&nNumBytesRead, NULL) && nNumBytesRead == nFileSize)) {
+		if (bUseCachedDecoder || (::ReadFile(hFile, pBuffer, (DWORD)nFileSize, (LPDWORD)&nNumBytesRead, NULL) && nNumBytesRead == (DWORD)nFileSize)) {
 			int nWidth, nHeight, nBPP, nFrameCount, nFrameTimeMs;
 			bool bHasAnimation;
 			void* pEXIFData;
@@ -906,12 +909,13 @@ void CImageLoadThread::ProcessReadHEIFRequest(CRequest* request) {
 	try {
 		unsigned int nNumBytesRead;
 		// Don't read too huge files
-		long long nFileSize = Helpers::GetFileSize(hFile);
-		if (nFileSize > MAX_HEIF_FILE_SIZE) {
+		long long nFileSize64 = Helpers::GetFileSize(hFile);
+		if (nFileSize64 > MAX_HEIF_FILE_SIZE) {
 			request->OutOfMemory = true;
 			::CloseHandle(hFile);
 			return;
 		}
+		int nFileSize = (int)nFileSize64;
 
 		pBuffer = new(std::nothrow) char[nFileSize];
 		if (pBuffer == NULL) {
@@ -919,7 +923,7 @@ void CImageLoadThread::ProcessReadHEIFRequest(CRequest* request) {
 			::CloseHandle(hFile);
 			return;
 		}
-		if (::ReadFile(hFile, pBuffer, nFileSize, (LPDWORD)&nNumBytesRead, NULL) && nNumBytesRead == nFileSize) {
+		if (::ReadFile(hFile, pBuffer, (DWORD)nFileSize, (LPDWORD)&nNumBytesRead, NULL) && nNumBytesRead == (DWORD)nFileSize) {
 			int nWidth, nHeight, nBPP, nFrameCount, nFrameTimeMs;
 			nFrameCount = 1;
 			nFrameTimeMs = 0;
@@ -968,12 +972,13 @@ void CImageLoadThread::ProcessReadQOIRequest(CRequest* request) {
 	try {
 		unsigned int nNumBytesRead;
 		// Don't read too huge files
-		long long nFileSize = Helpers::GetFileSize(hFile);
-		if (nFileSize > MAX_PNG_FILE_SIZE) {
+		long long nFileSize64 = Helpers::GetFileSize(hFile);
+		if (nFileSize64 > MAX_PNG_FILE_SIZE) {
 			request->OutOfMemory = true;
 			::CloseHandle(hFile);
 			return;
 		}
+		int nFileSize = (int)nFileSize64;
 
 		pBuffer = new(std::nothrow) char[nFileSize];
 		if (pBuffer == NULL) {
@@ -981,7 +986,7 @@ void CImageLoadThread::ProcessReadQOIRequest(CRequest* request) {
 			::CloseHandle(hFile);
 			return;
 		}
-		if (::ReadFile(hFile, pBuffer, nFileSize, (LPDWORD)&nNumBytesRead, NULL) && nNumBytesRead == nFileSize) {
+		if (::ReadFile(hFile, pBuffer, (DWORD)nFileSize, (LPDWORD)&nNumBytesRead, NULL) && nNumBytesRead == (DWORD)nFileSize) {
 			int nWidth, nHeight, nBPP;
 			void* pPixelData = QoiReaderWriter::ReadImage(nWidth, nHeight, nBPP, request->OutOfMemory, pBuffer, nFileSize);
 			if (pPixelData != NULL) {

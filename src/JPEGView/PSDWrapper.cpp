@@ -220,14 +220,14 @@ CJPEGImage* PsdReader::ReadImage(LPCTSTR strFileName, bool& bOutOfMemory)
 					}
 					if (pICCProfile != NULL) {
 						ReadFromFile(pICCProfile, hFile, nResourceSize);
-						SeekFile(hFile, -nResourceSize);
+						SeekFile(hFile, -(LONG)nResourceSize);
 						nICCProfileSize = nResourceSize;
 					}
 					break;
 				case 0x041D: // 0x041D 1053 (Photoshop 6.0) Alpha Identifiers. 4 bytes of length, followed by 4 bytes each for every alpha identifier.
 					if (bUseAlpha) {
 						bUseAlpha = false;
-						int i = 0;
+						unsigned int i = 0;
 						while (i < nResourceSize / 4) {
 							i++;
 							if (ReadUIntFromFile(hFile) == 0) {
@@ -235,7 +235,7 @@ CJPEGImage* PsdReader::ReadImage(LPCTSTR strFileName, bool& bOutOfMemory)
 								break;
 							}
 						}
-						SeekFile(hFile, -i * 4);
+						SeekFile(hFile, -(LONG)(i * 4));
 					}
 					break;
 				case 0x0421: // 0x0421 1057 (Photoshop 6.0) Version Info. 4 bytes version, 1 byte hasRealMergedData, Unicode string : writer name, Unicode string : reader name, 4 bytes file version.
@@ -252,9 +252,9 @@ CJPEGImage* PsdReader::ReadImage(LPCTSTR strFileName, bool& bOutOfMemory)
 						pEXIFData = new(std::nothrow) char[nResourceSize + 10];
 						if (pEXIFData != NULL) {
 							memcpy(pEXIFData, "\xFF\xE1\0\0Exif\0\0", 10);
-							*((unsigned short*)pEXIFData + 1) = _byteswap_ushort(nResourceSize + 8);
+							*((unsigned short*)pEXIFData + 1) = _byteswap_ushort((unsigned short)(nResourceSize + 8));
 							ReadFromFile((char*)pEXIFData + 10, hFile, nResourceSize);
-							SeekFile(hFile, -nResourceSize);
+							SeekFile(hFile, -(LONG)nResourceSize);
 						}
 					}
 					break;
@@ -274,17 +274,19 @@ CJPEGImage* PsdReader::ReadImage(LPCTSTR strFileName, bool& bOutOfMemory)
 		} else {
 			nLayerSize = ReadUIntFromFile(hFile);
 		}
-		unsigned char nLayerSizeBytes = 4 * nVersion;
+		unsigned char nLayerSizeBytes = (unsigned char)(4 * nVersion);
 		SeekFile(hFile, nLayerSizeBytes);
 		short nLayerCount = ReadUShortFromFile(hFile);
 		bUseAlpha = bUseAlpha && (nLayerCount <= 0);
-		SeekFile(hFile, nLayerSize - 2 - nLayerSizeBytes);
+		SeekFile(hFile, (LONG)(nLayerSize - 2 - nLayerSizeBytes));
 
 		// Compression. 0 = Raw Data, 1 = RLE compressed, 2 = ZIP without prediction, 3 = ZIP with prediction.
 		unsigned short nCompressionMethod = ReadUShortFromFile(hFile);
 		ThrowIf(nCompressionMethod != COMPRESSION_RLE && nCompressionMethod != COMPRESSION_None);
 
-		unsigned int nImageDataSize = nFileSize - TellFile(hFile);
+		long long nRemaining = nFileSize - TellFile(hFile);
+		ThrowIf(nRemaining < 0);
+		unsigned int nImageDataSize = (unsigned int)nRemaining;
 		pBuffer = new(std::nothrow) char[nImageDataSize];
 		if (pBuffer == NULL) {
 			bOutOfMemory = true;
@@ -328,7 +330,7 @@ CJPEGImage* PsdReader::ReadImage(LPCTSTR strFileName, bool& bOutOfMemory)
 				if (nColorMode == MODE_Lab) {
 					rchannel = channel;
 				} else {
-					rchannel = (-channel - 2) % nChannels;
+					rchannel = (nChannels == 1) ? 0u : (channel < 3 ? 2u - channel : channel);
 				}
 				for (unsigned row = 0; row < nHeight; row++) {
 					p = pOffset;
@@ -378,7 +380,7 @@ CJPEGImage* PsdReader::ReadImage(LPCTSTR strFileName, bool& bOutOfMemory)
 #ifdef DEBUG
 					if (p != pOffset) {
 						WCHAR buf[100];
-						swprintf(buf, _T("Misaligned scan line bytes (%+d) for channel %d row %d\n"), p - pOffset, channel, row);
+						swprintf(buf, _countof(buf), L"Misaligned scan line bytes (%+td) for channel %u row %u\n", p - pOffset, channel, row);
 						::OutputDebugString(buf);
 					}
 #endif
@@ -390,7 +392,7 @@ CJPEGImage* PsdReader::ReadImage(LPCTSTR strFileName, bool& bOutOfMemory)
 				if (nColorMode == MODE_Lab) {
 					rchannel = channel;
 				} else {
-					rchannel = (-channel - 2) % nChannels;
+					rchannel = (nChannels == 1) ? 0u : (channel < 3 ? 2u - channel : channel);
 				}
 				for (unsigned row = 0; row < nHeight; row++) {
 					for (unsigned count = 0; count < nWidth; count++) {
@@ -414,7 +416,7 @@ CJPEGImage* PsdReader::ReadImage(LPCTSTR strFileName, bool& bOutOfMemory)
 			uint32* pImage32 = (uint32*)pPixelData;
 			// Blend K channel for CMYK images, alpha channel for RGBA images
 			COLORREF backgroundColor = nColorMode == MODE_CMYK ? 0 : CSettingsProvider::This().ColorTransparency();
-			for (int i = 0; i < nWidth * nHeight; i++)
+			for (unsigned int i = 0; i < nWidth * nHeight; i++)
 				*pImage32++ = Helpers::AlphaBlendBackground(*pImage32, backgroundColor);
 		}
 
@@ -446,9 +448,9 @@ CJPEGImage* PsdReader::ReadThumb(LPCTSTR strFileName, bool& bOutOfMemory)
 	void* pPixelData = NULL;
 	void* pEXIFData = NULL;
 	CJPEGImage* Image = NULL;
-	int nWidth, nHeight, nChannels;
-	int nJpegSize;
-	TJSAMP eChromoSubSampling;
+	int nWidth = 0, nHeight = 0, nChannels = 0;
+	int nJpegSize = 0;
+	TJSAMP eChromoSubSampling = (TJSAMP)0;
 
 	try {
 		// Skip file header
@@ -502,7 +504,7 @@ CJPEGImage* PsdReader::ReadThumb(LPCTSTR strFileName, bool& bOutOfMemory)
 					}
 
 					ReadFromFile(pBuffer, hFile, nJpegSize);
-					SeekFile(hFile, -nResourceSize);
+					SeekFile(hFile, -(LONG)nResourceSize);
 
 
 					pPixelData = TurboJpeg::ReadImage(nWidth, nHeight, nChannels, eChromoSubSampling, bOutOfMemory, pBuffer, nJpegSize);
@@ -514,9 +516,9 @@ CJPEGImage* PsdReader::ReadThumb(LPCTSTR strFileName, bool& bOutOfMemory)
 						pEXIFData = new(std::nothrow) char[nResourceSize + 10];
 						if (pEXIFData != NULL) {
 							memcpy(pEXIFData, "\xFF\xE1\0\0Exif\0\0", 10);
-							*((unsigned short*)pEXIFData + 1) = _byteswap_ushort(nResourceSize + 8);
+							*((unsigned short*)pEXIFData + 1) = _byteswap_ushort((unsigned short)(nResourceSize + 8));
 							ReadFromFile((char*)pEXIFData + 10, hFile, nResourceSize);
-							SeekFile(hFile, -nResourceSize);
+							SeekFile(hFile, -(LONG)nResourceSize);
 						}
 					}
 					break;

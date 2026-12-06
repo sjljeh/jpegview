@@ -137,5 +137,5 @@ LPCTSTR CHelpDisplay::CopyStr(LPCTSTR str) {
 
 void CHelpDisplay::AddTextLine(COLORREF color, COLORREF colorinfo, LPCTSTR key, LPCTSTR info, LPCTSTR help) {
 	m_nSizeX = 0;
-	m_lines.push_back(TextLine(color, colorInfo, CopyStr(key), CopyStr(info), CopyStr(help)));
+	m_lines.push_back(TextLine(color, colorinfo, CopyStr(key), CopyStr(info), CopyStr(help)));
 }

@@ -740,7 +740,7 @@ LRESULT CMainDlg::OnLoadFileAsynch(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM lPar
 	return 0;
 }
 
-LRESULT CMainDlg::OnClose(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM lParam, BOOL& bHandled) {
+LRESULT CMainDlg::OnClose(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM /*lParam*/, BOOL& bHandled) {
 	GetWindowRect(m_windowRectOnClose);
 	bHandled = FALSE;
 	return 0;
@@ -830,7 +830,7 @@ LRESULT CMainDlg::OnNCLButtonDown(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM /*lPa
 	return 0;
 }
 
-LRESULT CMainDlg::OnRButtonDown(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM lParam, BOOL& bHandled) {
+LRESULT CMainDlg::OnRButtonDown(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM /*lParam*/, BOOL& bHandled) {
 	bHandled = HandleMouseButtonByKeymap(VK_RBUTTON);
 	return 0;
 }
@@ -1277,18 +1277,18 @@ LRESULT CMainDlg::OnCtlColorEdit(UINT /*uMsg*/, WPARAM wParam, LPARAM /*lParam*/
 	return (LRESULT)::GetStockObject(BLACK_BRUSH);
 }
 
-LRESULT CMainDlg::OnEraseBackground(UINT /*uMsg*/, WPARAM wParam, LPARAM /*lParam*/, BOOL& bHandled) {
+LRESULT CMainDlg::OnEraseBackground(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM /*lParam*/, BOOL& bHandled) {
 	// prevent erasing background
 	bHandled = TRUE;
 	return TRUE;
 }
 
-LRESULT CMainDlg::OnOK(WORD /*wNotifyCode*/, WORD wID, HWND /*hWndCtl*/, BOOL& /*bHandled*/) {
+LRESULT CMainDlg::OnOK(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/) {
 	// NOP
 	return 0;
 }
 
-LRESULT CMainDlg::OnCancel(WORD /*wNotifyCode*/, WORD wID, HWND /*hWndCtl*/, BOOL& /*bHandled*/) {
+LRESULT CMainDlg::OnCancel(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/) {
 	CleanupAndTerminate();
 	return 0;
 }
@@ -1297,7 +1297,7 @@ LRESULT CMainDlg::OnCancel(WORD /*wNotifyCode*/, WORD wID, HWND /*hWndCtl*/, BOO
 // Static helpers for being called from UI controls
 ///////////////////////////////////////////////////////////////////////////////////
 
-void CMainDlg::OnExecuteCommand(void* pContext, int nParameter, CButtonCtrl & sender) {
+void CMainDlg::OnExecuteCommand(void* pContext, int nParameter, CButtonCtrl & /*sender*/) {
 	((CMainDlg*)pContext)->ExecuteCommand(nParameter);
 }
 
@@ -1808,7 +1808,6 @@ void CMainDlg::ExecuteCommand(int nCommand) {
 				{
 					// this is the new top to move it to so that the experience seems seamless
 					int newTop;
-					int t = m_pCurrentImage->OrigHeight();
 
 					// these are experimental values figured out through trial and error
 					// it appears if the caption size is odd, and just using /2,
@@ -2124,7 +2123,7 @@ LONG CMainDlg::SetCurrentWindowStyle() {
 
 
 void CMainDlg::ExploreFile() {
-	ITEMIDLIST* pidl = ILCreateFromPath(CurrentFileName(false));
+	PIDLIST_ABSOLUTE pidl = ILCreateFromPath(CurrentFileName(false));
 	if (pidl) {
 		// https://docs.microsoft.com/en-us/windows/win32/api/shlobj_core/nf-shlobj_core-shopenfolderandselectitems
 		SHOpenFolderAndSelectItems(pidl, 0, 0, 0);
@@ -2294,7 +2293,7 @@ void CMainDlg::HandleUserCommands(uint32 virtualKeyCode) {
 	std::list<CUserCommand*>::iterator iter;
 	std::list<CUserCommand*> & userCmdList = CSettingsProvider::This().UserCommandList();
 	for (iter = userCmdList.begin( ); iter != userCmdList.end( ); iter++ ) {
-		if ((*iter)->GetKeyCode() == virtualKeyCode) {
+		if ((*iter)->GetKeyCode() == (int)virtualKeyCode) {
 			ExecuteUserCommand(*iter);
 			return;
 		}
@@ -2302,7 +2301,7 @@ void CMainDlg::HandleUserCommands(uint32 virtualKeyCode) {
 	// iterate over open with command list
 	std::list<CUserCommand*> & openWithCmdList = CSettingsProvider::This().OpenWithCommandList();
 	for (iter = openWithCmdList.begin( ); iter != openWithCmdList.end( ); iter++ ) {
-		if ((*iter)->GetKeyCode() == virtualKeyCode) {
+		if ((*iter)->GetKeyCode() == (int)virtualKeyCode) {
 			ExecuteUserCommand(*iter);
 			return;
 		}
@@ -2835,7 +2834,6 @@ CProcessParams CMainDlg::CreateProcessParams(bool bNoProcessingAfterLoad) {
 			SetProcessingFlag(_SetLandscapeModeFlags(m_eProcessingFlagsKept), PFLAG_NoProcessingAfterLoad, bNoProcessingAfterLoad));
 	} else {
 		m_isUserFitToScreen = false;
-		CSettingsProvider& sp = CSettingsProvider::This();
 		return CProcessParams(nClientWidth, nClientHeight, 
 			CMultiMonitorSupport::GetMonitorRect(m_hWnd).Size(),
 			CRotationParams(0), 0, -1, eAutoZoomMode, CPoint(0, 0),
@@ -2845,7 +2843,6 @@ CProcessParams CMainDlg::CreateProcessParams(bool bNoProcessingAfterLoad) {
 }
 
 void CMainDlg::ResetParamsToDefault() {
-	CSettingsProvider& sp = CSettingsProvider::This();
 	m_nRotation = 0;
 	m_nUserRotation = 0;
 	m_dZoom = m_dZoomMult = -1.0;
@@ -3001,7 +2998,6 @@ void CMainDlg::AfterNewImageLoaded(bool bSynchronize, bool bAfterStartup, bool n
 		// after loading an image, the per image processing parameters must be synchronized with
 		// the current processing parameters
 		bool bLastWasSpecialProcessing = m_bCurrentImageIsSpecialProcessing;
-		bool bLastWasInParamDB = m_bCurrentImageInParamDB;
 		m_bCurrentImageInParamDB = false;
 		m_bCurrentImageIsSpecialProcessing = false;
 		if (m_pCurrentImage != NULL) {
@@ -3360,7 +3356,7 @@ void CMainDlg::AnimateTransition() {
 					paintDC.BitBlt(0, 0, nW, nH, memDC, 0, 0, SRCCOPY);
 				} else {
 					float fFactor = (float)i / nSteps ;
-					blendFunc.SourceConstantAlpha = min(255, (int)((fFactor * fFactor * i + 1) * fAlphaStep + 0.5f));
+					blendFunc.SourceConstantAlpha = (BYTE)min(255, (int)((fFactor * fFactor * i + 1) * fAlphaStep + 0.5f));
 					paintDC.AlphaBlend(0, 0, nW, nH, memDC, 0, 0, nW, nH, blendFunc);
 				}
 				break;
@@ -3449,7 +3445,7 @@ void CMainDlg::AnimateTransition() {
 			}
 		}
 		DWORD time = ::GetTickCount();
-		if (time - lastTime < nFrameTimeMs) {
+		if (time - lastTime < (DWORD)nFrameTimeMs) {
 			::Sleep(nFrameTimeMs - (time - lastTime));
 		}
 		lastTime = time;

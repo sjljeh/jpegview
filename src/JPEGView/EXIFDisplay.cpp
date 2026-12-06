@@ -394,7 +394,7 @@ static void PaintCloseBtnOnePass(CDC& dc, const CRect& r) {
 	dc.LineTo(p4);
 }
 
-void CEXIFDisplay::PaintCloseBtn(void* pContext, const CRect& rect, CDC& dc) {
+void CEXIFDisplay::PaintCloseBtn(void* /*pContext*/, const CRect& rect, CDC& dc) {
 	CRect r = Helpers::InflateRect(rect, 0.25f);
 	PaintCloseBtnOnePass(dc, r);
 	if (HelpersGUI::ScreenScaling >= 2) {

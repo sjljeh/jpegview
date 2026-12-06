@@ -53,7 +53,7 @@ void* CUnsharpMaskPanelCtl::GetUSMDIBForPreview(CSize clippingSize, CPoint offse
 	return CurrentImage()->GetDIBUnsharpMasked(clippingSize, offset, imageProcParams, eProcFlags, *m_pUnsharpMaskParams);
 }
 
-bool CUnsharpMaskPanelCtl::OnKeyDown(unsigned int nVirtualKey, bool bShift, bool bAlt, bool bCtrl) {
+bool CUnsharpMaskPanelCtl::OnKeyDown(unsigned int nVirtualKey, bool /*bShift*/, bool /*bAlt*/, bool bCtrl) {
 	if (nVirtualKey == VK_ESCAPE) {
 		TerminateUnsharpMaskPanel();
 		return true;
@@ -85,11 +85,11 @@ void CUnsharpMaskPanelCtl::TerminateUnsharpMaskPanel() {
 	InvalidateMainDlg();
 }
 
-void CUnsharpMaskPanelCtl::OnCancelUnsharpMask(void* pContext, int nParameter, CButtonCtrl & sender) {
+void CUnsharpMaskPanelCtl::OnCancelUnsharpMask(void* pContext, int /*nParameter*/, CButtonCtrl & /*sender*/) {
 	((CUnsharpMaskPanelCtl*)pContext)->TerminateUnsharpMaskPanel();
 }
 
-void CUnsharpMaskPanelCtl::OnApplyUnsharpMask(void* pContext, int nParameter, CButtonCtrl & sender) {
+void CUnsharpMaskPanelCtl::OnApplyUnsharpMask(void* pContext, int /*nParameter*/, CButtonCtrl & /*sender*/) {
 	CUnsharpMaskPanelCtl* pThis = (CUnsharpMaskPanelCtl*)pContext;
 	HCURSOR hOldCursor = ::SetCursor(::LoadCursor(NULL, IDC_WAIT));
 	if (!pThis->CurrentImage()->ApplyUnsharpMaskToOriginalPixels(*(pThis->m_pUnsharpMaskParams))) {

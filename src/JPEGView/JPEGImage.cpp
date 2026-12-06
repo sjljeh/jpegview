@@ -847,7 +847,9 @@ void CJPEGImage::RestoreInitialParameters(LPCTSTR sFileName, const CImageProcess
 	m_bHasZoomStoredInParamDB = m_bInParamDB && dbEntry->HasZoomOffsetStored();
 	bool bKeepParams = ::GetProcessingFlag(procFlags, PFLAG_KeepParams);
 	if (m_bInParamDB && !bKeepParams) {
-		dbEntry->WriteToProcessParams(m_imageProcParamsInitial, m_eProcFlagsInitial, CRotationParams(m_nInitialRotation));
+		CRotationParams rotationParams(m_nInitialRotation);
+		dbEntry->WriteToProcessParams(m_imageProcParamsInitial, m_eProcFlagsInitial, rotationParams);
+		m_nInitialRotation = rotationParams.Rotation;
 		dbEntry->GetColorCorrectionAmounts(m_fColorCorrectionFactors);
 
 		dbEntry->WriteToGeometricParams(m_dInitialZoom, m_initialOffsets, SizeAfterRotation(CRotationParams(m_rotationParams, m_nInitialRotation)),
@@ -1326,9 +1328,7 @@ CSize CJPEGImage::SizeAfterRotation(const CRotationParams& rotationParams) {
 }
 
 CSize CJPEGImage::GetSizeAfterFreeRotation(const CSize& sourceSize, double dRotation, bool bAutoCrop, bool bKeepAspectRatio, CPoint & offset) {
-#pragma warning(disable:4838)
-	double dCoords[] = { 0, 0, sourceSize.cx - 1, 0, sourceSize.cx - 1, sourceSize.cy - 1, 0, sourceSize.cy - 1 };
-#pragma warning(default:4838)
+	double dCoords[] = { 0.0, 0.0, (double)(sourceSize.cx - 1), 0.0, (double)(sourceSize.cx - 1), (double)(sourceSize.cy - 1), 0.0, (double)(sourceSize.cy - 1) };
 	double dXMin = HUGE_VAL, dXMax = -HUGE_VAL;
 	double dYMin = HUGE_VAL, dYMax = -HUGE_VAL;
 	for (int i = 0; i < 4; i++) {
@@ -1349,9 +1349,9 @@ CSize CJPEGImage::GetSizeAfterFreeRotation(const CSize& sourceSize, double dRota
 		// Calculate the maximum enclosed rectangle by intersecting the diagonal lines of the bounding box with the rotated rectangle sides
 		if (bKeepAspectRatio) {
 			double dNeededX = ((double)sourceSize.cx / sourceSize.cy) * (dYMax - dYMin);
-			double dCenterX = (dXMax + dXMin) * 0.5;
-			dXMin = dCenterX - 0.5 * dNeededX;
-			dXMax = dCenterX + 0.5 * dNeededX;
+			double dBoundsCenterX = (dXMax + dXMin) * 0.5;
+			dXMin = dBoundsCenterX - 0.5 * dNeededX;
+			dXMax = dBoundsCenterX + 0.5 * dNeededX;
 		}
 		double dBestX = (dXMax - dXMin) * 0.5;
 		double dBestY = (dYMax - dYMin) * 0.5;
@@ -1501,7 +1501,6 @@ CJPEGImage* CJPEGImage::CreateThumbnailImage() {
 
 void CJPEGImage::DrawGridLines(void * pDIB, const CSize& dibSize) {
 	const int cnNumGridLines = 8;
-	const float cfDimFactor = 0.8f;
 	int nGridLinesX = min(cnNumGridLines, dibSize.cx / 40);
 	int nGridLinesY = min(cnNumGridLines, dibSize.cy / 40);
 	if (nGridLinesX > 0) {

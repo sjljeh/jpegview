@@ -68,12 +68,12 @@ LRESULT CFileExtensionsDlg::OnInitDialog(UINT /*uMsg*/, WPARAM /*wParam*/, LPARA
 	return TRUE;
 }
 
-LRESULT CFileExtensionsDlg::OnCancelDialog(WORD /*wNotifyCode*/, WORD wID, HWND /*hWndCtl*/, BOOL& /*bHandled*/) {
+LRESULT CFileExtensionsDlg::OnCancelDialog(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/) {
 	EndDialog(IDCANCEL);
 	return 0;
 }
 
-LRESULT CFileExtensionsDlg::OnOK(WORD /*wNotifyCode*/, WORD wID, HWND /*hWndCtl*/, BOOL& /*bHandled*/) {
+LRESULT CFileExtensionsDlg::OnOK(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/) {
 	std::list<CString> endingsToRegister;
 	std::list<CString> endingsToUnregister;
 	std::list<CString> endingsCantUnregister;
@@ -100,27 +100,27 @@ LRESULT CFileExtensionsDlg::OnOK(WORD /*wNotifyCode*/, WORD wID, HWND /*hWndCtl*
 		bool bIsSelected = m_lvFileExtensions.GetCheckState(i);
 		int oldSelectionState = (int)m_lvFileExtensions.GetItemData(i);
 		if (!bIsSelected && oldSelectionState == 2) {
-			for (int i = 0; i < nNumExtensions; i++) {
+			for (int j = 0; j < nNumExtensions; j++) {
 				bool bRegisteredInHKLM;
-				m_pRegistry->CheckIfOpenedByJPEGView(extensions[i], bRegisteredInHKLM);
+				m_pRegistry->CheckIfOpenedByJPEGView(extensions[j], bRegisteredInHKLM);
 				if (bRegisteredInHKLM) {
-					endingsCantUnregister.push_back(CString(extensions[i]));
+					endingsCantUnregister.push_back(CString(extensions[j]));
 				} else {
-					endingsToUnregister.push_back(CString(extensions[i]));
+					endingsToUnregister.push_back(CString(extensions[j]));
 				}
 			}
 		} else if (!bIsSelected && (oldSelectionState != 0)) {
-			for (int i = 0; i < nNumExtensions; i++) {
+			for (int j = 0; j < nNumExtensions; j++) {
 				bool bRegisteredInHKLM;
-				if (m_pRegistry->CheckIfOpenedByJPEGView(extensions[i], bRegisteredInHKLM)) {
-					endingsToUnregister.push_back(CString(extensions[i]));
+				if (m_pRegistry->CheckIfOpenedByJPEGView(extensions[j], bRegisteredInHKLM)) {
+					endingsToUnregister.push_back(CString(extensions[j]));
 				}
 			}
 		} else if (bIsSelected && (oldSelectionState == 0)) {
-			for (int i = 0; i < nNumExtensions; i++) {
+			for (int j = 0; j < nNumExtensions; j++) {
 				bool bRegisteredInHKLM;
-				if (!m_pRegistry->CheckIfOpenedByJPEGView(extensions[i], bRegisteredInHKLM)) {
-					endingsToRegister.push_back(CString(extensions[i]));
+				if (!m_pRegistry->CheckIfOpenedByJPEGView(extensions[j], bRegisteredInHKLM)) {
+					endingsToRegister.push_back(CString(extensions[j]));
 				}
 			}
 		}
@@ -241,7 +241,7 @@ LRESULT CFileExtensionsDlg::OnClose(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM /*l
 	return 0;
 }
 
-LRESULT CFileExtensionsDlg::OnListViewItemChanged(WPARAM /*wParam*/, LPNMHDR lpnmhdr, BOOL& bHandled) {
+LRESULT CFileExtensionsDlg::OnListViewItemChanged(WPARAM /*wParam*/, LPNMHDR lpnmhdr, BOOL& /*bHandled*/) {
 	if (m_bInOnListViewItemChanged) {
 		return 0;
 	}
@@ -264,7 +264,7 @@ LRESULT CFileExtensionsDlg::OnListViewItemChanged(WPARAM /*wParam*/, LPNMHDR lpn
 	return 0;
 }
 
-LRESULT CFileExtensionsDlg::OnListViewKeyDown(WPARAM /*wParam*/, LPNMHDR lpnmhdr, BOOL& bHandled) {
+LRESULT CFileExtensionsDlg::OnListViewKeyDown(WPARAM /*wParam*/, LPNMHDR lpnmhdr, BOOL& /*bHandled*/) {
 	// Select all items if CTRL-A is pressed
 	LPNMLVKEYDOWN lpKeyDown = (LPNMLVKEYDOWN) lpnmhdr;
 	if (lpKeyDown->wVKey == _T('A')) {

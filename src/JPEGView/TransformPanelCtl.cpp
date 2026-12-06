@@ -11,7 +11,7 @@
 #include "KeyMap.h"
 #include "SettingsProvider.h"
 
-CTransformPanelCtl::CTransformPanelCtl(CMainDlg* pMainDlg, CPanel* pImageProcPanel, CTransformPanel* pTransformPanel) : CPanelController(pMainDlg, true) {
+CTransformPanelCtl::CTransformPanelCtl(CMainDlg* pMainDlg, CPanel* /*pImageProcPanel*/, CTransformPanel* pTransformPanel) : CPanelController(pMainDlg, true) {
 	m_bVisible = false;
 	m_bShowGrid = CSettingsProvider::This().RTShowGridLines();
 	m_bAutoCrop = CSettingsProvider::This().RTAutoCrop();
@@ -127,35 +127,35 @@ void CTransformPanelCtl::Apply() {
 }
 
 
-void CTransformPanelCtl::OnShowGridLines(void* pContext, int nParameter, CButtonCtrl & sender) {
+void CTransformPanelCtl::OnShowGridLines(void* pContext, int /*nParameter*/, CButtonCtrl & /*sender*/) {
 	CTransformPanelCtl* pThis = (CTransformPanelCtl*)pContext;
 	pThis->m_bShowGrid = !pThis->m_bShowGrid;
 	pThis->m_pTransformPanel->GetBtnShowGrid()->SetActive(pThis->m_bShowGrid);
 	pThis->InvalidateMainDlg();
 }
 
-void CTransformPanelCtl::OnAutoCrop(void* pContext, int nParameter, CButtonCtrl & sender) {
+void CTransformPanelCtl::OnAutoCrop(void* pContext, int /*nParameter*/, CButtonCtrl & /*sender*/) {
 	CTransformPanelCtl* pThis = (CTransformPanelCtl*)pContext;
 	pThis->m_bAutoCrop = !pThis->m_bAutoCrop;
 	pThis->m_pTransformPanel->GetBtnAutoCrop()->SetActive(pThis->m_bAutoCrop);
 	pThis->m_pTransformPanel->GetBtnKeepAR()->SetShow(pThis->m_bAutoCrop);
 }
 
-void CTransformPanelCtl::OnKeepAspectRatio(void* pContext, int nParameter, CButtonCtrl & sender) {
+void CTransformPanelCtl::OnKeepAspectRatio(void* pContext, int /*nParameter*/, CButtonCtrl & /*sender*/) {
 	CTransformPanelCtl* pThis = (CTransformPanelCtl*)pContext;
 	pThis->m_bKeepAspectRatio = !pThis->m_bKeepAspectRatio;
 	pThis->m_pTransformPanel->GetBtnKeepAR()->SetActive(pThis->m_bKeepAspectRatio);
 }
 
-void CTransformPanelCtl::OnCancel(void* pContext, int nParameter, CButtonCtrl & sender) {
+void CTransformPanelCtl::OnCancel(void* pContext, int /*nParameter*/, CButtonCtrl & /*sender*/) {
 	((CTransformPanelCtl*)pContext)->TerminatePanel();
 }
 
-void CTransformPanelCtl::OnReset(void* pContext, int nParameter, CButtonCtrl & sender) {
+void CTransformPanelCtl::OnReset(void* pContext, int /*nParameter*/, CButtonCtrl & /*sender*/) {
 	((CTransformPanelCtl*)pContext)->Reset();
 }
 
-void CTransformPanelCtl::OnApply(void* pContext, int nParameter, CButtonCtrl & sender) {
+void CTransformPanelCtl::OnApply(void* pContext, int /*nParameter*/, CButtonCtrl & /*sender*/) {
 	CTransformPanelCtl* pThis = (CTransformPanelCtl*)pContext;
 	HCURSOR hOldCursor = ::SetCursor(::LoadCursor(NULL, IDC_WAIT));
 	pThis->Apply();

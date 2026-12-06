@@ -62,7 +62,7 @@ void CHelpDlg::DoPaint(HDC hDC) {
 	dc.Detach();
 }
 
-LRESULT CHelpDlg::OnEraseBackground(UINT /*uMsg*/, WPARAM wParam, LPARAM /*lParam*/, BOOL& bHandled) {
+LRESULT CHelpDlg::OnEraseBackground(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM /*lParam*/, BOOL& bHandled) {
 	// prevent erasing background
 	bHandled = TRUE;
 	return TRUE;

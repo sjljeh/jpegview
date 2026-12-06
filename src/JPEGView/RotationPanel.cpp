@@ -14,7 +14,7 @@ CRotationPanel::CRotationPanel(HWND hWnd, INotifiyMouseCapture* pNotifyMouseCapt
 	AddUserPaintButton(ID_btnAssistMode, CNLS::GetString(_T("Align image to horizontal or vertical line")), &PaintAssistedModeBtn);
 }
 
-void CRotationPanel::PaintAssistedModeBtn(void* pContext, const CRect& rect, CDC& dc) {
+void CRotationPanel::PaintAssistedModeBtn(void* /*pContext*/, const CRect& rect, CDC& dc) {
 	CRect r = Helpers::InflateRect(rect, 0.25f);
 
 	int nAw = r.Width() / 3;

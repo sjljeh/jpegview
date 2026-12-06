@@ -70,7 +70,7 @@ LRESULT CManageOpenWithDlg::OnClose(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM /*l
 	return 0;
 }
 
-LRESULT CManageOpenWithDlg::OnCloseDialog(WORD /*wNotifyCode*/, WORD wID, HWND /*hWndCtl*/, BOOL& /*bHandled*/) {
+LRESULT CManageOpenWithDlg::OnCloseDialog(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/) {
 	if (m_editMode) {
 		m_btnClose.SetWindowText(CNLS::GetString(_T("Close")));
 		EnableControls(FALSE);
@@ -124,7 +124,7 @@ LRESULT CManageOpenWithDlg::OnCloseDialog(WORD /*wNotifyCode*/, WORD wID, HWND /
 	return 0;
 }
 
-LRESULT CManageOpenWithDlg::OnListBoxSelectionChanged(WORD /*wNotifyCode*/, WORD wID, HWND /*hWndCtl*/, BOOL& /*bHandled*/) {
+LRESULT CManageOpenWithDlg::OnListBoxSelectionChanged(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/) {
 	CUserCommand* pUserCommand = GetSelectedCommand();
 	m_btnDelete.EnableWindow(pUserCommand != NULL);
 	m_btnEdit.EnableWindow(pUserCommand != NULL);
@@ -140,7 +140,7 @@ LRESULT CManageOpenWithDlg::OnListBoxSelectionChanged(WORD /*wNotifyCode*/, WORD
 	return 0;
 }
 
-LRESULT CManageOpenWithDlg::OnShortcutHelp(WORD /*wNotifyCode*/, WORD wID, HWND /*hWndCtl*/, BOOL& /*bHandled*/) {
+LRESULT CManageOpenWithDlg::OnShortcutHelp(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/) {
 	::MessageBox(m_hWnd, CString(CNLS::GetString(_T("Modifier keys:"))) + _T(" Alt, Ctrl, Shift\n\n") + 
 		CNLS::GetString(_T("Known keys:")) + + _T(" Esc, Return, Space, End, Home, Back, Tab, PgDn, PgUp, Left, Right, Up, Down, Insert, Del, Plus, Minus, Mul, Div, Comma, Period, A .. Z, F1 .. F12\n\n") +
 		CNLS::GetString(_T("Combine keys with '+'")) + _T("\n\n") +
@@ -149,7 +149,7 @@ LRESULT CManageOpenWithDlg::OnShortcutHelp(WORD /*wNotifyCode*/, WORD wID, HWND 
 	return 0;
 }
 
-LRESULT CManageOpenWithDlg::OnDeleteEntry(WORD /*wNotifyCode*/, WORD wID, HWND /*hWndCtl*/, BOOL& /*bHandled*/) {
+LRESULT CManageOpenWithDlg::OnDeleteEntry(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/) {
 	CUserCommand* pUserCommand = GetSelectedCommand();
 	if (pUserCommand != NULL) {
 		int index = CSettingsProvider::This().DeleteOpenWithCommand(pUserCommand);
@@ -162,18 +162,18 @@ LRESULT CManageOpenWithDlg::OnDeleteEntry(WORD /*wNotifyCode*/, WORD wID, HWND /
 	return 0;
 }
 
-LRESULT CManageOpenWithDlg::OnNewEntry(WORD /*wNotifyCode*/, WORD wID, HWND /*hWndCtl*/, BOOL& /*bHandled*/) {
+LRESULT CManageOpenWithDlg::OnNewEntry(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/) {
 	ClearControls();
 	EnterEditMode(true);
 	return 0;
 }
 
-LRESULT CManageOpenWithDlg::OnEditEntry(WORD /*wNotifyCode*/, WORD wID, HWND /*hWndCtl*/, BOOL& /*bHandled*/) {
+LRESULT CManageOpenWithDlg::OnEditEntry(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/) {
 	EnterEditMode(false);
 	return 0;
 }
 
-LRESULT CManageOpenWithDlg::OnBrowse(WORD /*wNotifyCode*/, WORD wID, HWND /*hWndCtl*/, BOOL& /*bHandled*/) {
+LRESULT CManageOpenWithDlg::OnBrowse(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/) {
 	CFileDialog fileDlg(TRUE, _T(".exe"), _T(""), 
 		OFN_EXPLORER | OFN_ENABLESIZING | OFN_HIDEREADONLY | OFN_DONTADDTORECENT,
 		Helpers::CReplacePipe(CString(CNLS::GetString(_T("Applications"))) + _T(" (*.exe)|*.exe|") +
@@ -190,14 +190,14 @@ LRESULT CManageOpenWithDlg::OnBrowse(WORD /*wNotifyCode*/, WORD wID, HWND /*hWnd
 	return 0;
 }
 
-LRESULT CManageOpenWithDlg::OnTitleChanged(WORD /*wNotifyCode*/, WORD wID, HWND /*hWndCtl*/, BOOL& /*bHandled*/) {
+LRESULT CManageOpenWithDlg::OnTitleChanged(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/) {
 	if (m_editMode) {
 		EnableDisableSaveButton();
 	}
 	return 0;
 }
 
-LRESULT CManageOpenWithDlg::OnShortcutChanged(WORD /*wNotifyCode*/, WORD wID, HWND /*hWndCtl*/, BOOL& /*bHandled*/) {
+LRESULT CManageOpenWithDlg::OnShortcutChanged(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/) {
 	if (m_editMode) {
 		EnableDisableSaveButton();
 	}

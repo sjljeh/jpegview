@@ -48,7 +48,6 @@ CJPEGImage* CReaderTGA::ReadTgaImage(LPCTSTR strFileName, COLORREF backgroundCol
 	FILE *pFile = NULL;					// The file pointer
 	int channels = 0;					// The channels of the image (3 = RGA : 4 = RGBA)
 	int stride = 0;						// The stride (channels * width)
-	int i = 0;							// A counter
 
 	// Open a file pointer to the targa file and check if it was found and opened 
 	if((pFile = _tfopen(strFileName, _T("rb"))) == NULL) 
@@ -215,9 +214,9 @@ CJPEGImage* CReaderTGA::ReadTgaImage(LPCTSTR strFileName, COLORREF backgroundCol
 					g = ((pixel >> 5) & 0x1f) << 3;
 					r = ((pixel >> 10) & 0x1f) << 3;
 				
-					*pLine++ = b;
-					*pLine++ = g;
-					*pLine++ = r;
+					*pLine++ = (uint8)b;
+					*pLine++ = (uint8)g;
+					*pLine++ = (uint8)r;
 				}
 				pImage += targetStride;
 			}
@@ -252,10 +251,10 @@ CJPEGImage* CReaderTGA::ReadTgaImage(LPCTSTR strFileName, COLORREF backgroundCol
 
 		uint8 colors[4];
 		byte* pColors = (byte*)colors;
-		byte* pImage = pImageData;
 
 		// Load in all the pixel data
 		int numPixels = width*height;
+		int i = 0;
 		while(i < numPixels)
 		{
 			// Read in the current color count + 1

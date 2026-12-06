@@ -53,7 +53,7 @@ void CInfoButtonPanel::RepositionAll() {
 	}
 }
 
-void CInfoButtonPanel::PaintInfoBtn(void* pContext, const CRect& rect, CDC& dc) {
+void CInfoButtonPanel::PaintInfoBtn(void* /*pContext*/, const CRect& rect, CDC& dc) {
 	CFont font;
 	font.CreatePointFont(min(rect.Width() * 6, 160), _T("Courier New"), dc, true, true);
 	HFONT oldFont = dc.SelectFont(font);

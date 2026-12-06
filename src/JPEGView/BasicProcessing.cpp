@@ -331,7 +331,7 @@ int16* CBasicProcessing::Create1Channel16bppGrayscaleImage(int nWidth, int nHeig
 	const uint8* pSource = (uint8*)pDIBPixels;
 	for (int j = 0; j < nHeight; j++) {
 		for (int i = 0; i < nWidth; i++) {
-			*pTarget++ = (LUTs[pSource[0]] + LUTs[256 + pSource[1]] + LUTs[512 + pSource[2]] + 32767) >> 10; // from 24 to 14 bits
+			*pTarget++ = (int16)((LUTs[pSource[0]] + LUTs[256 + pSource[1]] + LUTs[512 + pSource[2]] + 32767) >> 10); // from 24 to 14 bits
 			pSource += nChannels;
 		}
 		pSource += nPadSrc;
@@ -545,7 +545,7 @@ void CBasicProcessing::DimRectangle32bpp(int nWidth, int nHeight, void* pDIBPixe
 	uint8 alphaLUT[256];
 	int nFactor = (int)(fDimValue*65536 + 0.5f);
 	for (int a = 0; a < 256; a++) {
-		alphaLUT[a] = a*nFactor >> 16;
+		alphaLUT[a] = (uint8)(a*nFactor >> 16);
 	}
 
 	uint32* pSrc = (uint32*) pDIBPixels + rectTarget.top*nWidth + rectTarget.left;
@@ -571,7 +571,6 @@ void CBasicProcessing::FillRectangle32bpp(int nWidth, int nHeight, void* pDIBPix
 	for (int j = 0; j < rectTarget.Height(); j++) {
 		uint32* pLine = pSrc;
 		for (int i = 0; i < rectTarget.Width(); i++) {
-			uint32 nPixel = *pLine;
 			*pLine++ = color;
 		}
 		pSrc += nWidth;
@@ -594,8 +593,8 @@ static void RotateBlock32bpp(const uint32* pSrc, uint32* pTgt, int nWidth, int n
 	if (!bCW) nIncTargetLine = -nIncTargetLine;
 	int nIncStartYPtr = bCW ? -1 : +1;
 
-	for (uint32 i = 0; i < nBlockHeight; i++) {
-		for (uint32 j = 0; j < nBlockWidth; j++) {
+	for (int i = 0; i < nBlockHeight; i++) {
+		for (int j = 0; j < nBlockWidth; j++) {
 			*pTarget = *pSource;
 			pTarget += nIncTargetLine;
 			pSource++;
@@ -611,10 +610,10 @@ static void* Rotate32bpp180(int nWidth, int nHeight, const void* pDIBPixels) {
 	uint32* pTarget = new(std::nothrow) uint32[nWidth * nHeight];
 	if (pTarget == NULL) return NULL;
 	const uint32* pSource = (uint32*)pDIBPixels;
-	for (uint32 i = 0; i < nHeight; i++) {
+	for (int i = 0; i < nHeight; i++) {
 		uint32* pTgt = pTarget + nWidth*(nHeight - 1 - i) + (nWidth - 1);
 		const uint32* pSrc = pSource + nWidth*i;
-		for (uint32 j = 0; j < nWidth; j++) {
+		for (int j = 0; j < nWidth; j++) {
 			*pTgt = *pSrc;
 			pTgt -= 1;
 			pSrc += 1;
@@ -687,10 +686,10 @@ void* CBasicProcessing::MirrorV32bpp(int nWidth, int nHeight, const void* pDIBPi
 	return pTarget;
 }
 
-void CBasicProcessing::MirrorVInplace(int nWidth, int nHeight, int nStride, void* pDIBPixels) {
+void CBasicProcessing::MirrorVInplace(int /*nWidth*/, int nHeight, int nStride, void* pDIBPixels) {
 	for (int j = 0; j < (nHeight >> 1); j++) {
 		if ((nStride & 3) == 0) {
-			uint32 nPixelsPerStride = nStride >> 2;
+			int nPixelsPerStride = nStride >> 2;
 			uint32* pSource = (uint32*)pDIBPixels + (nHeight - 1 - j) * nPixelsPerStride;
 			uint32* pTgt = (uint32*)pDIBPixels + j * nPixelsPerStride;
 			for (int i = 0; i < nPixelsPerStride; i++) {
@@ -1180,7 +1179,7 @@ static void InterpolateBicubic(const uint8* pSource, uint8* pDest, int16* pKerne
 
 		int32 nSum = (nSum1 >> 14) * pKernelY[0] + (nSum2 >> 14) * pKernelY[1] + (nSum3 >> 14) * pKernelY[2] + (nSum4 >> 14) * pKernelY[3] + FP_HALF;
 		nSum = nSum >> 14;
-		*pDest++ = min(255, max(0, nSum));
+		*pDest++ = (uint8)min(255, max(0, nSum));
 		pSource++;
 	}
 	if (nChannels == 3) *pDest = 0xFF;
@@ -1237,7 +1236,7 @@ static void InterpolateBicubicBorder(const uint8* pSource, uint8* pDest, int16* 
 		int32 nSum = (nSum1 >> 14) * pKernelY[0] + (nSum2 >> 14) * pKernelY[1] + (nSum3 >> 14) * pKernelY[2] + (nSum4 >> 14) * pKernelY[3] + FP_HALF;
 		nSum = nSum >> 14;
 
-		*pDest++ = min(255, max(0, nSum));
+		*pDest++ = (uint8)min(255, max(0, nSum));
 		pSource++;
 	}
 	if (nChannels == 3) *pDest = 0xFF;
@@ -1345,7 +1344,7 @@ static void InterpolateBicubicX(const uint16* pSource, uint8* pDest, int16* pKer
 	for (int i = 0; i < 3; i++) {
 		int32 nSum = pSource[-3] * pKernelX[0] + pSource[0] * pKernelX[1] + pSource[3] * pKernelX[2] + pSource[6] * pKernelX[3] + FP_HALF;
 		nSum = nSum >> 22;
-		*pDest++ = min(255, max(0, nSum));
+		*pDest++ = (uint8)min(255, max(0, nSum));
 		pSource++;
 	}
 	*pDest = 0XFF;
@@ -1366,7 +1365,7 @@ static void InterpolateBicubicBorderX(const uint16* pSource, uint8* pDest, int16
 		int32 nSum = pixels[0] * pKernelX[0] + pixels[1] * pKernelX[1] + pixels[2] * pKernelX[2] + pixels[3] * pKernelX[3] + FP_HALF;
 		nSum = nSum >> 22;
 
-		*pDest++ = min(255, max(0, nSum));
+		*pDest++ = (uint8)min(255, max(0, nSum));
 		pSource++;
 	}
 	*pDest = 0xFF;
@@ -1384,7 +1383,7 @@ static void InterpolateBicubicY(const uint8* pSourcePixels, int nChannelsSource,
 				int32 nSum = pSourcePixels[-nPaddedSourceWidth + c] * pKernelY[0] + pSourcePixels[c] * pKernelY[1] + 
 					pSourcePixels[nPaddedSourceWidth + c] * pKernelY[2] + pSourcePixels[nPaddedSourceWidth2 + c] * pKernelY[3] + FP_HALF;
 				nSum = nSum >> 6;
-				*pTarget++ = min(65535, max(0, nSum));
+				*pTarget++ = (uint16)min(65535, max(0, nSum));
 			}
 			pSourcePixels += nChannelsSource;
 		}
@@ -1572,7 +1571,7 @@ static void ApplyFilter1C16bpp(int nSourceWidth, int nTargetWidth,
 			}
 			nPixelValue = nPixelValue >> 14;
 
-			*pTargetPixel = nPixelValue;
+			*pTargetPixel = (int16)nPixelValue;
 			// rotate: go to next row in target
 			pTargetPixel += nTargetWidth;
 		}
@@ -1752,9 +1751,9 @@ inline static const int16* RotateLineToDIB(const int16* pSource, uint8* pTarget,
 	const int FP_05 = 42;
 	for (int i = 0; i < simdPixelsPerRegister - 1; i++)
 	{
-		*pTarget = (*pSource++ + FP_05) >> 6; pTarget += nIncTargetLine;
+		*pTarget = (uint8)((*pSource++ + FP_05) >> 6); pTarget += nIncTargetLine;
 	}
-	*pTarget = (*pSource++ + FP_05) >> 6;
+	*pTarget = (uint8)((*pSource++ + FP_05) >> 6);
 
 	return pSource;
 }
@@ -1801,7 +1800,6 @@ static void RotateBlockToDIB(const int16* pSrc, uint8* pTgt, int nWidth, int nHe
 							 int nXStart, int nYStart, int nBlockWidth, int nBlockHeight,
 							 int simdPixelsPerRegister) {
 	int nPaddedWidth = Helpers::DoPadding(nWidth, simdPixelsPerRegister);
-	int nPaddedHeight = Helpers::DoPadding(nHeight, simdPixelsPerRegister);
 	int nIncTargetLine = nHeight * 4;
 	int nIncSource = nPaddedWidth * 3 - nBlockWidth * 3;
 	const int16* pSource = pSrc + nPaddedWidth * 3 * nYStart + nXStart * 3;
@@ -1903,7 +1901,7 @@ static void* RotateToDIB(const CXMMImage* pSourceImg, int simdPixelsPerRegister,
 // In X direction, the filter is applied starting from column /nStartX\ to (including) \nStartX+nWidth-1/
 // where the /\ symbol denotes padding to lower 8 pixel boundary and \/ padding to the upper 8 pixel
 // boundary.
-static CXMMImage* ApplyFilter_SSE(int nSourceHeight, int nTargetHeight, int nWidth,
+static CXMMImage* ApplyFilter_SSE(int /*nSourceHeight*/, int nTargetHeight, int nWidth,
 	int nStartY_FP, int nStartX, int nIncrementY_FP,
 	const XMMFilterKernelBlock& filter,
 	int nFilterOffset, const CXMMImage* pSourceImg) {
@@ -2022,7 +2020,7 @@ static CXMMImage* ApplyFilter_SSE(int nSourceHeight, int nTargetHeight, int nWid
 // In X direction, the filter is applied starting from column /nStartX\ to (including) \nStartX+nWidth-1/
 // where the /\ symbol denotes padding to lower 8 pixel boundary and \/ padding to the upper 8 pixel
 // boundary.
-static CXMMImage* ApplyFilter_SSE(int nSourceHeight, int nTargetHeight, int nWidth,
+static CXMMImage* ApplyFilter_SSE(int /*nSourceHeight*/, int nTargetHeight, int nWidth,
 								  int nStartY_FP, int nStartX, int nIncrementY_FP,
 								  const XMMFilterKernelBlock& filter,
 								  int nFilterOffset, const CXMMImage* pSourceImg) {
@@ -2152,10 +2150,10 @@ FilterKernelLoop:
 	return tempImage;
 }
 
-CXMMImage* ApplyFilter_AVX(int nSourceHeight, int nTargetHeight, int nWidth,
-	int nStartY_FP, int nStartX, int nIncrementY_FP,
-	const AVXFilterKernelBlock& filter,
-	int nFilterOffset, const CXMMImage* pSourceImg) {
+CXMMImage* ApplyFilter_AVX(int /*nSourceHeight*/, int /*nTargetHeight*/, int /*nWidth*/,
+	int /*nStartY_FP*/, int /*nStartX*/, int /*nIncrementY_FP*/,
+	const AVXFilterKernelBlock& /*filter*/,
+	int /*nFilterOffset*/, const CXMMImage* /*pSourceImg*/) {
 
 	// not supported in 32 bit
 	return NULL;
@@ -2169,15 +2167,15 @@ CXMMImage* ApplyFilter_AVX(int nSourceHeight, int nTargetHeight, int nWidth,
 
 #ifdef _WIN64
 // Not used in 64 bit - uses always SSE version for 64 bit
-static CXMMImage* ApplyFilter_MMX(int nSourceHeight, int nTargetHeight, int nWidth,
-	int nStartY_FP, int nStartX, int nIncrementY_FP,
-	const XMMFilterKernelBlock& filter,
-	int nFilterOffset, const CXMMImage* pSourceImg) {
+static CXMMImage* ApplyFilter_MMX(int /*nSourceHeight*/, int /*nTargetHeight*/, int /*nWidth*/,
+	int /*nStartY_FP*/, int /*nStartX*/, int /*nIncrementY_FP*/,
+	const XMMFilterKernelBlock& /*filter*/,
+	int /*nFilterOffset*/, const CXMMImage* /*pSourceImg*/) {
 	return NULL;
 }
 #else
 // Apply filter in y direction in MMX
-static CXMMImage* ApplyFilter_MMX(int nSourceHeight, int nTargetHeight, int nWidth,
+static CXMMImage* ApplyFilter_MMX(int /*nSourceHeight*/, int nTargetHeight, int nWidth,
 								  int nStartY_FP, int nStartX, int nIncrementY_FP,
 								  const XMMFilterKernelBlock& filter,
 								  int nFilterOffset, const CXMMImage* pSourceImg) {
@@ -2468,8 +2466,6 @@ void* SampleUp_HQ_MMX_SSE_Core(CSize fullTargetSize, CPoint fullTargetOffset, CS
 	int nLastX = min(sourceSize.cx - 1, int(((uint32)(nIncrementX*(fullTargetOffset.x + nTargetWidth - 1)) >> 16) + 2));
 	int nFirstY = max(0, int((uint32)(nIncrementY*fullTargetOffset.y) >> 16) - 1);
 	int nLastY = min(sourceSize.cy - 1, int(((uint32)(nIncrementY*(fullTargetOffset.y + nTargetHeight - 1)) >> 16) + 2));
-	int nFirstTargetWidth = nLastX - nFirstX + 1;
-	int nFirstTargetHeight = nTargetHeight;
 	int nFilterOffsetX = fullTargetOffset.x;
 	int nFilterOffsetY = fullTargetOffset.y;
 	int nStartX = nIncrementX*fullTargetOffset.x - 65536*nFirstX;
@@ -2519,8 +2515,6 @@ void* SampleUp_HQ_AVX_Core(CSize fullTargetSize, CPoint fullTargetOffset, CSize 
 	int nLastX = min(sourceSize.cx - 1, int(((uint32)(nIncrementX*(fullTargetOffset.x + nTargetWidth - 1)) >> 16) + 2));
 	int nFirstY = max(0, int((uint32)(nIncrementY*fullTargetOffset.y) >> 16) - 1);
 	int nLastY = min(sourceSize.cy - 1, int(((uint32)(nIncrementY*(fullTargetOffset.y + nTargetHeight - 1)) >> 16) + 2));
-	int nFirstTargetWidth = nLastX - nFirstX + 1;
-	int nFirstTargetHeight = nTargetHeight;
 	int nFilterOffsetX = fullTargetOffset.x;
 	int nFilterOffsetY = fullTargetOffset.y;
 	int nStartX = nIncrementX*fullTargetOffset.x - 65536 * nFirstX;
@@ -2616,10 +2610,10 @@ static int16* CalculateThresholdLUT(int nNumEntriesPerSide, double dThreshold8bi
 	for (int nIndex = 0; nIndex < nNumEntriesPerSide*2; nIndex++) {
 		if (nIndex <= nNumEntriesPerSide) {
 			double dXNorm = (nNumEntriesPerSide - nIndex) * dNormFac; // goes 1 -> 0
-			pLUT[nIndex] = (int)(dMin * TransferFunc(dXNorm, dThreshold, cdPosXMaxValue) - 0.5);
+			pLUT[nIndex] = (int16)(dMin * TransferFunc(dXNorm, dThreshold, cdPosXMaxValue) - 0.5);
 		} else {
 			double dXNorm = (nIndex - nNumEntriesPerSide) * dNormFac; // goes 0 -> 1
-			pLUT[nIndex] = (int)(dMax * TransferFunc(dXNorm, dThreshold, cdPosXMaxValue) + 0.5);
+			pLUT[nIndex] = (int16)(dMax * TransferFunc(dXNorm, dThreshold, cdPosXMaxValue) + 0.5);
 		}
 	}
 	pLUTCenter = &(pLUT[nNumEntriesPerSide]);
@@ -2649,9 +2643,9 @@ void* UnsharpMask_Core(CSize fullSize, CPoint offset, CSize rect, double dAmount
 			nGreen = nGreen + ((nSharpen * nGreen) >> 8);
 			int nRed = pSourcePixelLine[2];
 			nRed = nRed + ((nSharpen * nRed) >> 8);
-			pTargetPixelLine[0] = min(255, max(0, nBlue));
-			pTargetPixelLine[1] = min(255, max(0, nGreen));
-			pTargetPixelLine[2] = min(255, max(0, nRed));
+			pTargetPixelLine[0] = (uint8)min(255, max(0, nBlue));
+			pTargetPixelLine[1] = (uint8)min(255, max(0, nGreen));
+			pTargetPixelLine[2] = (uint8)min(255, max(0, nRed));
 			if (nChannels == 4) {
 				pTargetPixelLine[3] = 0xFF;
 			}

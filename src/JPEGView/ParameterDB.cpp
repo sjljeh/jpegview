@@ -134,7 +134,7 @@ void CParameterDBEntry::InitFromProcessParams(const CImageProcessingParams & pro
 	if (GetRotationFlag(rotationParams.Flags, RFLAG_KeepAspectRatio)) {
 		flags |= 128;
 	}
-	freeRotation = (int)(fmod(rotationParams.FreeRotation + 360, 360) * 100 + 0.5);
+	freeRotation = (uint16)(fmod(rotationParams.FreeRotation + 360, 360) * 100 + 0.5);
 
 	float * pCorrections = CSettingsProvider::This().ColorCorrectionAmounts();
 	for (int i = 0; i < 6; i++) {
@@ -290,7 +290,6 @@ void CParameterDBEntry::GetColorCorrectionAmounts(float corrections[6]) const {
 }
 
 uint8 CParameterDBEntry::Convert(float value, float lowerLimit, float upperLimit, bool isLog10) const {
-	int nValue = 0;
 	if (isLog10) {
 		value = log10f(value);
 	}
@@ -308,7 +307,7 @@ float CParameterDBEntry::Convert(uint8 value, float lowerLimit, float upperLimit
 
 int8 CParameterDBEntry::ConvertSigned(float value, float range) const {
 	value = max(-range, min(range, value));
-	return min(127, Helpers::RoundToInt(128 * value/range));
+	return (int8)min(127, Helpers::RoundToInt(128 * value/range));
 }
 
 float CParameterDBEntry::ConvertSigned(int8 value, float range) const{

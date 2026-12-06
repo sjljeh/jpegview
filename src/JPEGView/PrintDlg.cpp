@@ -272,7 +272,7 @@ LRESULT CPrintDlg::OnPaint(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM /*lParam*/, 
 	return 0;
 }
 
-LRESULT CPrintDlg::OnMouseMove(UINT /*uMsg*/, WPARAM wParam, LPARAM lParam, BOOL& /*bHandled*/) {
+LRESULT CPrintDlg::OnMouseMove(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM lParam, BOOL& /*bHandled*/) {
 	int mouseX = GET_X_LPARAM(lParam);
 	int mouseY = GET_Y_LPARAM(lParam);
 	bool mouseCursorSet = SetMarginCursor(mouseX, mouseY);
@@ -345,7 +345,7 @@ LRESULT CPrintDlg::OnLButtonDown(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM lParam
 	return 0;
 }
 
-LRESULT CPrintDlg::OnLButtonUp(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM lParam, BOOL& /*bHandled*/) {
+LRESULT CPrintDlg::OnLButtonUp(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM /*lParam*/, BOOL& /*bHandled*/) {
 	if (m_handleDragMode != Handle_None) {
 		ReleaseCapture();
 		m_limitOffsetOnNextPaint = true;
@@ -356,7 +356,7 @@ LRESULT CPrintDlg::OnLButtonUp(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM lParam, 
 	return 0;
 }
 
-LRESULT CPrintDlg::OnChangePrinter(WORD /*wNotifyCode*/, WORD wID, HWND /*hWndCtl*/, BOOL& /*bHandled*/) {
+LRESULT CPrintDlg::OnChangePrinter(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/) {
 	m_pPrintDlg->m_pdex.dwResultAction = 0;
 	m_pPrintDlg->m_pdex.Flags = PD_ALLPAGES | PD_USEDEVMODECOPIES | PD_NOPAGENUMS | PD_NOSELECTION | PD_NOCURRENTPAGE | PD_USEDEVMODECOPIESANDCOLLATE;
 	if (m_pPrintDlg->DoModal(m_hWnd) == S_OK && m_pPrintDlg->m_pdex.dwResultAction != PD_RESULT_CANCEL) {
@@ -371,7 +371,7 @@ LRESULT CPrintDlg::OnChangePrinter(WORD /*wNotifyCode*/, WORD wID, HWND /*hWndCt
 	return 0;
 }
 
-LRESULT CPrintDlg::OnSetFocusToUserSize(WORD /*wNotifyCode*/, WORD wID, HWND /*hWndCtl*/, BOOL& /*bHandled*/) {
+LRESULT CPrintDlg::OnSetFocusToUserSize(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/) {
 	m_rbFitToPaper.SetCheck(FALSE);
 	m_rbFillWithCrop.SetCheck(FALSE);
 	m_rbSize.SetCheck(TRUE);
@@ -380,7 +380,7 @@ LRESULT CPrintDlg::OnSetFocusToUserSize(WORD /*wNotifyCode*/, WORD wID, HWND /*h
 	return 0;
 }
 
-LRESULT CPrintDlg::OnWidthChanged(WORD /*wNotifyCode*/, WORD wID, HWND /*hWndCtl*/, BOOL& /*bHandled*/) {
+LRESULT CPrintDlg::OnWidthChanged(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/) {
 	if (m_blockUpdate) return 0;
 	m_blockUpdate = true;
 	double dWidth = ConvertToNumber(m_edtWidth);
@@ -392,7 +392,7 @@ LRESULT CPrintDlg::OnWidthChanged(WORD /*wNotifyCode*/, WORD wID, HWND /*hWndCtl
 	return 0;
 }
 
-LRESULT CPrintDlg::OnHeightChanged(WORD /*wNotifyCode*/, WORD wID, HWND /*hWndCtl*/, BOOL& /*bHandled*/) {
+LRESULT CPrintDlg::OnHeightChanged(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/) {
 	if (m_blockUpdate) return 0;
 	m_blockUpdate = true;
 	double dHeight = ConvertToNumber(m_edtHeight);
@@ -404,7 +404,7 @@ LRESULT CPrintDlg::OnHeightChanged(WORD /*wNotifyCode*/, WORD wID, HWND /*hWndCt
 	return 0;
 }
 
-LRESULT CPrintDlg::OnLeftMarginChanged(WORD /*wNotifyCode*/, WORD wID, HWND /*hWndCtl*/, BOOL& /*bHandled*/) {
+LRESULT CPrintDlg::OnLeftMarginChanged(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/) {
 	if (m_blockUpdate) return 0;
 	double left = ConvertToNumber(m_edtLeft) * 100;
 	double maxMargin = 10 * (m_currentPrintableRect.right - m_currentPaperRect.left - 2) / m_dPixelsPerMm;
@@ -416,7 +416,7 @@ LRESULT CPrintDlg::OnLeftMarginChanged(WORD /*wNotifyCode*/, WORD wID, HWND /*hW
 	return 0;
 }
 
-LRESULT CPrintDlg::OnRightMarginChanged(WORD /*wNotifyCode*/, WORD wID, HWND /*hWndCtl*/, BOOL& /*bHandled*/) {
+LRESULT CPrintDlg::OnRightMarginChanged(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/) {
 	if (m_blockUpdate) return 0;
 	double right = ConvertToNumber(m_edtRight) * 100;
 	double maxMargin = 10 * (m_currentPaperRect.right - m_currentPrintableRect.left - 2) / m_dPixelsPerMm;
@@ -428,7 +428,7 @@ LRESULT CPrintDlg::OnRightMarginChanged(WORD /*wNotifyCode*/, WORD wID, HWND /*h
 	return 0;
 }
 
-LRESULT CPrintDlg::OnTopMarginChanged(WORD /*wNotifyCode*/, WORD wID, HWND /*hWndCtl*/, BOOL& /*bHandled*/) {
+LRESULT CPrintDlg::OnTopMarginChanged(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/) {
 	if (m_blockUpdate) return 0;
 	double top = ConvertToNumber(m_edtTop) * 100;
 	double maxMargin = 10 * (m_currentPrintableRect.bottom - m_currentPaperRect.top - 2) / m_dPixelsPerMm;
@@ -440,7 +440,7 @@ LRESULT CPrintDlg::OnTopMarginChanged(WORD /*wNotifyCode*/, WORD wID, HWND /*hWn
 	return 0;
 }
 
-LRESULT CPrintDlg::OnBottomMarginChanged(WORD /*wNotifyCode*/, WORD wID, HWND /*hWndCtl*/, BOOL& /*bHandled*/) {
+LRESULT CPrintDlg::OnBottomMarginChanged(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/) {
 	if (m_blockUpdate) return 0;
 	double bottom = ConvertToNumber(m_edtBottom) * 100;
 	double maxMargin = 10 * (m_currentPaperRect.bottom - m_currentPrintableRect.top - 2) / m_dPixelsPerMm;
@@ -452,7 +452,7 @@ LRESULT CPrintDlg::OnBottomMarginChanged(WORD /*wNotifyCode*/, WORD wID, HWND /*
 	return 0;
 }
 
-LRESULT CPrintDlg::OnSelectedPaperChanged(WORD /*wNotifyCode*/, WORD wID, HWND /*hWndCtl*/, BOOL& /*bHandled*/) {
+LRESULT CPrintDlg::OnSelectedPaperChanged(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/) {
 	if (m_pDeviceMode == NULL || m_paperTypes == NULL || m_lockPrinterDC) return 0;
 	
 	int selectedPaper = m_cbPaper.GetCurSel();
@@ -466,7 +466,7 @@ LRESULT CPrintDlg::OnSelectedPaperChanged(WORD /*wNotifyCode*/, WORD wID, HWND /
 	return 0;
 }
 
-LRESULT CPrintDlg::OnSelectedTrayChanged(WORD /*wNotifyCode*/, WORD wID, HWND /*hWndCtl*/, BOOL& /*bHandled*/) {
+LRESULT CPrintDlg::OnSelectedTrayChanged(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/) {
 	if (m_pDeviceMode == NULL || m_paperTrays == NULL || m_lockPrinterDC) return 0;
 
 	int selectedTray = m_cbPaperTray.GetCurSel();
@@ -480,7 +480,7 @@ LRESULT CPrintDlg::OnSelectedTrayChanged(WORD /*wNotifyCode*/, WORD wID, HWND /*
 	return 0;
 }
 
-LRESULT CPrintDlg::OnSelectedPaperOrientationChanged(WORD /*wNotifyCode*/, WORD wID, HWND /*hWndCtl*/, BOOL& /*bHandled*/) {
+LRESULT CPrintDlg::OnSelectedPaperOrientationChanged(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/) {
 	if (m_pDeviceMode == NULL || m_lockPrinterDC) return 0;
 
 	int selectedOrientation = m_cbPaperOrientation.GetCurSel();
@@ -494,20 +494,20 @@ LRESULT CPrintDlg::OnSelectedPaperOrientationChanged(WORD /*wNotifyCode*/, WORD 
 	return 0;
 }
 
-LRESULT CPrintDlg::OnSizingModeChanged(WORD /*wNotifyCode*/, WORD wID, HWND /*hWndCtl*/, BOOL& /*bHandled*/) {
+LRESULT CPrintDlg::OnSizingModeChanged(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/) {
 	m_offset = CPoint(0, 0);
 	InvalidateRect(GetPaperPaintBoundingBox());
 	Validate();
 	return 0;
 }
 
-LRESULT CPrintDlg::OnAlignmentButtonClicked(WORD /*wNotifyCode*/, WORD wID, HWND /*hWndCtl*/, BOOL& /*bHandled*/) {
+LRESULT CPrintDlg::OnAlignmentButtonClicked(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/) {
 	m_offset = CPoint(0, 0);
 	InvalidateRect(GetPaperPaintBoundingBox());
 	return 0;
 }
 
-LRESULT CPrintDlg::OnPrint(WORD /*wNotifyCode*/, WORD wID, HWND /*hWndCtl*/, BOOL& /*bHandled*/) {
+LRESULT CPrintDlg::OnPrint(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/) {
 	// Store the user parameters
 	m_pPrintParameters->PrintWidth = m_dCurrentFixedPaperWidth;
 
@@ -523,7 +523,7 @@ LRESULT CPrintDlg::OnPrint(WORD /*wNotifyCode*/, WORD wID, HWND /*hWndCtl*/, BOO
 	return 0;
 }
 
-LRESULT CPrintDlg::OnCancel(WORD /*wNotifyCode*/, WORD wID, HWND /*hWndCtl*/, BOOL& /*bHandled*/) {
+LRESULT CPrintDlg::OnCancel(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/) {
 	// Restore these values
 	m_pPrintParameters->MarginLeft = m_dOrigMarginLeft;
 	m_pPrintParameters->MarginTop = m_dOrigMarginTop;

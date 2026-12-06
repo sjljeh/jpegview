@@ -101,8 +101,8 @@ void* AvifReader::ReadImage(int& width,
 		avifCropRect crop;
 		avifDiagnostics diag;
 		if (avifCropRectConvertCleanApertureBox(&crop, clap, width, height, cache.decoder->image->yuvFormat, &diag)) {
-			POINT point = { crop.x, crop.y };
-			SIZE sz = { crop.width, crop.height };
+			POINT point = { (LONG)crop.x, (LONG)crop.y };
+			SIZE sz = { (LONG)crop.width, (LONG)crop.height };
 			void* pixels = CBasicProcessing::Crop32bpp(width, height, cache.rgb.pixels, CRect(point, sz));
 			if (pixels != NULL) {
 				delete[] cache.rgb.pixels;
@@ -135,7 +135,7 @@ void* AvifReader::ReadImage(int& width,
 
 	avifRWData icc = cache.decoder->image->icc;
 	if (cache.transform == NULL)
-		cache.transform = ICCProfileTransform::CreateTransform(icc.data, icc.size, ICCProfileTransform::FORMAT_BGRA);
+		cache.transform = ICCProfileTransform::CreateTransform(icc.data, (unsigned int)icc.size, ICCProfileTransform::FORMAT_BGRA);
 	ICCProfileTransform::DoTransform(cache.transform, cache.rgb.pixels, cache.rgb.pixels, width, height);
 
 	avifRWData exif = cache.decoder->image->exif;
@@ -143,7 +143,7 @@ void* AvifReader::ReadImage(int& width,
 		exif_chunk = malloc(exif.size + 10);
 		if (exif_chunk != NULL) {
 			memcpy(exif_chunk, "\xFF\xE1\0\0Exif\0\0", 10);
-			*((unsigned short*)exif_chunk + 1) = _byteswap_ushort(exif.size + 8);
+			*((unsigned short*)exif_chunk + 1) = _byteswap_ushort((unsigned short)(exif.size + 8));
 			memcpy((uint8_t*)exif_chunk + 10, exif.data, exif.size);
 		}
 	}

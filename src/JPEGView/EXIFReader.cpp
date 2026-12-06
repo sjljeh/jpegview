@@ -165,8 +165,8 @@ static int ReadRationalTag(Rational & rational, uint8* ptr, uint8* pTIFFHeader, 
 	rational.Denominator = 0;
 	if (ptr != NULL) {
 		uint16 nType = ReadUShort(ptr + 2, bLittleEndian);
-		uint16 nCount = ReadUInt(ptr + 4, bLittleEndian);
-		if (index < nCount) {
+		uint32 nCount = ReadUInt(ptr + 4, bLittleEndian);
+		if (index >= 0 && (uint32)index < nCount) {
 			if (nType == 5 || nType == 10) {
 				int nOffset = ReadUInt(ptr + 8, bLittleEndian) + index * 8;
 				rational.Numerator = ReadUInt(pTIFFHeader + nOffset, bLittleEndian);
@@ -228,12 +228,12 @@ static double ReadDoubleTag(uint8* ptr, uint8* pTIFFHeader, bool bLittleEndian) 
 bool CEXIFReader::ParseDateString(SYSTEMTIME & date, const CString& str) {
 	int nYear, nMonth, nDay, nHour, nMin, nSec;
 	if (_stscanf(str, _T("%d:%d:%d %d:%d:%d"), &nYear, &nMonth, &nDay, &nHour, &nMin, &nSec) == 6) {
-		date.wYear = nYear;
-		date.wMonth = nMonth;
-		date.wDay = nDay;
-		date.wHour = nHour;
-		date.wMinute = nMin;
-		date.wSecond = nSec;
+		date.wYear = (WORD)nYear;
+		date.wMonth = (WORD)nMonth;
+		date.wDay = (WORD)nDay;
+		date.wHour = (WORD)nHour;
+		date.wMinute = (WORD)nMin;
+		date.wSecond = (WORD)nSec;
 		date.wMilliseconds = 0;
 		date.wDayOfWeek = 0;
 		return true;
@@ -452,7 +452,7 @@ CEXIFReader::~CEXIFReader(void) {
 
 void CEXIFReader::WriteImageOrientation(int nOrientation) {
 	if (m_pTagOrientation != NULL && ImageOrientationPresent()) {
-		WriteShortTag(m_pTagOrientation, nOrientation, m_bLittleEndian);
+		WriteShortTag(m_pTagOrientation, (uint16)nOrientation, m_bLittleEndian);
 	}
 }
 
@@ -462,7 +462,7 @@ void CEXIFReader::DeleteThumbnail() {
 	}
 }
 
-void CEXIFReader::UpdateJPEGThumbnail(unsigned char* pJPEGStream, int nStreamLen, int nEXIFBlockLenCorrection, CSize sizeThumb) {
+void CEXIFReader::UpdateJPEGThumbnail(unsigned char* pJPEGStream, int nStreamLen, int nEXIFBlockLenCorrection, CSize) {
 	if (!m_bHasJPEGCompressedThumbnail) {
 		return;
 	}
@@ -475,8 +475,8 @@ void CEXIFReader::UpdateJPEGThumbnail(unsigned char* pJPEGStream, int nStreamLen
 	uint8* pTagJPEGBytes = FindTag(m_pIFD1, m_pLastIFD1, 0x0202, m_bLittleEndian);
 	WriteLongTag(pTagJPEGBytes, nStreamLen + 2, m_bLittleEndian);
 	int nNewApp1Size = m_pApp1[2]*256 + m_pApp1[3] + nEXIFBlockLenCorrection;
-	m_pApp1[2] = nNewApp1Size >> 8;
-	m_pApp1[3] = nNewApp1Size & 0xFF;
+	m_pApp1[2] = (uint8)(nNewApp1Size >> 8);
+	m_pApp1[3] = (uint8)(nNewApp1Size & 0xFF);
 }
 
 void CEXIFReader::ReadGPSData(uint8* pTIFFHeader, uint8* pTagGPSIFD, int nApp1Size, bool bLittleEndian) {

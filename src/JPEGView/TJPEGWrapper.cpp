@@ -75,9 +75,9 @@ void * TurboJpeg::Compress(const void *source,
 		}
 		Free(pJPEGCompressed);
 		pJPEGCompressed = NULL;
+	} else {
+		len = (int)nCompressedLen;
 	}
-
-	len = nCompressedLen;
 
 	tj3Destroy(hEncoder);
 

@@ -406,7 +406,7 @@ double CLASS getreal (int type)
 
 void CLASS read_shorts (ushort *pixel, int count)
 {
-  if (fread (pixel, 2, count, ifp) < count) derror();
+  if (count > 0 && fread (pixel, 2, count, ifp) < (size_t)count) derror();
   if ((order == 0x4949) == (ntohs(0x1234) == 0x1234))
     swab ((char *)pixel, (char *)pixel, count*2);
 }
@@ -567,7 +567,8 @@ void CLASS canon_600_coeff()
     { -190,702,-1886,2398,   2153,-1641,763,-251, -452,964,3040,-2528  },
     { -190,702,-1878,2390,   1861,-1349,905,-393, -432,944,2617,-2105  },
     { -807,1319,-1785,2297,  1388,-876,769,-257,  -230,742,2067,-1555  } };
-  int t=0, i, c;
+  int t=0, i;
+  unsigned c;
   float mc, yc;
 
   mc = pre_mul[1] / pre_mul[2];
@@ -1089,7 +1090,7 @@ void CLASS canon_sraw_load_raw()
 
 void CLASS adobe_copy_pixel (unsigned row, unsigned col, ushort **rp)
 {
-  int c;
+  unsigned c;
 
   if (tiff_samples == 2 && shot_select) (*rp)++;
   if (raw_image) {
@@ -1159,8 +1160,8 @@ void CLASS lossless_dng_load_raw()
       case 0xc1:
 	jh.vpred[0] = 16384;
 	getbits(-1);
-	for (jrow=0; jrow+7 < jh.high; jrow += 8) {
-	  for (jcol=0; jcol+7 < jh.wide; jcol += 8) {
+	for (jrow=0; jrow+7 < (unsigned)jh.high; jrow += 8) {
+	  for (jcol=0; jcol+7 < (unsigned)jh.wide; jcol += 8) {
 	    ljpeg_idct (&jh);
 	    rp = jh.idct;
 	    row = trow + jcol/tile_width + jrow*2;
@@ -1172,7 +1173,7 @@ void CLASS lossless_dng_load_raw()
 	}
 	break;
       case 0xc3:
-	for (row=col=jrow=0; jrow < jh.high; jrow++) {
+	for (row=col=jrow=0; jrow < (unsigned)jh.high; jrow++) {
 	  rp = ljpeg_row (jrow, &jh);
 	  for (jcol=0; jcol < jwide; jcol++) {
 	    adobe_copy_pixel (trow+row, tcol+col, &rp);
@@ -1191,7 +1192,7 @@ void CLASS lossless_dng_load_raw()
 void CLASS packed_dng_load_raw()
 {
   ushort *pixel, *rp;
-  int row, col;
+  unsigned row, col;
 
   pixel = (ushort *) calloc (raw_width, tiff_samples*sizeof *pixel);
   merror (pixel, "packed_dng_load_raw()");
@@ -1387,7 +1388,7 @@ int CLASS minolta_z2()
   int i, nz;
   char tail[424];
 
-  tseek (ifp, -sizeof tail, SEEK_END);
+  tseek (ifp, -(long)sizeof tail, SEEK_END);
   tread (tail, 1, sizeof tail, ifp);
   for (nz=i=0; i < sizeof tail; i++)
     if (tail[i]) nz++;
@@ -1486,7 +1487,7 @@ void CLASS ppm16_thumb(CJPEGImage** Image, bool& bOutOfMemory)
     }
     read_shorts((ushort *)thumb, thumb_length);
     bOutOfMemory = false;
-    for (int i = 0; i < thumb_length; i++)
+    for (unsigned i = 0; i < thumb_length; i++)
         thumb[i] = ((ushort *)thumb)[i] >> 8;
 
     int pwidth = Helpers::DoPadding(thumb_width * thumb_colors, 4);
@@ -1555,7 +1556,7 @@ void CLASS phase_one_flat_field (int is_float, int nc)
   merror (mrow, "phase_one_flat_field()");
   for (y=0; y < high; y++) {
     for (x=0; x < wide; x++)
-      for (c=0; c < nc; c+=2) {
+      for (c=0; c < (unsigned)nc; c+=2) {
 	num = is_float ? getreal(11) : get2()/32768.0;
 	if (y==0) mrow[c*wide+x] = num;
 	else mrow[(c+1)*wide+x] = (num - mrow[c*wide+x]) / head[5];
@@ -1564,27 +1565,27 @@ void CLASS phase_one_flat_field (int is_float, int nc)
     rend = head[1] + y*head[5];
     for (row = rend-head[5];
 	 row < raw_height && row < rend &&
-	 row < head[1]+head[3]-head[5]; row++) {
+	 row < (unsigned)(head[1]+head[3]-head[5]); row++) {
       for (x=1; x < wide; x++) {
-	for (c=0; c < nc; c+=2) {
+	for (c=0; c < (unsigned)nc; c+=2) {
 	  mult[c] = mrow[c*wide+x-1];
 	  mult[c+1] = (mrow[c*wide+x] - mult[c]) / head[4];
 	}
 	cend = head[0] + x*head[4];
 	for (col = cend-head[4];
 	     col < raw_width &&
-	     col < cend && col < head[0]+head[2]-head[4]; col++) {
+	     col < cend && col < (unsigned)(head[0]+head[2]-head[4]); col++) {
 	  c = nc > 2 ? FC(row-top_margin,col-left_margin) : 0;
 	  if (!(c & 1)) {
 	    c = RAW(row,col) * mult[c];
 	    RAW(row,col) = LIM(c,0,65535);
 	  }
-	  for (c=0; c < nc; c+=2)
+	  for (c=0; c < (unsigned)nc; c+=2)
 	    mult[c] += mult[c+1];
 	}
       }
       for (x=0; x < wide; x++)
-	for (c=0; c < nc; c+=2)
+	for (c=0; c < (unsigned)nc; c+=2)
 	  mrow[c*wide+x] += mrow[(c+1)*wide+x];
     }
   }
@@ -1704,9 +1705,9 @@ void CLASS phase_one_correct()
 	  cx[18] = cf[18] = 65535;
 	  cubic_spline(cx, cf, 19);
 	  for (row = (qr ? ph1.split_row : 0);
-	       row < (qr ? raw_height : ph1.split_row); row++)
+	       row < (unsigned)(qr ? raw_height : ph1.split_row); row++)
 	    for (col = (qc ? ph1.split_col : 0);
-		 col < (qc ? raw_width : ph1.split_col); col++)
+		 col < (unsigned)(qc ? raw_width : ph1.split_col); col++)
 	      RAW(row,col) = curve[RAW(row,col)];
 	}
       }
@@ -1723,7 +1724,7 @@ void CLASS phase_one_correct()
       qmult[1][1] = 1.0 + getreal(11);
       for (row=0; row < raw_height; row++)
 	for (col=0; col < raw_width; col++) {
-	  i = qmult[row >= ph1.split_row][col >= ph1.split_col] * RAW(row,col);
+	  i = qmult[row >= (unsigned)ph1.split_row][col >= (unsigned)ph1.split_col] * RAW(row,col);
 	  RAW(row,col) = LIM(i,0,65535);
 	}
       qmult_applied = 1;
@@ -1747,9 +1748,9 @@ void CLASS phase_one_correct()
 	  cx[8] = cf[8] = 65535;
 	  cubic_spline(cx, cf, 9);
 	  for (row = (qr ? ph1.split_row : 0);
-	       row < (qr ? raw_height : ph1.split_row); row++)
+	       row < (unsigned)(qr ? raw_height : ph1.split_row); row++)
 	    for (col = (qc ? ph1.split_col : 0);
-		 col < (qc ? raw_width : ph1.split_col); col++)
+		 col < (unsigned)(qc ? raw_width : ph1.split_col); col++)
 	      RAW(row,col) = curve[RAW(row,col)];
 	}
       }
@@ -1795,20 +1796,20 @@ void CLASS phase_one_correct()
 void CLASS phase_one_load_raw()
 {
   int a, b, i;
-  ushort akey, bkey, mask;
+  ushort akey, bkey, bitmask;
 
   tseek (ifp, ph1.key_off, SEEK_SET);
   akey = get2();
   bkey = get2();
-  mask = ph1.format == 1 ? 0x5555:0x1354;
+  bitmask = ph1.format == 1 ? 0x5555:0x1354;
   tseek (ifp, data_offset, SEEK_SET);
   read_shorts (raw_image, raw_width*raw_height);
   if (ph1.format)
     for (i=0; i < raw_width*raw_height; i+=2) {
       a = raw_image[i+0] ^ akey;
       b = raw_image[i+1] ^ bkey;
-      raw_image[i+0] = (a & mask) | (b & ~mask);
-      raw_image[i+1] = (b & mask) | (a & ~mask);
+      raw_image[i+0] = (a & bitmask) | (b & ~bitmask);
+      raw_image[i+1] = (b & bitmask) | (a & ~bitmask);
     }
 }
 
@@ -1841,7 +1842,7 @@ void CLASS phase_one_load_raw_c()
   static const int length[] = { 8,7,6,9,11,10,5,12,14,13 };
   int *offset, len[2], pred[2], row, col, i, j;
   ushort *pixel;
-  short (*cblack)[2], (*rblack)[2];
+  short (*col_black)[2], (*rblack)[2];
 
   pixel = (ushort *) calloc (raw_width*3 + raw_height*4, 2);
   merror (pixel, "phase_one_load_raw_c()");
@@ -1849,11 +1850,11 @@ void CLASS phase_one_load_raw_c()
   tseek (ifp, strip_offset, SEEK_SET);
   for (row=0; row < raw_height; row++)
     offset[row] = get4();
-  cblack = (short (*)[2]) (offset + raw_height);
+  col_black = (short (*)[2]) (offset + raw_height);
   tseek (ifp, ph1.black_col, SEEK_SET);
   if (ph1.black_col)
-    read_shorts ((ushort *) cblack[0], raw_height*2);
-  rblack = cblack + raw_height;
+    read_shorts ((ushort *) col_black[0], raw_height*2);
+  rblack = col_black + raw_height;
   tseek (ifp, ph1.black_row, SEEK_SET);
   if (ph1.black_row)
     read_shorts ((ushort *) rblack[0], raw_width*2);
@@ -1881,7 +1882,7 @@ void CLASS phase_one_load_raw_c()
     }
     for (col=0; col < raw_width; col++) {
       i = (pixel[col] << 2*(ph1.format != 8)) - ph1.black
-	+ cblack[row][col >= ph1.split_col]
+	+ col_black[row][col >= ph1.split_col]
 	+ rblack[col][row >= ph1.split_row];
       if (i > 0) RAW(row,col) = i;
     }
@@ -1908,7 +1909,7 @@ void CLASS hasselblad_load_raw()
   for (row=0; row < raw_height; row++) {
     FORC4 back[(c+3) & 3] = back[c];
     for (col=0; col < raw_width; col+=2) {
-      for (s=0; s < tiff_samples*2; s+=2) {
+      for (s=0; s < (int)(tiff_samples*2); s+=2) {
 	FORC(2) len[c] = ph1_huff(jh.huff[0]);
 	FORC(2) {
 	  diff[s+c] = ph1_bits(len[c]);
@@ -1924,7 +1925,7 @@ void CLASS hasselblad_load_raw()
 	  case 11: pred += back[0][s]/2 - back[0][s-2]/2;  break;
 	}
 	f = (row & 1)*3 ^ ((col+s) & 1);
-	FORC (tiff_samples) {
+	FORC ((int)tiff_samples) {
 	  pred += diff[(s & 1)*tiff_samples+c];
 	  upix = pred >> sh & 0xffff;
 	  if (raw_image && c == shot)
@@ -1979,7 +1980,7 @@ void CLASS unpacked_load_raw()
 {
   int row, col, bits=0;
 
-  while (1 << ++bits < maximum);
+  while ((1u << ++bits) < maximum);
   read_shorts (raw_image, raw_width*raw_height);
   for (row=0; row < raw_height; row++)
     for (col=0; col < raw_width; col++)
@@ -2077,7 +2078,7 @@ void CLASS nokia_load_raw()
   data = (uchar *) malloc (dwide*2);
   merror (data, "nokia_load_raw()");
   for (row=0; row < raw_height; row++) {
-    if (fread (data+dwide, 1, dwide, ifp) < dwide) derror();
+    if (fread (data+dwide, 1, dwide, ifp) < (size_t)dwide) derror();
     FORC(dwide) data[c] = data[dwide+(c ^ rev)];
     for (dp=data, col=0; col < raw_width; dp+=5, col+=4)
       FORC4 RAW(row,col+c) = (dp[c] << 2) | (dp[4] >> (c << 1) & 3);
@@ -2239,7 +2240,7 @@ void CLASS quicktake_100_load_raw()
   static const short rstep[6][4] =
   { {  -3,-1,1,3  }, {  -5,-1,1,5  }, {  -8,-2,2,8  },
     { -13,-3,3,13 }, { -19,-4,4,19 }, { -28,-6,6,28 } };
-  static const short curve[256] =
+  static const short qt_curve[256] =
   { 0,1,2,3,4,5,6,7,8,9,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,
     28,29,30,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,53,
     54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,74,75,76,77,78,
@@ -2294,7 +2295,7 @@ void CLASS quicktake_100_load_raw()
     }
   for (row=0; row < height; row++)
     for (col=0; col < width; col++)
-      RAW(row,col) = curve[pixel[row+2][col+2]];
+      RAW(row,col) = qt_curve[pixel[row+2][col+2]];
   maximum = 0x3ff;
 }
 
@@ -2980,9 +2981,9 @@ void CLASS smal_decode_segment (unsigned seg[2][2], int holes)
 
   tseek (ifp, seg[0][1]+1, SEEK_SET);
   getbits(-1);
-  if (seg[1][0] > raw_width*raw_height)
+  if (seg[1][0] > (unsigned)(raw_width*raw_height))
       seg[1][0] = raw_width*raw_height;
-  for (pix=seg[0][0]; pix < seg[1][0]; pix++) {
+  for (pix=seg[0][0]; (unsigned)pix < seg[1][0]; pix++) {
     for (s=0; s < 3; s++) {
       data = data << nbits | getbits(nbits);
       if (carry < 0)
@@ -3022,7 +3023,7 @@ void CLASS smal_decode_segment (unsigned seg[2][2], int holes)
     diff = sym[2] << 5 | sym[1] << 2 | (sym[0] & 3);
     if (sym[0] & 4)
       diff = diff ? -diff : 0x80;
-    if (ftell(ifp) + 12 >= seg[1][1])
+    if ((unsigned long)(ftell(ifp) + 12) >= seg[1][1])
       diff = 0;
     if(pix>=raw_width*raw_height) {
       /* Debian specific patch for bug #864168.
@@ -3167,7 +3168,8 @@ void CLASS foveon_decoder (unsigned size, unsigned code)
 {
   static unsigned huff[1024];
   struct decode *cur;
-  int i, len;
+  unsigned i;
+  int len;
 
   if (!code) {
     for (i=0; i < size; i++)
@@ -3394,21 +3396,21 @@ float CLASS foveon_avg (short *pix, int range[2], float cfilt)
 
 short * CLASS foveon_make_curve (double max, double mul, double filt)
 {
-  short *curve;
+  short *fcurve;
   unsigned i, size;
   double x;
 
   if (!filt) filt = 0.8;
   size = 4*M_PI*max / filt;
   if (size == UINT_MAX) size--;
-  curve = (short *) calloc (size+1, sizeof *curve);
-  merror (curve, "foveon_make_curve()");
-  curve[0] = size;
+  fcurve = (short *) calloc (size+1, sizeof *fcurve);
+  merror (fcurve, "foveon_make_curve()");
+  fcurve[0] = size;
   for (i=0; i < size; i++) {
     x = i*filt/max/4;
-    curve[i+1] = (cos(x)+1)/2 * tanh(i*filt/mul) * mul + 0.5;
+    fcurve[i+1] = (cos(x)+1)/2 * tanh(i*filt/mul) * mul + 0.5;
   }
-  return curve;
+  return fcurve;
 }
 
 void CLASS foveon_make_curves
@@ -3422,10 +3424,10 @@ void CLASS foveon_make_curves
   FORC3 curvep[c] = foveon_make_curve (max, mul[c], filt);
 }
 
-int CLASS foveon_apply_curve (short *curve, int i)
+int CLASS foveon_apply_curve (short *fcurve, int i)
 {
-  if (abs(i) >= curve[0]) return 0;
-  return i < 0 ? -curve[1-i] : curve[1+i];
+  if (abs(i) >= fcurve[0]) return 0;
+  return i < 0 ? -fcurve[1-i] : fcurve[1+i];
 }
 
 #define image ((short (*)[4]) image)
@@ -3433,11 +3435,11 @@ int CLASS foveon_apply_curve (short *curve, int i)
 void CLASS foveon_interpolate()
 {
   static const short hood[] = { -1,-1, -1,0, -1,1, 0,-1, 0,1, 1,-1, 1,0, 1,1 };
-  short *pix, prev[3], *curve[8], (*shrink)[3];
+  short *pix, prev[3], *fcurve[8], (*fshrink)[3];
   float cfilt=0, ddft[3][3][2], ppm[3][3][3];
   float cam_xyz[3][3], correct[3][3], last[3][3], trans[3][3];
   float chroma_dq[3], color_dq[3], diag[3][3], div[3];
-  float (*black)[3], (*sgain)[3], (*sgrow)[3];
+  float (*fblack)[3], (*sgain)[3], (*sgrow)[3];
   float fsum[3], val, frow, num;
   int row, col, c, i, j, diff, sgx, irow, sum, min, max, limit;
   int dscr[2][2], dstb[4], (*smrow[7])[3], total[4], ipix[3];
@@ -3511,55 +3513,55 @@ void CLASS foveon_interpolate()
     for (j=0; j < 3; j++)
       FORC3 trans[i][j] += (i==c ? 32 : -1) * last[c][j] / 30;
 
-  foveon_make_curves (curve, color_dq, div, cfilt);
+  foveon_make_curves (fcurve, color_dq, div, cfilt);
   FORC3 chroma_dq[c] /= 3;
-  foveon_make_curves (curve+3, chroma_dq, div, cfilt);
+  foveon_make_curves (fcurve+3, chroma_dq, div, cfilt);
   FORC3 dsum += chroma_dq[c] / div[c];
-  curve[6] = foveon_make_curve (dsum, dsum, cfilt);
-  curve[7] = foveon_make_curve (dsum*2, dsum*2, cfilt);
+  fcurve[6] = foveon_make_curve (dsum, dsum, cfilt);
+  fcurve[7] = foveon_make_curve (dsum*2, dsum*2, cfilt);
 
   sgain = (float (*)[3]) foveon_camf_matrix (dim, "SpatialGain");
   if (!sgain) return;
   sgrow = (float (*)[3]) calloc (dim[1], sizeof *sgrow);
   sgx = (width + dim[1]-2) / (dim[1]-1);
 
-  black = (float (*)[3]) calloc (height, sizeof *black);
+  fblack = (float (*)[3]) calloc (height, sizeof *fblack);
   for (row=0; row < height; row++) {
     for (i=0; i < 6; i++)
       ((float *)ddft[0])[i] = ((float *)ddft[1])[i] +
 	row / (height-1.0) * (((float *)ddft[2])[i] - ((float *)ddft[1])[i]);
-    FORC3 black[row][c] =
+    FORC3 fblack[row][c] =
 	( foveon_avg (image[row*width]+c, dscr[0], cfilt) +
 	  foveon_avg (image[row*width]+c, dscr[1], cfilt) * 3
 	  - ddft[0][c][0] ) / 4 - ddft[0][c][1];
   }
-  memcpy (black, black+8, sizeof *black*8);
-  memcpy (black+height-11, black+height-22, 11*sizeof *black);
-  memcpy (last, black, sizeof last);
+  memcpy (fblack, fblack+8, sizeof *fblack*8);
+  memcpy (fblack+height-11, fblack+height-22, 11*sizeof *fblack);
+  memcpy (last, fblack, sizeof last);
 
   for (row=1; row < height-1; row++) {
     FORC3 if (last[1][c] > last[0][c]) {
 	if (last[1][c] > last[2][c])
-	  black[row][c] = (last[0][c] > last[2][c]) ? last[0][c]:last[2][c];
+	  fblack[row][c] = (last[0][c] > last[2][c]) ? last[0][c]:last[2][c];
       } else
 	if (last[1][c] < last[2][c])
-	  black[row][c] = (last[0][c] < last[2][c]) ? last[0][c]:last[2][c];
+	  fblack[row][c] = (last[0][c] < last[2][c]) ? last[0][c]:last[2][c];
     memmove (last, last+1, 2*sizeof last[0]);
-    memcpy (last[2], black[row+1], sizeof last[2]);
+    memcpy (last[2], fblack[row+1], sizeof last[2]);
   }
-  FORC3 black[row][c] = (last[0][c] + last[1][c])/2;
-  FORC3 black[0][c] = (black[1][c] + black[3][c])/2;
+  FORC3 fblack[row][c] = (last[0][c] + last[1][c])/2;
+  FORC3 fblack[0][c] = (fblack[1][c] + fblack[3][c])/2;
 
   val = 1 - exp(-1/24.0);
-  memcpy (fsum, black, sizeof fsum);
+  memcpy (fsum, fblack, sizeof fsum);
   for (row=1; row < height; row++)
-    FORC3 fsum[c] += black[row][c] =
-	(black[row][c] - black[row-1][c])*val + black[row-1][c];
-  memcpy (last[0], black[height-1], sizeof last[0]);
+    FORC3 fsum[c] += fblack[row][c] =
+	(fblack[row][c] - fblack[row-1][c])*val + fblack[row-1][c];
+  memcpy (last[0], fblack[height-1], sizeof last[0]);
   FORC3 fsum[c] /= height;
   for (row = height; row--; )
-    FORC3 last[0][c] = black[row][c] =
-	(black[row][c] - fsum[c] - last[0][c])*val + last[0][c];
+    FORC3 last[0][c] = fblack[row][c] =
+	(fblack[row][c] - fsum[c] - last[0][c])*val + last[0][c];
 
   memset (total, 0, sizeof total);
   for (row=2; row < height; row+=4)
@@ -3568,7 +3570,7 @@ void CLASS foveon_interpolate()
       total[3]++;
     }
   for (row=0; row < height; row++)
-    FORC3 black[row][c] += fsum[c]/2 + total[c]/(total[3]*100.0);
+    FORC3 fblack[row][c] += fsum[c]/2 + total[c]/(total[3]*100.0);
 
   for (row=0; row < height; row++) {
     for (i=0; i < 6; i++)
@@ -3577,9 +3579,9 @@ void CLASS foveon_interpolate()
     pix = image[row*width];
     memcpy (prev, pix, sizeof prev);
     frow = row / (height-1.0) * (dim[2]-1);
-    if ((irow = frow) == dim[2]-1) irow--;
+    if ((irow = frow) == (int)(dim[2]-1)) irow--;
     frow -= irow;
-    for (i=0; i < dim[1]; i++)
+    for (i=0; i < (int)dim[1]; i++)
       FORC3 sgrow[i][c] = sgain[ irow   *dim[1]+i][c] * (1-frow) +
 			  sgain[(irow+1)*dim[1]+i][c] *    frow;
     for (col=0; col < width; col++) {
@@ -3588,7 +3590,7 @@ void CLASS foveon_interpolate()
 	prev[c] = pix[c];
 	ipix[c] = pix[c] + floor ((diff + (diff*diff >> 14)) * cfilt
 		- ddft[0][c][1] - ddft[0][c][0] * ((float) col/width - 0.5)
-		- black[row][c] );
+		- fblack[row][c] );
       }
       FORC3 {
 	work[0][c] = ipix[c] * ipix[c] >> 14;
@@ -3608,15 +3610,15 @@ void CLASS foveon_interpolate()
       pix += 4;
     }
   }
-  free (black);
+  free (fblack);
   free (sgrow);
   free (sgain);
 
   if ((badpix = (unsigned *) foveon_camf_matrix (dim, "BadPixels"))) {
-    for (i=0; i < dim[0]; i++) {
+    for (i=0; i < (int)dim[0]; i++) {
       col = (badpix[i] >> 8 & 0xfff) - keep[0];
       row = (badpix[i] >> 20       ) - keep[1];
-      if ((unsigned)(row-1) > height-3 || (unsigned)(col-1) > width-3)
+      if ((unsigned)(row-1) > (unsigned)(height-3) || (unsigned)(col-1) > (unsigned)(width-3))
 	continue;
       memset (fsum, 0, sizeof fsum);
       for (sum=j=0; j < 8; j++)
@@ -3704,7 +3706,7 @@ void CLASS foveon_interpolate()
     }
     pix = image[row*width+2];
     for (col=2; col < width-2; col++) {
-      FORC3 dev[c] = -foveon_apply_curve (curve[7], pix[c] -
+      FORC3 dev[c] = -foveon_apply_curve (fcurve[7], pix[c] -
 	((smrow[1][col][c] + 2*smrow[2][col][c] + smrow[3][col][c]) >> 2));
       sum = (dev[0] + dev[1] + dev[2]) >> 3;
       FORC3 pix[c] += dev[c] - sum;
@@ -3732,7 +3734,7 @@ void CLASS foveon_interpolate()
       }
       if (sum < 0) sum = 0;
       j = total[3] > 375 ? (sum << 16) / total[3] : sum * 174;
-      FORC3 pix[c] += foveon_apply_curve (curve[6],
+      FORC3 pix[c] += foveon_apply_curve (fcurve[6],
 		((j*total[c] + 0x8000) >> 16) - pix[c]);
       pix += 4;
     }
@@ -3740,9 +3742,9 @@ void CLASS foveon_interpolate()
 
   /* Transform the image to a different colorspace */
   for (pix=image[0]; pix < image[height*width]; pix+=4) {
-    FORC3 pix[c] -= foveon_apply_curve (curve[c], pix[c]);
+    FORC3 pix[c] -= foveon_apply_curve (fcurve[c], pix[c]);
     sum = (pix[0]+pix[1]+pix[1]+pix[2]) >> 2;
-    FORC3 pix[c] -= foveon_apply_curve (curve[c], pix[c]-sum);
+    FORC3 pix[c] -= foveon_apply_curve (fcurve[c], pix[c]-sum);
     FORC3 {
       for (dsum=i=0; i < 3; i++)
 	dsum += trans[c][i] * pix[i];
@@ -3754,8 +3756,8 @@ void CLASS foveon_interpolate()
   }
 
   /* Smooth the image bottom-to-top and save at 1/4 scale */
-  shrink = (short (*)[3]) calloc ((height/4), (width/4)*sizeof *shrink);
-  merror (shrink, "foveon_interpolate()");
+  fshrink = (short (*)[3]) calloc ((height/4), (width/4)*sizeof *fshrink);
+  merror (fshrink, "foveon_interpolate()");
   for (row = height/4; row--; )
     for (col=0; col < width/4; col++) {
       ipix[0] = ipix[1] = ipix[2] = 0;
@@ -3764,10 +3766,10 @@ void CLASS foveon_interpolate()
 	  FORC3 ipix[c] += image[(row*4+i)*width+col*4+j][c];
       FORC3
 	if (row+2 > height/4)
-	  shrink[row*(width/4)+col][c] = ipix[c] >> 4;
+	  fshrink[row*(width/4)+col][c] = ipix[c] >> 4;
 	else
-	  shrink[row*(width/4)+col][c] =
-	    (shrink[(row+1)*(width/4)+col][c]*1840 + ipix[c]*141 + 2048) >> 12;
+	  fshrink[row*(width/4)+col][c] =
+	    (fshrink[(row+1)*(width/4)+col][c]*1840 + ipix[c]*141 + 2048) >> 12;
     }
   /* From the 1/4-scale image, smooth right-to-left */
   for (row=0; row < (height & ~3); row++) {
@@ -3775,7 +3777,7 @@ void CLASS foveon_interpolate()
     if ((row & 3) == 0)
       for (col = width & ~3 ; col--; )
 	FORC3 smrow[0][col][c] = ipix[c] =
-	  (shrink[(row/4)*(width/4)+col/4][c]*1485 + ipix[c]*6707 + 4096) >> 13;
+	  (fshrink[(row/4)*(width/4)+col/4][c]*1485 + ipix[c]*6707 + 4096) >> 13;
 
   /* Then smooth left-to-right */
     ipix[0] = ipix[1] = ipix[2] = 0;
@@ -3799,7 +3801,7 @@ void CLASS foveon_interpolate()
       }
       j = (j << 16) / i;
       for (sum=c=0; c < 3; c++) {
-	ipix[c] = foveon_apply_curve (curve[c+3],
+	ipix[c] = foveon_apply_curve (fcurve[c+3],
 	  ((smrow[2][col][c] * j + 0x8000) >> 16) - image[row*width+col][c]);
 	sum += ipix[c];
       }
@@ -3811,10 +3813,10 @@ void CLASS foveon_interpolate()
       }
     }
   }
-  free (shrink);
+  free (fshrink);
   free (smrow[6]);
   for (i=0; i < 8; i++)
-    free (curve[i]);
+    free (fcurve[i]);
 
   /* Trim off the black border */
   active[1] -= keep[1];
@@ -4086,10 +4088,11 @@ void CLASS pseudoinverse (double (*in)[3], double (*out)[3], int size)
 	out[i][j] += work[j][k+3] * in[i][k];
 }
 
-void CLASS cam_xyz_coeff (float rgb_cam[3][4], double cam_xyz[4][3])
+void CLASS cam_xyz_coeff (float rgb_cam_out[3][4], double cam_xyz[4][3])
 {
   double cam_rgb[4][3], inverse[4][3], num;
-  int i, j, k;
+  unsigned i, j;
+  int k;
 
   for (i=0; i < colors; i++)		/* Multiply out XYZ colorspace */
     for (j=0; j < 3; j++)
@@ -4106,7 +4109,7 @@ void CLASS cam_xyz_coeff (float rgb_cam[3][4], double cam_xyz[4][3])
   pseudoinverse (cam_rgb, inverse, colors);
   for (i=0; i < 3; i++)
     for (j=0; j < colors; j++)
-      rgb_cam[i][j] = inverse[j][i];
+      rgb_cam_out[i][j] = inverse[j][i];
 }
 
 #ifdef COLORCHECK
@@ -4299,7 +4302,7 @@ void CLASS scale_colors()
 		val = BAYER2(y,x);
 	      } else
 		val = image[y*width+x][c];
-	      if (val > maximum-25) goto skip_block;
+	      if ((unsigned)val > maximum-25) goto skip_block;
 	      if ((val -= cblack[c]) < 0) val = 0;
 	      sum[c] += val;
 	      sum[c+4]++;
@@ -4372,11 +4375,11 @@ skip_block: ;
 	img[i] = image[i][c];
       for (row=0; row < iheight; row++) {
 	ur = fr = (row - iheight*0.5) * aber[c] + iheight*0.5;
-	if (ur > iheight-2) continue;
+	if (ur > (unsigned)(iheight-2)) continue;
 	fr -= ur;
 	for (col=0; col < iwidth; col++) {
 	  uc = fc = (col - iwidth*0.5) * aber[c] + iwidth*0.5;
-	  if (uc > iwidth-2) continue;
+	  if (uc > (unsigned)(iwidth-2)) continue;
 	  fc -= uc;
 	  pix = img + ur*iwidth + uc;
 	  image[row*iwidth+col][c] =
@@ -4442,7 +4445,7 @@ void CLASS border_interpolate (int border)
 
   for (row=0; row < height; row++)
     for (col=0; col < width; col++) {
-      if (col==border && row >= border && row < height-border)
+      if (col == (unsigned)border && row >= (unsigned)border && row < (unsigned)(height-border))
 	col = width-border;
       memset (sum, 0, sizeof sum);
       for (y=row-1; y != row+2; y++)
@@ -4483,7 +4486,7 @@ void CLASS lin_interpolate()
 	  sum[color] += 1 << shift;
 	}
       code[row][col][0] = (ip - code[row][col]) / 3;
-      FORCC
+      FORC((int)colors)
 	if (c != f) {
 	  *ip++ = c;
 	  *ip++ = 256 / sum[c];
@@ -4519,22 +4522,22 @@ void CLASS vng_interpolate()
     -2,+0,+0,-1,0,0x06, -2,+0,+0,+0,1,0x02, -2,+0,+0,+1,0,0x03,
     -2,+1,-1,+0,0,0x04, -2,+1,+0,-1,1,0x04, -2,+1,+0,+0,0,0x06,
     -2,+1,+0,+1,0,0x02, -2,+2,+0,+0,1,0x04, -2,+2,+0,+1,0,0x04,
-    -1,-2,-1,+0,0,0x80, -1,-2,+0,-1,0,0x01, -1,-2,+1,-1,0,0x01,
-    -1,-2,+1,+0,1,0x01, -1,-1,-1,+1,0,0x88, -1,-1,+1,-2,0,0x40,
+    -1,-2,-1,+0,0,-0x80 /*0x80*/, -1,-2,+0,-1,0,0x01, -1,-2,+1,-1,0,0x01,
+    -1,-2,+1,+0,1,0x01, -1,-1,-1,+1,0,-0x78 /*0x88*/, -1,-1,+1,-2,0,0x40,
     -1,-1,+1,-1,0,0x22, -1,-1,+1,+0,0,0x33, -1,-1,+1,+1,1,0x11,
     -1,+0,-1,+2,0,0x08, -1,+0,+0,-1,0,0x44, -1,+0,+0,+1,0,0x11,
     -1,+0,+1,-2,1,0x40, -1,+0,+1,-1,0,0x66, -1,+0,+1,+0,1,0x22,
     -1,+0,+1,+1,0,0x33, -1,+0,+1,+2,1,0x10, -1,+1,+1,-1,1,0x44,
     -1,+1,+1,+0,0,0x66, -1,+1,+1,+1,0,0x22, -1,+1,+1,+2,0,0x10,
     -1,+2,+0,+1,0,0x04, -1,+2,+1,+0,1,0x04, -1,+2,+1,+1,0,0x04,
-    +0,-2,+0,+0,1,0x80, +0,-1,+0,+1,1,0x88, +0,-1,+1,-2,0,0x40,
+    +0,-2,+0,+0,1,-0x80 /*0x80*/, +0,-1,+0,+1,1,-0x78 /*0x88*/, +0,-1,+1,-2,0,0x40,
     +0,-1,+1,+0,0,0x11, +0,-1,+2,-2,0,0x40, +0,-1,+2,-1,0,0x20,
     +0,-1,+2,+0,0,0x30, +0,-1,+2,+1,1,0x10, +0,+0,+0,+2,1,0x08,
     +0,+0,+2,-2,1,0x40, +0,+0,+2,-1,0,0x60, +0,+0,+2,+0,1,0x20,
     +0,+0,+2,+1,0,0x30, +0,+0,+2,+2,1,0x10, +0,+1,+1,+0,0,0x44,
     +0,+1,+1,+2,0,0x10, +0,+1,+2,-1,1,0x40, +0,+1,+2,+0,0,0x60,
-    +0,+1,+2,+1,0,0x20, +0,+1,+2,+2,0,0x10, +1,-2,+1,+0,0,0x80,
-    +1,-1,+1,+1,0,0x88, +1,+0,+1,+2,0,0x08, +1,+0,+2,-1,0,0x40,
+    +0,+1,+2,+1,0,0x20, +0,+1,+2,+2,0,0x10, +1,-2,+1,+0,0,-0x80 /*0x80*/,
+    +1,-1,+1,+1,0,-0x78 /*0x88*/, +1,+0,+1,+2,0,0x08, +1,+0,+2,-1,0,0x40,
     +1,+0,+2,+1,0,0x10
   }, chood[] = { -1,-1, -1,0, -1,+1, 0,+1, +1,+1, +1,0, +1,-1, 0,-1 };
   ushort (*brow[5])[4], *pix;
@@ -4612,7 +4615,7 @@ void CLASS vng_interpolate()
       color = fcol(row,col);
       for (num=g=0; g < 8; g++,ip+=2) {		/* Average the neighbors */
 	if (gval[g] <= thold) {
-	  FORCC
+	  FORC((int)colors)
 	    if (c == color && ip[1])
 	      sum[c] += (pix[c] + pix[ip[1]]) >> 1;
 	    else
@@ -4620,7 +4623,7 @@ void CLASS vng_interpolate()
 	  num++;
 	}
       }
-      FORCC {					/* Save to buffer */
+      FORC((int)colors) {				/* Save to buffer */
 	t = pix[color];
 	if (c != color)
 	  t += (sum[c] - sum[color]) / num;
@@ -4694,7 +4697,8 @@ void CLASS ppg_interpolate()
 
 void CLASS cielab (ushort rgb[3], short lab[3])
 {
-  int c, i, j, k;
+  unsigned c, j;
+  int i, k;
   float r, xyz[3];
   static float cbrt[0x10000], xyz_cam[3][4];
 
@@ -4738,7 +4742,7 @@ void CLASS xtrans_interpolate (int passes)
 			{ 0,1,0,-2,1,0,-2,0,1,1,-2,-2,1,-1,-1,1 } },
 	dir[4] = { 1,TS,TS+1,TS-1 };
   short allhex[3][3][2][8], *hex;
-  ushort min, max, sgrow, sgcol;
+  ushort min, max, sgrow = 0, sgcol = 0;
   ushort (*rgb)[TS][TS][3], (*rix)[3], (*pix)[4];
    short (*lab)    [TS][3], (*lix)[3];
    float (*drv)[TS][TS], diff[6], tr;
@@ -5094,7 +5098,8 @@ void CLASS median_filter()
 
 void CLASS blend_highlights()
 {
-  int clip=INT_MAX, row, col, c, i, j;
+  int clip=INT_MAX, row, col, i;
+  unsigned c, j;
   static const float trans[2][4][4] =
   { { { 1,1,1 }, { 1.7320508,-1.7320508,0 }, { -1,-1,2 } },
     { { 1,1,1,1 }, { 1,-1,1,-1 }, { 1,1,-1,-1 }, { 1,-1,-1,1 } } };
@@ -5133,8 +5138,8 @@ void CLASS blend_highlights()
 void CLASS recover_highlights()
 {
   float *map, sum, wgt, grow;
-  int hsat[4], count, spread, change, val, i;
-  unsigned high, wide, mrow, mcol, row, col, kc, c, d, y, x;
+  int hsat[4], count, spread, change, val;
+  unsigned high, wide, mrow, mcol, row, col, kc, c, d, y, x, i;
   ushort *pixel;
   static const signed char dir[8][2] =
     { {-1,-1}, {-1,0}, {-1,1}, {0,1}, {1,1}, {1,0}, {1,-1}, {0,-1} };
@@ -5182,7 +5187,7 @@ void CLASS recover_highlights()
 	  if (count > 3)
 	    map[mrow*wide+mcol] = - (sum+grow) / (count+grow);
 	}
-      for (change=i=0; i < high*wide; i++)
+      for (change=0, i=0; i < high*wide; i++)
 	if (map[i] < 0) {
 	  map[i] = -map[i];
 	  change = 1;
@@ -5286,7 +5291,7 @@ void CLASS parse_makernote (int base, int uptag)
   if (!strncmp (buf,"KC"  ,2) ||	/* Konica KD-400Z, KD-510Z */
       !strncmp (buf,"MLY" ,3)) {	/* Minolta DiMAGE G series */
     order = 0x4d4d;
-    while ((i=ftell(ifp)) < data_offset && i < 16384) {
+    while ((i=ftell(ifp)) < (unsigned)data_offset && i < 16384) {
       wb[0] = wb[2];  wb[2] = wb[1];  wb[1] = wb[3];
       wb[3] = get2();
       if (wb[1] == 256 && wb[3] == 256 &&
@@ -5738,11 +5743,11 @@ void CLASS parse_kodak_ifd (int base)
       wbi = -2;
     }
     if (tag == 2118) wbtemp = getint(type);
-    if (tag == 2120 + wbi && wbi >= 0)
+    if (wbi >= 0 && tag == (unsigned)(2120 + wbi))
       FORC3 cam_mul[c] = 2048.0 / getreal(type);
-    if (tag == 2130 + wbi)
+    if (tag == (unsigned)(2130 + wbi))
       FORC3 mul[c] = getreal(type);
-    if (tag == 2140 + wbi && wbi >= 0)
+    if (wbi >= 0 && tag == (unsigned)(2140 + wbi))
       FORC3 {
 	for (num=i=0; i < 4; i++)
 	  num += getreal(type) * pow (wbtemp/100.0, i);
@@ -5751,7 +5756,7 @@ void CLASS parse_kodak_ifd (int base)
     if (tag == 2317) linear_table (len);
     if (tag == 6020) iso_speed = getint(type);
     if (tag == 64013) wbi = fgetc(ifp);
-    if ((unsigned) wbi < 7 && tag == wbtag[wbi])
+    if ((unsigned) wbi < 7 && tag == (unsigned)wbtag[wbi])
       FORC3 cam_mul[c] = get4();
     if (tag == 64019) width = getint(type);
     if (tag == 64020) height = (getint(type)+1) & -2;
@@ -5764,8 +5769,8 @@ int CLASS parse_tiff (int base);
 
 int CLASS parse_tiff_ifd (int base)
 {
-  unsigned entries, tag, type, len, plen=16, save;
-  int ifd, use_cm=0, cfa, i, j, c, ima_len=0;
+  unsigned entries, tag, type, len, plen=16, save, c;
+  int ifd, use_cm=0, cfa, i, j, ima_len=0;
   char software[64], *cbuf, *cp;
   uchar cfa_pat[16], cfa_pc[] = { 0,1,2,3 }, tab[256];
   double cc[4][4], cm[4][3], cam_xyz[4][3], num;
@@ -5829,7 +5834,7 @@ int CLASS parse_tiff_ifd (int base)
 	tiff_ifd[ifd].samples = len & 7;
 	if ((tiff_ifd[ifd].bps = getint(type)) > 32)
 	     tiff_ifd[ifd].bps = 8;
-	if (tiff_bps < tiff_ifd[ifd].bps)
+	if (tiff_bps < (unsigned)tiff_ifd[ifd].bps)
 	    tiff_bps = tiff_ifd[ifd].bps;
 	break;
       case 61446:
@@ -5945,7 +5950,7 @@ int CLASS parse_tiff_ifd (int base)
       case 28688:
 	FORC4 sony_curve[c+1] = get2() >> 2 & 0xfff;
 	for (i=0; i < 5; i++)
-	  for (j = sony_curve[i]+1; j <= sony_curve[i+1]; j++)
+	  for (j = sony_curve[i]+1; j <= (int)sony_curve[i+1]; j++)
 	    curve[j] = curve[j-1] + (1 << i);
 	break;
       case 29184: sony_offset = get4();  break;
@@ -5978,7 +5983,7 @@ int CLASS parse_tiff_ifd (int base)
       case 64777:			/* Kodak P-series */
 	if ((plen=len) > 16) plen = 16;
 	tread (cfa_pat, 1, plen, ifp);
-	for (colors=cfa=i=0; i < plen && colors < 4; i++) {
+	for (colors=cfa=i=0; i < (int)plen && colors < 4; i++) {
 	  colors += !(cfa & (1 << cfa_pat[i]));
 	  cfa |= 1 << cfa_pat[i];
 	}
@@ -6157,13 +6162,13 @@ guess_cfa_pc:
       case 50714:			/* BlackLevel */
 	if (!(cblack[4] * cblack[5]))
 	  cblack[4] = cblack[5] = 1;
-	FORC (cblack[4] * cblack[5])
+	FORC ((unsigned)(cblack[4] * cblack[5]))
 	  cblack[6+c] = getreal(type);
 	black = 0;
 	break;
       case 50715:			/* BlackLevelDeltaH */
       case 50716:			/* BlackLevelDeltaV */
-	for (num=i=0; i < (len & 0xffff); i++)
+	for (num=i=0; i < (int)(len & 0xffff); i++)
 	  num += getreal(type);
 	black += num/len + 0.5;
 	break;
@@ -6182,7 +6187,7 @@ guess_cfa_pc:
 	break;
       case 50723:			/* CameraCalibration1 */
       case 50724:			/* CameraCalibration2 */
-	for (i=0; i < colors; i++)
+	for (i=0; i < (int)colors; i++)
 	  FORCC cc[i][c] = getreal(type);
 	break;
       case 50727:			/* AnalogBalance */
@@ -6213,7 +6218,7 @@ guess_cfa_pc:
 	width = getint(type) - left_margin;
 	break;
       case 50830:			/* MaskedAreas */
-	for (i=0; i < len && i < 32; i++)
+	for (i=0; (unsigned)i < len && i < 32; i++)
 	  ((int *)mask)[i] = getint(type);
 	black = 0;
 	break;
@@ -6247,11 +6252,11 @@ guess_cfa_pc:
     ifp = sfp;
     free (buf);
   }
-  for (i=0; i < colors; i++)
+  for (i=0; i < (int)colors; i++)
     FORCC cc[i][c] *= ab[i];
   if (use_cm) {
     FORCC for (i=0; i < 3; i++)
-      for (cam_xyz[c][i]=j=0; j < colors; j++)
+      for (cam_xyz[c][i]=j=0; j < (int)colors; j++)
 	cam_xyz[c][i] += cc[c][j] * cm[j][i] * xyz[i];
     cam_xyz_coeff (cmatrix, cam_xyz);
   }
@@ -6301,7 +6306,7 @@ void CLASS apply_tiff()
       shutter = tiff_ifd[i].shutter;
     tiff_ifd[i].shutter = shutter;
   }
-  for (i=0; i < tiff_nifds; i++) {
+  for (i=0; i < (int)tiff_nifds; i++) {
     os = raw_width*raw_height;
     ns = tiff_ifd[i].width*tiff_ifd[i].height;
     if (tiff_bps) {
@@ -6312,7 +6317,7 @@ void CLASS apply_tiff()
 	((unsigned)tiff_ifd[i].width | (unsigned)tiff_ifd[i].height) < 0x10000 &&
 	(unsigned)tiff_ifd[i].bps < 33 && (unsigned)tiff_ifd[i].samples < 13 &&
 	 ns && ((ns > os && (ties = 1)) ||
-		(ns == os && shot_select == ties++))) {
+		(ns == os && shot_select == (unsigned)ties++))) {
       raw_width     = tiff_ifd[i].width;
       raw_height    = tiff_ifd[i].height;
       tiff_bps      = tiff_ifd[i].bps;
@@ -6339,7 +6344,7 @@ void CLASS apply_tiff()
 	  maximum = 4095;
 	  load_raw = &CLASS sony_arw2_load_raw;			break;
 	}
-	if (tiff_ifd[raw].bytes*8 != raw_width*raw_height*tiff_bps) {
+	if ((unsigned)(tiff_ifd[raw].bytes*8) != raw_width*raw_height*tiff_bps) {
 	  raw_height += 8;
 	  load_raw = &CLASS sony_arw_load_raw;			break;
 	}
@@ -6372,7 +6377,7 @@ void CLASS apply_tiff()
 			tiff_ifd[raw].bytes*7 > raw_width*raw_height)
 		     load_raw = &CLASS olympus_load_raw;
 	}
-	if (filters == 9 && tiff_ifd[raw].bytes*8 < raw_width*raw_height*tiff_bps)
+	if (filters == 9 && (unsigned)(tiff_ifd[raw].bytes*8) < raw_width*raw_height*tiff_bps)
 	  load_raw = &CLASS fuji_xtrans_load_raw;
 	break;
       case 6:  case 7:  case 99:
@@ -6414,17 +6419,17 @@ void CLASS apply_tiff()
       || (tiff_bps == 8 && strncmp(make,"Phase",5) &&
 	  !strcasestr(make,"Kodak") && !strstr(model2,"DEBUG RAW")))
       is_raw = 0;
-  for (i=0; i < tiff_nifds; i++)
+  for (i=0; i < (int)tiff_nifds; i++)
     if (i != raw) {
       if (max_samp < tiff_ifd[i].samples && tiff_ifd[i].comp != 34892)
 	  max_samp = tiff_ifd[i].samples;
       if (max_samp > 3) max_samp = 3;
     }
-  for (i=0; i < tiff_nifds; i++)
+  for (i=0; i < (int)tiff_nifds; i++)
     if (i != raw && tiff_ifd[i].samples == max_samp &&
 	tiff_ifd[i].bps>0 && tiff_ifd[i].bps < 33 &&
 	((unsigned)tiff_ifd[i].width | (unsigned)tiff_ifd[i].height) < 0x10000 &&
-	tiff_ifd[i].width * tiff_ifd[i].height / (SQR(tiff_ifd[i].bps)+1) >
+	(unsigned)(tiff_ifd[i].width * tiff_ifd[i].height / (SQR(tiff_ifd[i].bps)+1)) >
 	      thumb_width *       thumb_height / (SQR(thumb_misc)+1)
 	&& tiff_ifd[i].comp != 34892) {
       thumb_width  = tiff_ifd[i].width;
@@ -6589,7 +6594,7 @@ void CLASS parse_ciff (int offset, int length, int depth)
       tread (artist, 64, 1, ifp);
     if (type == 0x080a) {
       tread (make, 64, 1, ifp);
-      tseek (ifp, strlen(make) - 63, SEEK_CUR);
+      tseek (ifp, (long)strlen(make) - 63, SEEK_CUR);
       tread (model, 64, 1, ifp);
     }
     if (type == 0x1810) {
@@ -6891,10 +6896,10 @@ void CLASS parse_riff()
   end = ftell(ifp) + size;
   if (!memcmp(tag,"RIFF",4) || !memcmp(tag,"LIST",4)) {
     get4();
-    while (ftell(ifp)+7 < end && !feof(ifp))
+    while ((unsigned)(ftell(ifp)+7) < end && !feof(ifp))
       parse_riff();
   } else if (!memcmp(tag,"nctg",4)) {
-    while (ftell(ifp)+7 < end) {
+    while ((unsigned)(ftell(ifp)+7) < end) {
       i = get2();
       size = get2();
       if ((i+1) >> 1 == 10 && size == 20)
@@ -7012,7 +7017,7 @@ void CLASS parse_smal (int offset, int fsize)
   ver = fgetc(ifp);
   if (ver == 6)
     tseek (ifp, 5, SEEK_CUR);
-  if (get4() != fsize) return;
+  if (get4() != (unsigned)fsize) return;
   if (ver > 6) data_offset = get4();
   raw_height = height = get2();
   raw_width  = width  = get2();
@@ -7128,7 +7133,7 @@ void CLASS parse_foveon()
     tag = get4();
     save = ftell(ifp);
     tseek (ifp, off, SEEK_SET);
-    if (get4() != (0x20434553 | (tag << 24))) return;
+    if (get4() != (0x20434553u | ((unsigned)tag << 24))) return;
     switch (tag) {
       case 0x47414d49:			/* IMAG */
       case 0x32414d49:			/* IMA2 */
@@ -7150,7 +7155,7 @@ void CLASS parse_foveon()
 	}
 	tseek (ifp, off+28, SEEK_SET);
 	if (fgetc(ifp) == 0xff && fgetc(ifp) == 0xd8
-		&& thumb_length < len-28) {
+		&& len > 28 && thumb_length < (unsigned)(len-28)) {
 	  thumb_offset = off+28;
 	  thumb_length = len-28;
 	  write_thumb = &CLASS jpeg_thumb;
@@ -7204,11 +7209,12 @@ void CLASS parse_foveon()
 /*
    All matrices are from Adobe DNG Converter unless otherwise noted.
  */
-void CLASS adobe_coeff (const char *make, const char *model)
+void CLASS adobe_coeff (const char *cam_make, const char *cam_model)
 {
   static const struct {
     const char *prefix;
-    short black, maximum, trans[12];
+    ushort black, maximum;
+    short trans[12];
   } table[] = {
     { "AgfaPhoto DC-833m", 0, 0,	/* DJC */
 	{ 11438,-3762,-1115,-2409,9914,2497,-1227,2295,5300 } },
@@ -8357,11 +8363,11 @@ void CLASS adobe_coeff (const char *make, const char *model)
   char name[130];
   int i, j;
 
-  sprintf (name, "%s %s", make, model);
+  sprintf (name, "%s %s", cam_make, cam_model);
   for (i=0; i < sizeof table / sizeof *table; i++)
     if (!strncmp (name, table[i].prefix, strlen(table[i].prefix))) {
-      if (table[i].black)   black   = (ushort) table[i].black;
-      if (table[i].maximum) maximum = (ushort) table[i].maximum;
+      if (table[i].black)   black   = table[i].black;
+      if (table[i].maximum) maximum = table[i].maximum;
       if (table[i].trans[0]) {
 	for (raw_color = j=0; j < 12; j++)
 	  ((double *)cam_xyz)[j] = table[i].trans[j] / 10000.0;
@@ -8385,7 +8391,8 @@ void CLASS simple_coeff (int index)
      1.405365, -0.524955, -0.289090,  0.408680,
     -1.204965,  1.082304,  2.941367, -1.818705 }
   };
-  int i, c;
+  int i;
+  unsigned c;
 
   for (raw_color = i=0; i < 3; i++)
     FORCC rgb_cam[i][c] = table[index][i*colors+c];
@@ -8896,7 +8903,7 @@ void CLASS identify()
     parse_cine();
   if (make[0] == 0)
     for (zero_fsize=i=0; i < sizeof table / sizeof *table; i++)
-      if (fsize == table[i].fsize) {
+      if (fsize >= 0 && (unsigned)fsize == table[i].fsize) {
 	strcpy (make,  table[i].make );
 	strcpy (model, table[i].model);
 	flip = table[i].flags >> 2;
@@ -8959,7 +8966,7 @@ void CLASS identify()
   while (*--cp == ' ') *cp = 0;
   cp = model + strlen(model);
   while (*--cp == ' ') *cp = 0;
-  i = strlen(make);			/* Remove make from model */
+  i = (int)strlen(make);			/* Remove make from model */
   if (!strncasecmp (model, make, i) && model[i++] == ' ')
     memmove (model, model+i, 64-i);
   if (!strncmp (model,"FinePix ",8))
@@ -9312,7 +9319,7 @@ konica_400z:
     }
   } else if (!strcmp(model,"*ist D")) {
     load_raw = &CLASS unpacked_load_raw;
-    data_error = -1;
+    data_error = UINT_MAX;
   } else if (!strcmp(model,"*ist DS")) {
     height -= 2;
   } else if (!strcmp(make,"Samsung") && raw_width == 4704) {
@@ -9812,7 +9819,10 @@ int dcraw_main (LPCTSTR filename, CJPEGImage** Image, bool& bOutOfMemory)
     }
 
     ifname = fn;
+#pragma warning(push)
+#pragma warning(disable: 4611) // dcraw_main and all dcraw C routines calling longjmp have no C++ objects with destructors on the stack
     if (setjmp(failure)) {
+#pragma warning(pop)
         status = 1;
         goto cleanup;
     }

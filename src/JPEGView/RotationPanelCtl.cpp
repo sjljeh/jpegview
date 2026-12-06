@@ -50,7 +50,8 @@ void CRotationPanelCtl::UpdateAssistedRotationMode() {
 	m_pTransformPanel->GetTextHint()->SetText(m_bRotationModeAssisted ?
 		CNLS::GetString(_T("Use the mouse to draw a line that shall be horizontal or vertical.")) :
 		CNLS::GetString(_T("Rotate the image by dragging with the mouse.")));
-	m_pMainDlg->InvalidateRect(&(m_pTransformPanel->GetTextHint()->GetPosition()), FALSE);
+	CRect rcHint = m_pTransformPanel->GetTextHint()->GetPosition();
+	m_pMainDlg->InvalidateRect(&rcHint, FALSE);
 	((CRotationPanel*)m_pTransformPanel)->GetBtnAssistMode()->SetActive(m_bRotationModeAssisted);
 	bool bShowGrid;
 	if (m_bRotationModeAssisted) {
@@ -153,7 +154,7 @@ void CRotationPanelCtl::ExchangeTransformationParams() {
 	InvalidateMainDlg();
 }
 
-void CRotationPanelCtl::OnRPAssistedMode(void* pContext, int nParameter, CButtonCtrl & sender) {
+void CRotationPanelCtl::OnRPAssistedMode(void* pContext, int /*nParameter*/, CButtonCtrl & /*sender*/) {
 	CRotationPanelCtl* pThis = (CRotationPanelCtl*)pContext;
 	pThis->m_bRotationModeAssisted = !pThis->m_bRotationModeAssisted;
 	pThis->UpdateAssistedRotationMode();

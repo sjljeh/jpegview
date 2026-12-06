@@ -37,18 +37,12 @@ static uint8* FindFirstJPEGMarker(void* pJPEGStream, int nStreamLength) {
 		return NULL; // not a JPEG
 	}
 	int nIndex = 2;
-	do {
-		if (pStream[nIndex] == 0xFF) {
-			// block header found, skip padding bytes
-			while (pStream[nIndex] == 0xFF && nIndex < nStreamLength) nIndex++;
-			break;
-		}
-		else {
-			break; // block with pixel data found, start hashing from here
-		}
-	} while (nIndex < nStreamLength);
+	if (pStream[nIndex] == 0xFF) {
+		// block header found, skip padding bytes
+		while (nIndex < nStreamLength && pStream[nIndex] == 0xFF) nIndex++;
+	}
 
-	if (pStream[nIndex] != 0) {
+	if (nIndex < nStreamLength && pStream[nIndex] != 0) {
 		return &(pStream[nIndex - 1]); // place on marker start
 	}
 	else {
@@ -91,8 +85,8 @@ static uint8* InsertCommentBlock(void* pJPEGStream, int& nStreamLength, LPCTSTR 
 
 	// Segment length
 	int nCommentSegLen = 2 + utf8Length;
-	pNewStream[nSizeToMarker + 2] = nCommentSegLen >> 8;
-	pNewStream[nSizeToMarker + 3] = nCommentSegLen & 0xFF;
+	pNewStream[nSizeToMarker + 2] = (uint8)(nCommentSegLen >> 8);
+	pNewStream[nSizeToMarker + 3] = (uint8)(nCommentSegLen & 0xFF);
 
 	// Comment and the rest of the JPEG stream
 	memcpy(&(pNewStream[nSizeToMarker + 4]), pBuffer, utf8Length);
@@ -212,7 +206,7 @@ static void* CompressAndSave(LPCTSTR sFileName, CJPEGImage * pImage,
 		}
 	}
 
-	bool bSuccess = fwrite(pTargetStream, 1, nJPEGStreamLen, fptr) == nJPEGStreamLen;
+	bool bSuccess = fwrite(pTargetStream, 1, nJPEGStreamLen, fptr) == (size_t)nJPEGStreamLen;
 	fclose(fptr);
 
 	// delete partial file if no success
@@ -239,7 +233,7 @@ static bool SaveWebP(LPCTSTR sFileName, void* pData, int nWidth, int nHeight, bo
 		size_t nSize;
 		int nQuality = CSettingsProvider::This().WEBPSaveQuality();
 		pOutput = (uint8*)WebpReaderWriter::Compress((uint8*)pData, nWidth, nHeight, nSize, nQuality, bUseLosslessWEBP);
-		bSuccess = fwrite(pOutput, 1, nSize, fptr) == nSize;
+		bSuccess = fwrite(pOutput, 1, nSize, fptr) == (size_t)nSize;
 		fclose(fptr);
 		WebpReaderWriter::FreeMemory(pOutput);
 	} catch(...) {
@@ -267,7 +261,7 @@ static bool SaveQOI(LPCTSTR sFileName, void* pData, int nWidth, int nHeight) {
 		uint8* pOutput;
 		int nSize;
 		pOutput = (uint8*)QoiReaderWriter::Compress((uint8*)pData, nWidth, nHeight, nSize);
-		bSuccess = fwrite(pOutput, 1, nSize, fptr) == nSize;
+		bSuccess = fwrite(pOutput, 1, nSize, fptr) == (size_t)nSize;
 		fclose(fptr);
 		QoiReaderWriter::FreeMemory(pOutput);
 	}

@@ -861,7 +861,7 @@ bool CFileList::TryReadingSlideShowList(const CString & sSlideShowFile) {
 	// Try to detect if this is a UTF16 Unicode text file or a ANSI or UTF-8 coded file
 	const int NUMPROBE = 64;
 	uint8 buff[NUMPROBE];
-	bool bUnicode;
+	bool bUnicode = false;
 	bool bUTF8Marker = false;
 	int nSeekPos = 0;
 	int nRealProbe = (int)fread(buff, 1, NUMPROBE, fptr);

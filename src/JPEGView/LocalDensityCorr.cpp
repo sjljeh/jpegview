@@ -315,9 +315,9 @@ uint8* CLocalDensityCorr::MultiplyMap(double dLightenShadows, double dDarkenHigh
 	for (int i = 0; i < m_nLDCHeight; i++) {
 		for (int j = 0; j < m_nLDCWidth; j++) {
 			if (*pSrc <= 127) {
-				*pDst = 127 - ((127 - *pSrc)*nDarkenValue >> 16);
+				*pDst = (uint8)(127 - ((127 - *pSrc)*nDarkenValue >> 16));
 			} else {
-				*pDst = 127 + ((*pSrc - 127)*nLightenValue >> 16);
+				*pDst = (uint8)(127 + ((*pSrc - 127)*nLightenValue >> 16));
 			}
 			pSrc++; pDst++;
 		}

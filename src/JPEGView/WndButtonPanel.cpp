@@ -56,7 +56,7 @@ void CWndButtonPanel::RepositionAll() {
 	}
 }
 
-void CWndButtonPanel::PaintMinimizeBtn(void* pContext, const CRect& rect, CDC& dc) {
+void CWndButtonPanel::PaintMinimizeBtn(void* /*pContext*/, const CRect& rect, CDC& dc) {
 	CRect r = Helpers::InflateRect(rect, 0.3f);
 	CPoint p1(r.left, r.bottom-1);
 	dc.MoveTo(p1);
@@ -68,7 +68,7 @@ void CWndButtonPanel::PaintMinimizeBtn(void* pContext, const CRect& rect, CDC& d
 	dc.LineTo(p4);
 }
 
-void CWndButtonPanel::PaintRestoreBtn(void* pContext, const CRect& rect, CDC& dc) {
+void CWndButtonPanel::PaintRestoreBtn(void* /*pContext*/, const CRect& rect, CDC& dc) {
 	CRect r = Helpers::InflateRect(rect, 0.25f);
 	int nXt = rect.left + (int)(rect.Width()*0.7f);
 	int nYt = rect.top + (int)(rect.Height()*0.4f);
@@ -95,7 +95,7 @@ void CWndButtonPanel::PaintRestoreBtn(void* pContext, const CRect& rect, CDC& dc
 	dc.LineTo(p41);
 }
 
-void CWndButtonPanel::PaintCloseBtn(void* pContext, const CRect& rect, CDC& dc) {
+void CWndButtonPanel::PaintCloseBtn(void* /*pContext*/, const CRect& rect, CDC& dc) {
 	CRect r = Helpers::InflateRect(rect, 0.25f);
 
 	CPoint p1(r.left, r.top);
