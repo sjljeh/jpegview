@@ -174,7 +174,8 @@ static CJPEGImage* ConvertGDIPlusBitmapToJPEGImage(Gdiplus::Bitmap* pBitmap, int
 	// bitmap first to achieve proper rendering.
 	CJPEGImage* pJPEGImage = NULL;
 	Gdiplus::PixelFormat pixelFormat = pBitmap->GetPixelFormat();
-	bool bHasAlphaChannel = (pixelFormat & (PixelFormatAlpha | PixelFormatPAlpha));
+	bool bHasAlphaChannel = ((pixelFormat & (PixelFormatAlpha | PixelFormatPAlpha)) != 0) ||
+		((pBitmap->GetFlags() & (UINT)Gdiplus::ImageFlagsHasAlpha) != 0);
 	Gdiplus::Bitmap* pBmTarget = NULL;
 	Gdiplus::Graphics* pBmGraphics = NULL;
 	Gdiplus::Bitmap* pBitmapToUse;

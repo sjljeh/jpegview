@@ -177,6 +177,7 @@ public:
 	CCropCtl* GetCropCtl() { return m_pCropCtl; }
 	const CRect& ClientRect() { return m_clientRect; }
 	const CRect& WindowRectOnClose() { return m_windowRectOnClose; } // only valid after having closed the window
+	bool IsMaximizedOnClose() { return m_bMaximizedOnClose; } // only valid after having closed the window
 	const CRect& MonitorRect() { return m_monitorRect; }
 	const CSize& VirtualImageSize() { return m_virtualImageSize; }
 	CJPEGProvider* GetJPEGProvider() { return m_pJPEGProvider; }
@@ -306,6 +307,8 @@ private:
 	CRect m_monitorRect;
 	CRect m_clientRect;
 	CRect m_windowRectOnClose;
+	bool m_bMaximizedOnClose;
+	bool m_bMaximizedBeforeFullScreen;
 	CString m_sSaveDirectory;
 	CString m_sSaveExtension;
 	CCropCtl* m_pCropCtl;
@@ -371,10 +374,11 @@ private:
 	bool UseSlideShowTransitionEffect();
 	void PaintToDC(CDC& dc);
 	void AnimateTransition();
+	void CaptureWindowStateOnClose();
 	void CleanupAndTerminate();
 	void InvalidateHelpDlg();
 	bool CloseHelpDlg();
-	LONG SetCurrentWindowStyle();
+	LONG SetCurrentWindowStyle(bool bVisible = true);
 	// this is for animated GIFs
 	void StartAnimation();
 	void AdjustAnimationFrameTime();

@@ -45,6 +45,7 @@ private:
 	bool m_bEnabled;
 	CNavigationPanel* m_pNavPanel;
 	bool m_bMouseInNavPanel;
+	bool m_bNavPanelTimerRunning;
 	int m_nMouseX, m_nMouseY;
 
 	// navigation panel animation

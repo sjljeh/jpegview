@@ -226,7 +226,12 @@ int WINAPI _tWinMain(HINSTANCE hInstance, HINSTANCE /*hPrevInstance*/, LPTSTR lp
 	if (::GetLastError() == ERROR_ALREADY_EXISTS) {
 		::EnumWindows((WNDENUMPROC)EnumWindowsProc, 0);
 		if (_HWNDOtherInstance != NULL) {
-			// Other instance found, send the filename to be loaded to this instance
+			// Other instance found, allow it to take foreground and send the filename to be loaded
+			DWORD dwOtherPid = 0;
+			::GetWindowThreadProcessId(_HWNDOtherInstance, &dwOtherPid);
+			if (dwOtherPid != 0) {
+				::AllowSetForegroundWindow(dwOtherPid);
+			}
 			COPYDATASTRUCT copyData{};
 			copyData.dwData = KEY_MAGIC;
 			copyData.cbData = (sStartupFile.GetLength() + 1) * sizeof(TCHAR);
@@ -253,7 +258,7 @@ int WINAPI _tWinMain(HINSTANCE hInstance, HINSTANCE /*hPrevInstance*/, LPTSTR lp
 		try {
 			nRet = (int)dlgMain.DoModal();
 			if (CSettingsProvider::This().StickyWindowSize() && !dlgMain.IsFullScreenMode()) {
-				CSettingsProvider::This().SaveStickyWindowRect(dlgMain.WindowRectOnClose());
+				CSettingsProvider::This().SaveStickyWindowRect(dlgMain.WindowRectOnClose(), dlgMain.IsMaximizedOnClose());
 			}
 			::ShowCursor(TRUE);
 		}

@@ -256,6 +256,8 @@ CMainDlg::CMainDlg(bool bForceFullScreen) {
 	m_nMonitor = 0;
 	m_monitorRect = CRect(0, 0, 0, 0);
 	m_windowRectOnClose = CRect(0, 0, 0, 0);
+	m_bMaximizedOnClose = false;
+	m_bMaximizedBeforeFullScreen = sp.DefaultMaximized() || (sp.StickyWindowSize() && sp.StickyWindowMaximized());
 	m_bMouseOn = false;
 	m_bKeepParametersBeforeAnimation = false;
 	m_bIsAnimationPlaying = false;
@@ -404,23 +406,22 @@ LRESULT CMainDlg::OnInitDialog(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM /*lParam
 	CheckIfApplyAutoFitWndToImage(true);
 	AfterNewImageLoaded(true, true, false); // synchronize to per image parameters
 
+	bool bShouldMaximize = false;
 	if (!m_bFullScreenMode) {
-		// Window mode, set correct window size
-		SetCurrentWindowStyle();
+		// Window mode, set correct window size while still hidden to avoid startup flicker
+		SetCurrentWindowStyle(false);
 		if (!IsAdjustWindowToImage()) {
 			CRect windowRect = CMultiMonitorSupport::GetDefaultWindowRect();
-			this->SetWindowPos(HWND_TOP, windowRect.left, windowRect.top, windowRect.Width(), windowRect.Height(), SWP_NOZORDER | SWP_NOCOPYBITS);
+			this->SetWindowPos(HWND_TOP, windowRect.left, windowRect.top, windowRect.Width(), windowRect.Height(),
+				SWP_NOZORDER | SWP_NOCOPYBITS | SWP_NOACTIVATE | SWP_NOREDRAW | SWP_FRAMECHANGED);
 		} else {
 			AdjustWindowToImage(true);
 		}
-		if (sp.DefaultMaximized()) {
-			this->ShowWindow(SW_MAXIMIZE);
-		}
+		bShouldMaximize = sp.DefaultMaximized() || (sp.StickyWindowSize() && sp.StickyWindowMaximized());
 	} else {
 		PrefetchDIB(m_monitorRect);
-		SetWindowLong(GWL_STYLE, WS_VISIBLE);
-		SetWindowPos(HWND_TOP, &m_monitorRect, SWP_NOZORDER);
-		SetWindowPos(NULL, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOCOPYBITS | SWP_FRAMECHANGED);
+		SetWindowLong(GWL_STYLE, 0);
+		SetWindowPos(HWND_TOP, &m_monitorRect, SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOREDRAW | SWP_FRAMECHANGED);
 	}
 
 	if (CSettingsProvider::This().WindowAlwaysOnTopOnStartup()) {
@@ -435,9 +436,10 @@ LRESULT CMainDlg::OnInitDialog(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM /*lParam
 		StartMovieMode(1.0 / m_nAutoStartSlideShow);
 	}
 
-	this->Invalidate(FALSE);
-
 	this->DragAcceptFiles();
+
+	this->ShowWindow(bShouldMaximize ? SW_SHOWMAXIMIZED : SW_SHOW);
+	this->Invalidate(FALSE);
 
 	return TRUE;
 }
@@ -743,6 +745,10 @@ LRESULT CMainDlg::OnLoadFileAsynch(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM lPar
 		StopMovieMode();
 		StopAnimation();
 		MouseOn();
+		if (::IsIconic(m_hWnd)) {
+			::ShowWindow(m_hWnd, SW_RESTORE);
+		}
+		::SetForegroundWindow(m_hWnd);
 		if (m_sStartupFile.IsEmpty()) {
 			OpenFile(NULL, false);
 		} else {
@@ -753,7 +759,7 @@ LRESULT CMainDlg::OnLoadFileAsynch(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM lPar
 }
 
 LRESULT CMainDlg::OnClose(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM /*lParam*/, BOOL& bHandled) {
-	GetWindowRect(m_windowRectOnClose);
+	CaptureWindowStateOnClose();
 	bHandled = FALSE;
 	return 0;
 }
@@ -1788,15 +1794,34 @@ void CMainDlg::ExecuteCommand(int nCommand) {
 						CSize(MIN_WND_WIDTH, MIN_WND_HEIGHT),
 						defaultWindowRect.Size(),
 						dZoom, m_pCurrentImage, false, true, m_bWindowBorderless);
-				this->SetWindowPos(HWND_TOP, windowRect.left, windowRect.top, windowRect.Width(), windowRect.Height(), SWP_NOZORDER | SWP_NOCOPYBITS);
+				this->SetWindowPos(HWND_TOP, windowRect.left, windowRect.top, windowRect.Width(), windowRect.Height(), SWP_NOZORDER | SWP_NOCOPYBITS | SWP_FRAMECHANGED);
+				if (m_bMaximizedBeforeFullScreen) {
+					this->ShowWindow(SW_MAXIMIZE);
+				}
 				this->MouseOn();
 				m_bSpanVirtualDesktop = false;
 			} else {
-				if (!IsZoomed() && sp.ExplicitWindowRect()) {
-					// Save the old window rect to be able to restore it
-					CRect rect;
-					GetWindowRect(&rect);
-					CMultiMonitorSupport::SetDefaultWindowRect(rect);
+				m_bMaximizedBeforeFullScreen = (IsZoomed() != FALSE);
+				if (sp.ExplicitWindowRect()) {
+					if (!m_bMaximizedBeforeFullScreen) {
+						// Save the old window rect to be able to restore it
+						CRect rect;
+						GetWindowRect(&rect);
+						CMultiMonitorSupport::SetDefaultWindowRect(rect);
+					} else {
+						WINDOWPLACEMENT wp{};
+						wp.length = sizeof(WINDOWPLACEMENT);
+						if (::GetWindowPlacement(m_hWnd, &wp)) {
+							CRect normalRect(wp.rcNormalPosition);
+							HMONITOR hMon = ::MonitorFromRect(&normalRect, MONITOR_DEFAULTTONEAREST);
+							MONITORINFO mi{};
+							mi.cbSize = sizeof(MONITORINFO);
+							if (hMon != NULL && ::GetMonitorInfo(hMon, &mi)) {
+								normalRect.OffsetRect(mi.rcWork.left - mi.rcMonitor.left, mi.rcWork.top - mi.rcMonitor.top);
+							}
+							CMultiMonitorSupport::SetDefaultWindowRect(normalRect);
+						}
+					}
 				}
 				HMONITOR hMonitor = ::MonitorFromWindow(m_hWnd, MONITOR_DEFAULTTONEAREST);
 				MONITORINFO monitorInfo;
@@ -2133,13 +2158,20 @@ void CMainDlg::ExecuteCommand(int nCommand) {
 
 // Setting window styles have gotten out of hand with the addition of no title bar
 // instead of each call trying to figure out the logic, consolidate it to one function
-LONG CMainDlg::SetCurrentWindowStyle() {
+LONG CMainDlg::SetCurrentWindowStyle(bool bVisible) {
+	LONG style = this->GetWindowLongW(GWL_STYLE);
 	if (!m_bWindowBorderless) {
-		return this->SetWindowLongW(GWL_STYLE, this->GetWindowLongW(GWL_STYLE) | WS_OVERLAPPEDWINDOW | WS_VISIBLE);
+		style |= WS_OVERLAPPEDWINDOW;
 	} else {
-		return this->SetWindowLongW(GWL_STYLE, (this->GetWindowLongW(GWL_STYLE) & ~WS_OVERLAPPEDWINDOW) | WS_MINIMIZEBOX | WS_MAXIMIZEBOX | WS_VISIBLE);  // lose resizing
+		style = (style & ~WS_OVERLAPPEDWINDOW) | WS_MINIMIZEBOX | WS_MAXIMIZEBOX; // lose resizing
 		// just doing (& ~WS_CAPTION) leads to having a sliver of white bar on top but allows for resizing
 	}
+	if (bVisible) {
+		style |= WS_VISIBLE;
+	} else {
+		style &= ~WS_VISIBLE;
+	}
+	return this->SetWindowLongW(GWL_STYLE, style);
 }
 
 
@@ -3489,7 +3521,35 @@ void CMainDlg::AnimateTransition() {
 	memDC.SelectBitmap(hOldBmp);
 }
 
+void CMainDlg::CaptureWindowStateOnClose() {
+	if (!::IsWindow(m_hWnd)) {
+		return;
+	}
+	WINDOWPLACEMENT wp{};
+	wp.length = sizeof(WINDOWPLACEMENT);
+	if (::GetWindowPlacement(m_hWnd, &wp)) {
+		m_bMaximizedOnClose = (wp.showCmd == SW_SHOWMAXIMIZED) ||
+			(wp.showCmd == SW_SHOWMINIMIZED && (wp.flags & WPF_RESTORETOMAXIMIZED) != 0);
+		if (wp.showCmd == SW_SHOWNORMAL) {
+			GetWindowRect(m_windowRectOnClose);
+		} else {
+			CRect normalRect(wp.rcNormalPosition);
+			HMONITOR hMonitor = ::MonitorFromRect(&normalRect, MONITOR_DEFAULTTONEAREST);
+			MONITORINFO mi{};
+			mi.cbSize = sizeof(MONITORINFO);
+			if (hMonitor != NULL && ::GetMonitorInfo(hMonitor, &mi)) {
+				normalRect.OffsetRect(mi.rcWork.left - mi.rcMonitor.left, mi.rcWork.top - mi.rcMonitor.top);
+			}
+			m_windowRectOnClose = normalRect;
+		}
+	} else {
+		GetWindowRect(m_windowRectOnClose);
+		m_bMaximizedOnClose = (::IsZoomed(m_hWnd) != FALSE);
+	}
+}
+
 void CMainDlg::CleanupAndTerminate() {
+	CaptureWindowStateOnClose();
 	CloseHelpDlg();
 	StopMovieMode();
 	StopAnimation();

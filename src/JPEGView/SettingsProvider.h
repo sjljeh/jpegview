@@ -96,6 +96,7 @@ public:
 	LPCTSTR CopyRenamePattern() { return m_sCopyRenamePattern; }
 	CRect DefaultWindowRect() { return m_defaultWindowRect; }
 	CRect StickyWindowRect() { return m_stickyWindowRect; }
+	bool StickyWindowMaximized() { return m_bStickyWindowMaximized; }
 	bool StickyWindowSize() { return m_bStickyWindowSize; }
 	bool DefaultWndToImage() { return m_bDefaultWndToImage; }
 	bool DefaultMaximized() { return m_bDefaultMaximized; }
@@ -155,8 +156,8 @@ public:
 	// Saves the pattern used in the copy/rename dialog to rename files
 	void SaveCopyRenamePattern(const CString& sPattern);
 
-	// Saves the sticky window size to the INI file
-	void SaveStickyWindowRect(CRect rect);
+	// Saves the sticky window size and maximized state to the INI file
+	void SaveStickyWindowRect(CRect rect, bool bMaximized);
 	
 	// Update user settings with settings from INI file template
 	void UpdateUserSettings();
@@ -266,6 +267,7 @@ private:
 	CString m_sCopyRenamePattern;
 	CRect m_defaultWindowRect;
 	CRect m_stickyWindowRect;
+	bool m_bStickyWindowMaximized;
 	bool m_bDefaultMaximized;
 	bool m_bDefaultWndToImage;
 	bool m_bStickyWindowSize;

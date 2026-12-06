@@ -30,6 +30,7 @@ CNavigationPanelCtl::CNavigationPanelCtl(CMainDlg* pMainDlg, CPanel* pImageProcP
 	m_bEnabled = CSettingsProvider::This().ShowNavPanel();
 	m_nMouseX = m_nMouseY = 0;
 	m_bMouseInNavPanel = false;
+	m_bNavPanelTimerRunning = false;
 	m_bInNavPanelAnimation = false;
 	m_bFadeOut = false;
 	m_fCurrentBlendingFactorNavPanel = CSettingsProvider::This().BlendFactorNavPanel();
@@ -88,6 +89,10 @@ void CNavigationPanelCtl::SetActive(bool bActive) {
 			::KillTimer(m_pMainDlg->GetHWND(), NAVPANEL_START_ANI_TIMER_EVENT_ID);
 			m_pMainDlg->MouseOn();
 		} else {
+			if (m_bNavPanelTimerRunning) {
+				::KillTimer(m_pMainDlg->GetHWND(), NAVPANEL_TIMER_EVENT_ID);
+				m_bNavPanelTimerRunning = false;
+			}
 			m_pNavPanel->GetTooltipMgr().RemoveActiveTooltip();
 		}
 		InvalidateMainDlg();
@@ -133,19 +138,33 @@ bool CNavigationPanelCtl::OnMouseMove(int nX, int nY) {
 	m_nMouseY = nY;
 
 	if (bModalPanelShown) {
+		if (m_bNavPanelTimerRunning) {
+			::KillTimer(m_pMainDlg->GetHWND(), NAVPANEL_TIMER_EVENT_ID);
+			m_bNavPanelTimerRunning = false;
+		}
 		SetMouseInNavPanel(false);
 	} else {
 		if (!bImageProcPanelShown) {
 			bool bMouseInNavPanel = PanelRect().PtInRect(CPoint(nX, nY));
-			if (!bMouseInNavPanel && m_bMouseInNavPanel) {
-				SetMouseInNavPanel(false);
-				m_pNavPanel->GetTooltipMgr().EnableTooltips(false);
-				m_pMainDlg->InvalidateRect(PanelRect(), FALSE);
-			} else if (bMouseInNavPanel && !m_bMouseInNavPanel) {
+			if (!bMouseInNavPanel) {
+				if (m_bNavPanelTimerRunning) {
+					::KillTimer(m_pMainDlg->GetHWND(), NAVPANEL_TIMER_EVENT_ID);
+					m_bNavPanelTimerRunning = false;
+				}
+				if (m_bMouseInNavPanel) {
+					SetMouseInNavPanel(false);
+					m_pNavPanel->GetTooltipMgr().EnableTooltips(false);
+					m_pMainDlg->InvalidateRect(PanelRect(), FALSE);
+				}
+			} else if (!m_bMouseInNavPanel && !m_bNavPanelTimerRunning) {
 				StartNavPanelTimer(50);
 			}
 			return CPanelController::OnMouseMove(nX, nY);
 		} else {
+			if (m_bNavPanelTimerRunning) {
+				::KillTimer(m_pMainDlg->GetHWND(), NAVPANEL_TIMER_EVENT_ID);
+				m_bNavPanelTimerRunning = false;
+			}
 			m_pNavPanel->GetTooltipMgr().EnableTooltips(false);
 			SetMouseInNavPanel(false);
 		}
@@ -157,6 +176,7 @@ bool CNavigationPanelCtl::OnMouseMove(int nX, int nY) {
 bool CNavigationPanelCtl::OnTimer(int nTimerId) {
 	if (nTimerId == NAVPANEL_TIMER_EVENT_ID) {
 		::KillTimer(m_pMainDlg->GetHWND(), NAVPANEL_TIMER_EVENT_ID);
+		m_bNavPanelTimerRunning = false;
 		if (m_bEnabled && !m_pMainDlg->GetImageProcPanelCtl()->IsVisible()) {
 			bool bMouseInNavPanel = PanelRect().PtInRect(CPoint(m_nMouseX, m_nMouseY));
 			if (bMouseInNavPanel && !m_bMouseInNavPanel) {
@@ -184,6 +204,10 @@ bool CNavigationPanelCtl::OnTimer(int nTimerId) {
 bool CNavigationPanelCtl::CheckMouseInNavPanel(int nX, int nY) {
 	bool bMouseInNavPanel = !m_pMainDlg->GetPanelMgr()->IsModalPanelShown() && PanelRect().PtInRect(CPoint(nX, nY));
 	if (bMouseInNavPanel && !m_bMouseInNavPanel) {
+		if (m_bNavPanelTimerRunning) {
+			::KillTimer(m_pMainDlg->GetHWND(), NAVPANEL_TIMER_EVENT_ID);
+			m_bNavPanelTimerRunning = false;
+		}
 		SetMouseInNavPanel(true);
 		m_pNavPanel->GetTooltipMgr().EnableTooltips(true);
 		m_pMainDlg->InvalidateRect(PanelRect(), FALSE);
@@ -194,6 +218,7 @@ bool CNavigationPanelCtl::CheckMouseInNavPanel(int nX, int nY) {
 void CNavigationPanelCtl::StartNavPanelTimer(int nTimeout) {
 	::KillTimer(m_pMainDlg->GetHWND(), NAVPANEL_TIMER_EVENT_ID);
 	::SetTimer(m_pMainDlg->GetHWND(), NAVPANEL_TIMER_EVENT_ID, nTimeout, NULL);
+	m_bNavPanelTimerRunning = true;
 }
 
 void CNavigationPanelCtl::StartNavPanelAnimation(bool bFadeOut, bool bFast) {

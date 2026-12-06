@@ -187,7 +187,7 @@ CSettingsProvider::CSettingsProvider(void) {
 	m_nWEBPSaveQuality = GetInt(_T("WEBPSaveQuality"), 85, 0, 100);
 	m_sDefaultSaveFormat = GetString(_T("DefaultSaveFormat"), _T("jpg"));
 	m_sFilesProcessedByWIC = GetString(_T("FilesProcessedByWIC"), _T("*.wdp;*.mdp;*.hdp"));
-	m_sFileEndingsRAW = GetString(_T("FileEndingsRAW"), _T("*.pef;*.dng;*.crw;*.nef;*.cr2;*.mrw;*.rw2;*.orf;*.x3f;*.arw;*.kdc;*.nrw;*.dcr;*.sr2;*.raf"));
+	m_sFileEndingsRAW = GetString(_T("FileEndingsRAW"), _T("*.pef;*.dng;*.crw;*.nef;*.cr2;*.mrw;*.rw2;*.orf;*.x3f;*.arw;*.kdc;*.nrw;*.dcr;*.sr2;*.raf;*.kc2;*.erf;*.3fr;*.raw;*.mef;*.mos;*.mdc;*.cr3"));
 	m_nDisplayFullSizeRAW = GetInt(_T("DisplayFullSizeRAW"), 0, 0, 3);
 	m_bCreateParamDBEntryOnSave = GetBool(_T("CreateParamDBEntryOnSave"), true);
 	m_bWrapAroundFolder = GetBool(_T("WrapAroundFolder"), true);
@@ -196,7 +196,20 @@ CSettingsProvider::CSettingsProvider(void) {
 	m_bWindowBorderlessOnStartup = GetBool(_T("WindowBorderlessOnStartup"), false);
 	m_bWindowAlwaysOnTopOnStartup = GetBool(_T("WindowAlwaysOnTopOnStartup"), false);
 	m_zoomPauseFactor = GetInt(_T("ZoomPausePercent"), 100, 0, 6553500) / 100.0;  // can't have a % larger than the MAX_IMAGE_DIMENSION %, and convert to a scale factor (double/double division) only once
-	m_bSaveWithoutPrompt = GetBool(_T("OverwriteOriginalFileWithoutSaveDialog"), false);
+	LPCTSTR sSaveWithoutPrompt = NULL;
+	if (m_bUserINIExists) {
+		sSaveWithoutPrompt = ReadUserIniString(_T("OverwriteOriginalFileWithoutSaveDialog"));
+		if (sSaveWithoutPrompt == NULL) {
+			sSaveWithoutPrompt = ReadUserIniString(_T("OverrideOriginalFileWithoutSaveDialog"));
+		}
+	}
+	if (sSaveWithoutPrompt == NULL) {
+		sSaveWithoutPrompt = ReadGlobalIniString(_T("OverwriteOriginalFileWithoutSaveDialog"));
+		if (sSaveWithoutPrompt == NULL) {
+			sSaveWithoutPrompt = ReadGlobalIniString(_T("OverrideOriginalFileWithoutSaveDialog"));
+		}
+	}
+	m_bSaveWithoutPrompt = (sSaveWithoutPrompt != NULL && _tcsicmp(sSaveWithoutPrompt, _T("true")) == 0);
 	m_bCropWithoutPromptLosslessJPEG = GetBool(_T("CropWithoutPromptLosslessJPEG"), false);
 	m_bAllowFileDeletion = GetBool(_T("AllowFileDeletion"), true);
 	m_bExchangeXButtons = GetBool(_T("ExchangeXButtons"), true);
@@ -210,6 +223,7 @@ CSettingsProvider::CSettingsProvider(void) {
 	m_sCopyRenamePattern = GetString(_T("CopyRenamePattern"), _T(""));
 	m_defaultWindowRect = GetRect(_T("DefaultWindowRect"), CRect(0, 0, 0, 0));
 	m_stickyWindowRect = GetRect(_T("StickyWindowRect"), CRect(0, 0, 0, 0));
+	m_bStickyWindowMaximized = GetBool(_T("StickyWindowMaximized"), false);
 	m_bDefaultMaximized = false;
 	m_bDefaultWndToImage = false;
 	m_bStickyWindowSize = false;
@@ -543,16 +557,24 @@ void CSettingsProvider::SaveCopyRenamePattern(const CString& sPattern) {
 	m_bUserINIExists = true;
 }
 
-void CSettingsProvider::SaveStickyWindowRect(CRect rect) {
-	if (rect != m_stickyWindowRect && !rect.IsRectEmpty()) {
-		const int BUFF_SIZE = 64;
-		TCHAR buff[BUFF_SIZE];
-		_sntprintf(buff, BUFF_SIZE, _T("%d %d %d %d"), rect.left, rect.top, rect.right, rect.bottom);
-
-		MakeSureUserINIExists();
-
-		WriteString(_T("StickyWindowRect"), buff);
-
+void CSettingsProvider::SaveStickyWindowRect(CRect rect, bool bMaximized) {
+	bool bRectChanged = (rect != m_stickyWindowRect && !rect.IsRectEmpty());
+	bool bMaxChanged = (bMaximized != m_bStickyWindowMaximized);
+	if (bRectChanged || bMaxChanged) {
+		if (!m_bStoreToEXEPath) {
+			::CreateDirectory(Helpers::JPEGViewAppDataPath(), NULL);
+		}
+		if (bRectChanged) {
+			const int BUFF_SIZE = 64;
+			TCHAR buff[BUFF_SIZE];
+			_sntprintf(buff, BUFF_SIZE, _T("%d %d %d %d"), rect.left, rect.top, rect.right, rect.bottom);
+			WriteString(_T("StickyWindowRect"), buff);
+			m_stickyWindowRect = rect;
+		}
+		if (bMaxChanged) {
+			WriteBool(_T("StickyWindowMaximized"), bMaximized);
+			m_bStickyWindowMaximized = bMaximized;
+		}
 		m_bUserINIExists = true;
 	}
 }
