@@ -1269,6 +1269,10 @@ EImageFormat GetImageFormat(LPCWSTR sFileName)
         {
             return IF_PSD;
         }
+        else if (_wcsicmp(sEnding, L"DDS") == 0)
+        {
+            return IF_DDS;
+        }
         else if (IsInFileEndingList(
                      CSettingsProvider::This().FilesProcessedByWIC(), sEnding))
         {

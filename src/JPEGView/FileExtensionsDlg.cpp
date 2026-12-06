@@ -477,6 +477,8 @@ void CFileExtensionsDlg::FillFileExtensionsList()
                                          L"Photoshop Document"));
     InsertExtension(L"*.psb", FormatHint(CNLS::GetString(L"%s images"),
                                          L"Photoshop Big Document"));
+    InsertExtension(L"*.dds", FormatHint(CNLS::GetString(L"%s images"),
+                                         L"DirectDraw Surface"));
     InsertExtensions(
         CSettingsProvider::This().FilesProcessedByWIC(),
         CNLS::GetString(

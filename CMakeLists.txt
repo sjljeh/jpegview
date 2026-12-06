@@ -177,6 +177,7 @@ set(JPEGVIEW_SOURCES
     "${JPEGVIEW_SRC_DIR}/QOIWrapper.cpp"
     "${JPEGVIEW_SRC_DIR}/RAWWrapper.cpp"
     "${JPEGVIEW_SRC_DIR}/ReaderBMP.cpp"
+    "${JPEGVIEW_SRC_DIR}/ReaderDDS.cpp"
     "${JPEGVIEW_SRC_DIR}/ReaderTGA.cpp"
     "${JPEGVIEW_SRC_DIR}/ResizeDlg.cpp"
     "${JPEGVIEW_SRC_DIR}/ResizeFilter.cpp"

@@ -7,6 +7,7 @@
 #include "Helpers.h"
 #include "SettingsProvider.h"
 #include "ReaderBMP.h"
+#include "ReaderDDS.h"
 #include "ReaderTGA.h"
 #include "BasicProcessing.h"
 #include "dcraw_mod.h"
@@ -92,6 +93,7 @@ static EImageFormat GetImageFormat(LPCWSTR sFileName)
         {4, "ftyp", 4, 8, "crx ", 4, IF_CameraRAW},
         {0, "qoif", 4, 0, NULL, 0, IF_QOI},
         {0, "8BPS", 4, 0, NULL, 0, IF_PSD},
+        {0, "DDS ", 4, 0, NULL, 0, IF_DDS},
     };
     static const MagicSignature kFallbackSignatures[] = {
         // Unspecified ftyp encoding (possibly AVIF or HEIF): mif1, mif2, msf1,
@@ -427,6 +429,10 @@ void CImageLoadThread::ProcessRequest(CRequestBase& request)
         case IF_TGA:
             DeleteUnusedCachedDecoders(CACHE_NONE);
             ProcessReadTGARequest(&rq);
+            break;
+        case IF_DDS:
+            DeleteUnusedCachedDecoders(CACHE_NONE);
+            ProcessReadDDSRequest(&rq);
             break;
         case IF_WEBP:
             DeleteUnusedCachedDecoders(CACHE_WEBP);
@@ -1055,6 +1061,18 @@ void CImageLoadThread::ProcessReadTGARequest(CRequest* request)
     request->Image = CReaderTGA::ReadTgaImage(
         request->FileName, CSettingsProvider::This().ColorTransparency(),
         bOutOfMemory);
+    if (bOutOfMemory)
+    {
+        request->OutOfMemory = true;
+    }
+}
+
+void CImageLoadThread::ProcessReadDDSRequest(CRequest* request)
+{
+    bool bOutOfMemory = false;
+    request->Image = CReaderDDS::ReadDdsImage(
+        request->FileName, request->FrameIndex,
+        CSettingsProvider::This().ColorTransparency(), bOutOfMemory);
     if (bOutOfMemory)
     {
         request->OutOfMemory = true;
