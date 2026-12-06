@@ -1,4 +1,4 @@
-#include "StdAfx.h"
+#include "stdafx.h"
 #include "HashCompareLPCTSTR.h"
 
 // the hash function (FNV-1a string hash)

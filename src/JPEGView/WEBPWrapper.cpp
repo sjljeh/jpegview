@@ -17,7 +17,7 @@ struct WebpReaderWriter::webp_cache {
 	void* transform;
 };
 
-WebpReaderWriter::webp_cache WebpReaderWriter::cache = { 0 };
+WebpReaderWriter::webp_cache WebpReaderWriter::cache = {};
 
 void* WebpReaderWriter::ReadImage(int& width,
 	int& height,
@@ -40,7 +40,7 @@ void* WebpReaderWriter::ReadImage(int& width,
 	if (!cache.decoder || !cache.data.bytes) {
 		if (!WebPGetInfo((const uint8_t*)buffer, sizebytes, &width, &height))
 			return NULL;
-		if (width > MAX_IMAGE_DIMENSION || height > MAX_IMAGE_DIMENSION)
+		if (width < 0 || height < 0 || (unsigned int)width > MAX_IMAGE_DIMENSION || (unsigned int)height > MAX_IMAGE_DIMENSION)
 			return NULL;
 		if (WebPGetFeatures((const uint8_t*)buffer, sizebytes, &features) != VP8_STATUS_OK)
 			return NULL;
@@ -107,7 +107,6 @@ void* WebpReaderWriter::ReadImage(int& width,
 		cache.transform = transform;
 	}
 	WebPAnimDecoder* decoder = cache.decoder;
-	WebPData webp_data = cache.data;
 	width = cache.width;
 	height = cache.height;
 
@@ -152,7 +151,7 @@ void WebpReaderWriter::DeleteCache() {
 	WebPAnimDecoderDelete(cache.decoder);
 	WebPDataClear(&cache.data);
 	ICCProfileTransform::DeleteTransform(cache.transform);
-	cache = { 0 };
+	cache = {};
 }
 
 void* WebpReaderWriter::Compress(const void* source,

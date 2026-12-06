@@ -1,4 +1,4 @@
-#include "StdAfx.h"
+#include "stdafx.h"
 #include "ResizeDlg.h"
 #include "NLS.h"
 #include "MaxImageDef.h"
@@ -163,7 +163,7 @@ bool CResizeDlg::CheckValidSize(CSize size) {
 	if (((long long)size.cx) * size.cy > MAX_IMAGE_PIXELS) {
 		return false;
 	}
-	if (size.cx > MAX_IMAGE_DIMENSION || size.cy > MAX_IMAGE_DIMENSION) {
+	if (size.cx > (LONG)MAX_IMAGE_DIMENSION || size.cy > (LONG)MAX_IMAGE_DIMENSION) {
 		return false;
 	}
 	return true;

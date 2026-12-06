@@ -178,7 +178,7 @@ static LONG WINAPI CrashHandler(EXCEPTION_POINTERS * pExceptionInfo)
 
 int WINAPI _tWinMain(HINSTANCE hInstance, HINSTANCE /*hPrevInstance*/, LPTSTR lpstrCmdLine, int /*nCmdShow*/)
 {
-	HRESULT hRes = ::CoInitialize(NULL);
+	::CoInitialize(NULL);
 
 #ifdef DEBUG
 	::InitializeCriticalSection(&s_lock);
@@ -198,8 +198,9 @@ int WINAPI _tWinMain(HINSTANCE hInstance, HINSTANCE /*hPrevInstance*/, LPTSTR lp
 
 	AtlInitCommonControls(ICC_BAR_CLASSES);	// add flags to support other controls
 
-	hRes = _Module.Init(NULL, hInstance);
+	HRESULT hRes = _Module.Init(NULL, hInstance);
 	ATLASSERT(SUCCEEDED(hRes));
+	(void)hRes;
 
 	CString sStartupFile = ParseCommandLineForStartupFile(lpstrCmdLine);
 	int nAutostartSlideShow = (sStartupFile.GetLength() == 0) ? 0 : ParseCommandLineForAutostart(lpstrCmdLine);
@@ -217,7 +218,7 @@ int WINAPI _tWinMain(HINSTANCE hInstance, HINSTANCE /*hPrevInstance*/, LPTSTR lp
 		::EnumWindows((WNDENUMPROC)EnumWindowsProc, 0);
 		if (_HWNDOtherInstance != NULL) {
 			// Other instance found, send the filename to be loaded to this instance
-			COPYDATASTRUCT copyData{ 0 };
+			COPYDATASTRUCT copyData{};
 			copyData.dwData = KEY_MAGIC;
 			copyData.cbData = (sStartupFile.GetLength() + 1) * sizeof(TCHAR);
 			copyData.lpData = (LPVOID)(LPCTSTR)sStartupFile;

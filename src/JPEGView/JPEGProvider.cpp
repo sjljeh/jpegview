@@ -1,4 +1,4 @@
-#include "StdAfx.h"
+#include "stdafx.h"
 #include "JPEGProvider.h"
 #include "JPEGImage.h"
 #include "ImageLoadThread.h"

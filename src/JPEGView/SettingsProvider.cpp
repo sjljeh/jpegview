@@ -1,4 +1,4 @@
-#include "StdAfx.h"
+#include "stdafx.h"
 #include "SettingsProvider.h"
 #include "NLS.h"
 #include <float.h>

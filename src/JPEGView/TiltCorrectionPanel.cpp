@@ -1,4 +1,4 @@
-#include "StdAfx.h"
+#include "stdafx.h"
 #include "TiltCorrectionPanel.h"
 #include "NLS.h"
 

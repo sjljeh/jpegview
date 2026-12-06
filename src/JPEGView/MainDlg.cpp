@@ -493,7 +493,7 @@ LRESULT CMainDlg::OnPaint(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM /*lParam*/, B
 		m_dRealizedZoom = (double)newSize.cx / m_pCurrentImage->OrigSize().cx;
 		CPoint unlimitedOffsets = m_offsets;
 		m_offsets = Helpers::LimitOffsets(m_offsets, m_clientRect.Size(), newSize);
-		m_DIBOffsets = m_bZoomMode ? (unlimitedOffsets - m_offsets) : CPoint(0, 0);
+		m_DIBOffsets = m_bZoomMode ? CPoint(unlimitedOffsets - m_offsets) : CPoint(0, 0);
 
 		// Clip to client rectangle and request the DIB
 		CSize clippedSize(min(m_clientRect.Width(), newSize.cx), min(m_clientRect.Height(), newSize.cy));
@@ -527,7 +527,7 @@ LRESULT CMainDlg::OnPaint(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM /*lParam*/, B
 
 		// Paint the DIB
 		if (pDIBData != NULL) {
-			BITMAPINFO bmInfo{ 0 };
+			BITMAPINFO bmInfo{};
 			CPoint ptDIBStart = HelpersGUI::DrawDIB32bppWithBlackBorders(dc, bmInfo, pDIBData, backBrush, m_clientRect, clippedSize, m_DIBOffsets);
 			// The DIB is also blitted into the memory DCs of the panels
 			memDCMgr.BlitImageToMemDC(pDIBData, &bmInfo, ptDIBStart, m_pNavPanelCtl->CurrentBlendingFactor());
@@ -612,8 +612,8 @@ void CMainDlg::PaintToDC(CDC& dc) {
 				*GetImageProcessingParams(),
 				CreateDefaultProcessingFlags());
 		if (pDIBData != NULL) {
-			BITMAPINFO bmInfo{ 0 };
-			CPoint ptDIBStart = HelpersGUI::DrawDIB32bppWithBlackBorders(dc, bmInfo, pDIBData, backBrush, m_clientRect, clippedSize, CPoint(0, 0));
+			BITMAPINFO bmInfo{};
+			HelpersGUI::DrawDIB32bppWithBlackBorders(dc, bmInfo, pDIBData, backBrush, m_clientRect, clippedSize, CPoint(0, 0));
 		}
 
 		CRect imageProcessingArea = m_pImageProcPanelCtl->PanelRect();
@@ -638,7 +638,7 @@ void CMainDlg::BlendBlackRect(CDC & targetDC, CPanel& panel, float fBlendFactor)
 	memDCPanel.SelectBitmap(bitmapPanel);
 	memDCPanel.FillSolidRect(0, 0, nW, nH, RGB(0, 0, 1)); // nVidia workaround: blending pure black has a bug
 	
-	BLENDFUNCTION blendFunc{ 0 };
+	BLENDFUNCTION blendFunc{};
 	blendFunc.BlendOp = AC_SRC_OVER;
 	blendFunc.SourceConstantAlpha = (unsigned char)(fBlendFactor*255 + 0.5f);
 	blendFunc.AlphaFormat = 0;
@@ -658,7 +658,7 @@ void CMainDlg::DisplayErrors(CJPEGImage* pCurrentImage, const CRect& clientRect,
 	   }
 	} else if (pCurrentImage == NULL) {
 		HelpersGUI::DrawImageLoadErrorText(dc, clientRect,
-			(m_nLastLoadError == HelpersGUI::FileLoad_SlideShowListInvalid) ? m_sStartupFile :
+			(m_nLastLoadError == HelpersGUI::FileLoad_SlideShowListInvalid) ? (LPCTSTR)m_sStartupFile :
 			(m_nLastLoadError == HelpersGUI::FileLoad_NoFilesInDirectory) ? m_pFileList->CurrentDirectory() : CurrentFileName(false),
 			m_nLastLoadError,
 			(m_bOutOfMemoryLastImage ? HelpersGUI::FileLoad_OutOfMemory : 0) | (m_bExceptionErrorLastImage ? HelpersGUI::FileLoad_ExceptionError : 0));
@@ -732,7 +732,7 @@ LRESULT CMainDlg::OnLoadFileAsynch(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM lPar
 		StopAnimation();
 		MouseOn();
 		if (m_sStartupFile.IsEmpty()) {
-			OpenFile(false, false);
+			OpenFile(NULL, false);
 		} else {
 			OpenFile(m_sStartupFile, false);
 		}
@@ -2116,7 +2116,7 @@ LONG CMainDlg::SetCurrentWindowStyle() {
 	if (!m_bWindowBorderless) {
 		return this->SetWindowLongW(GWL_STYLE, this->GetWindowLongW(GWL_STYLE) | WS_OVERLAPPEDWINDOW | WS_VISIBLE);
 	} else {
-		return this->SetWindowLongW(GWL_STYLE, this->GetWindowLongW(GWL_STYLE) & ~WS_OVERLAPPEDWINDOW | WS_MINIMIZEBOX | WS_MAXIMIZEBOX | WS_VISIBLE);  // lose resizing
+		return this->SetWindowLongW(GWL_STYLE, (this->GetWindowLongW(GWL_STYLE) & ~WS_OVERLAPPEDWINDOW) | WS_MINIMIZEBOX | WS_MAXIMIZEBOX | WS_VISIBLE);  // lose resizing
 		// just doing (& ~WS_CAPTION) leads to having a sliver of white bar on top but allows for resizing
 	}
 }
@@ -3292,7 +3292,7 @@ void CMainDlg::PrefetchDIB(const CRect& clientRect) {
 
 double CMainDlg::GetZoomMultiplier(CJPEGImage* pImage, const CRect& clientRect) {
 	double dZoomToFit;
-	CSize fittedSize = Helpers::GetImageRect(pImage->OrigWidth(), pImage->OrigHeight(), 
+	Helpers::GetImageRect(pImage->OrigWidth(), pImage->OrigHeight(), 
 		clientRect.Width(), clientRect.Height(), true, false, false, dZoomToFit);
 	// Zoom multiplier (zoom step) should be around 1.1 but reach the value 1.0 after an integral number
 	// of zooming steps
@@ -3327,7 +3327,7 @@ bool CMainDlg::UseSlideShowTransitionEffect() {
 
 void CMainDlg::AnimateTransition() {
 
-	int nFrameTimeMs = (m_eTransitionEffect >= Helpers::TE_RollLR || m_eTransitionEffect <= Helpers::TE_ScrollBT) ? 10 : 20;
+	int nFrameTimeMs = (m_eTransitionEffect >= Helpers::TE_RollRL && m_eTransitionEffect <= Helpers::TE_ScrollBT) ? 10 : 20;
 
 	// paint to memory DC
 	int nW = m_clientRect.Width(), nH = m_clientRect.Height();
@@ -3341,7 +3341,7 @@ void CMainDlg::AnimateTransition() {
 
 	int nSteps = max(1, (m_nTransitionTime + 20) / nFrameTimeMs);
 
-	BLENDFUNCTION blendFunc{ 0 };
+	BLENDFUNCTION blendFunc{};
 	blendFunc.BlendOp = AC_SRC_OVER;
 	blendFunc.AlphaFormat = 0;
 	float fAlphaStep = 255.0f / nSteps;
@@ -3443,6 +3443,8 @@ void CMainDlg::AnimateTransition() {
 				paintDC.BitBlt(nStartX, nStartY, nW, nH, memDC, 0, 0, SRCCOPY);
 				break;
 			}
+		case Helpers::TE_None:
+			break;
 		}
 		DWORD time = ::GetTickCount();
 		if (time - lastTime < (DWORD)nFrameTimeMs) {

@@ -1,4 +1,4 @@
-#include "StdAfx.h"
+#include "stdafx.h"
 #include "resource.h"
 #include "HelpersGUI.h"
 #include "NLS.h"
@@ -112,7 +112,7 @@ namespace HelpersGUI {
 		if (::GetTextFace(dc, LF_FACESIZE, buff) != 0) {
 			TEXTMETRIC textMetrics;
 			::GetTextMetrics(dc, &textMetrics);
-			LOGFONT logFont{ 0 };
+			LOGFONT logFont{};
 			logFont.lfHeight = textMetrics.tmHeight;
 			logFont.lfWeight = FW_BOLD;
 			_tcsncpy_s(logFont.lfFaceName, LF_FACESIZE, buff, LF_FACESIZE);  
@@ -190,7 +190,7 @@ namespace HelpersGUI {
 					sNewMenuText += _T('\t');
 					sNewMenuText += sKeyDesc;
 				}
-				MENUITEMINFO menuInfo{ 0 };
+				MENUITEMINFO menuInfo{};
 				menuInfo.cbSize = sizeof(MENUITEMINFO);
 				menuInfo.fMask = MIIM_STRING;
 				menuInfo.dwTypeData = (LPTSTR)(LPCTSTR)sNewMenuText;
@@ -496,7 +496,7 @@ namespace HelpersGUI {
 		// https://stackoverflow.com/questions/6834541/problems-with-cmenumodifymenu
 		// ::ModifyMenu(hMenuCropMode, IDM_CROPMODE_5_4, MF_CHECKED | MF_STRING, 0, _T("Test AR")) ... you would have to re-set all the previous properties
 
-		MENUITEMINFO itemInfo{ 0 };
+		MENUITEMINFO itemInfo{};
 		itemInfo.cbSize = sizeof(MENUITEMINFO);
 		itemInfo.fMask = MIIM_STRING;
 		itemInfo.dwTypeData = (LPTSTR)(LPCTSTR)sText;

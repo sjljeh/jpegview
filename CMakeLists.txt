@@ -6,6 +6,11 @@ if(NOT WIN32)
     message(FATAL_ERROR "JPEGView only supports Windows.")
 endif()
 
+# When building with LLVM, use clang-cl + lld-link exclusively (MSVC-compatible driver)
+if(CMAKE_CXX_COMPILER_ID STREQUAL "Clang" AND NOT CMAKE_CXX_SIMULATE_ID STREQUAL "MSVC")
+    message(FATAL_ERROR "LLVM builds must use clang-cl (MSVC-compatible driver) and lld-link.")
+endif()
+
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
@@ -161,6 +166,9 @@ add_executable(JPEGView WIN32 ${JPEGVIEW_SOURCES})
 
 target_include_directories(JPEGView PRIVATE
     "${JPEGVIEW_SRC_DIR}"
+)
+
+target_include_directories(JPEGView SYSTEM PRIVATE
     "${WTL_INCLUDE_DIR}"
     "${JPEGVIEW_SRC_DIR}/libpng-apng/include"
     "${JPEGVIEW_SRC_DIR}/libjxl/include"
@@ -188,10 +196,10 @@ target_compile_options(JPEGView PRIVATE
     $<$<COMPILE_LANGUAGE:CXX>:/GR>
 )
 
-# ApplyFilterAVX.cpp uses AVX intrinsics on x64 and must not inherit non-AVX PCH
+# ApplyFilterAVX.cpp uses AVX2 intrinsics on x64 and must not inherit non-AVX2 PCH
 if(CMAKE_SIZEOF_VOID_P EQUAL 8)
     set_source_files_properties("${JPEGVIEW_SRC_DIR}/ApplyFilterAVX.cpp" PROPERTIES
-        COMPILE_OPTIONS "/arch:AVX"
+        COMPILE_OPTIONS "/arch:AVX2"
         SKIP_PRECOMPILE_HEADERS ON
     )
 endif()

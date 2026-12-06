@@ -1,4 +1,4 @@
-#include "StdAfx.h"
+#include "stdafx.h"
 #include "DirectoryWatcher.h"
 #include "MessageDef.h"
 #include <process.h>
@@ -24,7 +24,7 @@ static BOOL GetLastModificationTime(LPCTSTR fileName, FILETIME & lastModificatio
 /////////////////////////////////////////////////////////////////////////////////////////////
 
 CDirectoryWatcher::CDirectoryWatcher(HWND hTargetWindow)
-	: m_lock{ 0 }
+	: m_lock{}
 {
 	m_hTargetWindow = hTargetWindow;
 	::InitializeCriticalSection(&m_lock);

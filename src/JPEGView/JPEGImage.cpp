@@ -1,4 +1,4 @@
-#include "StdAfx.h"
+#include "stdafx.h"
 #include "JPEGImage.h"
 #include "BasicProcessing.h"
 #include "XMMImage.h"
@@ -73,7 +73,7 @@ CJPEGImage::CJPEGImage(int nWidth, int nHeight, void* pPixels, void* pEXIFData, 
 		m_nOriginalChannels = nChannels;
 	} else if (nChannels == 1) {
 		m_pOrigPixels = CBasicProcessing::Convert1To4Channels(nWidth, nHeight, pPixels);
-		delete[] pPixels;
+		delete[] (uint8*)pPixels;
 		m_nOriginalChannels = 4;
 	} else {
 		assert(false);
@@ -159,11 +159,11 @@ CJPEGImage::CJPEGImage(int nWidth, int nHeight, void* pPixels, void* pEXIFData, 
 }
 
 CJPEGImage::~CJPEGImage(void) {
-	delete[] m_pOrigPixels;
+	delete[] (uint8*)m_pOrigPixels;
 	m_pOrigPixels = NULL;
-	delete[] m_pDIBPixels;
+	delete[] (uint8*)m_pDIBPixels;
 	m_pDIBPixels = NULL;
-	delete[] m_pDIBPixelsLUTProcessed;
+	delete[] (uint8*)m_pDIBPixelsLUTProcessed;
 	m_pDIBPixelsLUTProcessed = NULL;
 	delete[] m_pGrayImage;
 	m_pGrayImage = NULL;
@@ -178,7 +178,7 @@ CJPEGImage::~CJPEGImage(void) {
 	if (m_bLDCOwned) delete m_pLDC;
 	m_pLDC = NULL;
 	m_pLastDIB = NULL;
-	delete[] m_pEXIFData;
+	delete[] (char*)m_pEXIFData;
 	m_pEXIFData = NULL;
 	delete m_pEXIFReader;
 	m_pEXIFReader = NULL;
@@ -332,7 +332,7 @@ bool CJPEGImage::RotateOriginalPixels(double dRotation, bool bAutoCrop, bool bKe
 	void* pRotatedPixels = CBasicProcessing::RotateHQ(offset, newSize, dRotation,
 		CSize(m_nOrigWidth, m_nOrigHeight), m_pOrigPixels, m_nOriginalChannels, CSettingsProvider::This().ColorBackground());
 	if (pRotatedPixels == NULL) return false;
-	delete[] m_pOrigPixels;
+	delete[] (uint8*)m_pOrigPixels;
 
 	m_nOrigWidth = newSize.cx;
 	m_nOrigHeight = newSize.cy;
@@ -376,7 +376,7 @@ bool CJPEGImage::TrapezoidOriginalPixels(const CTrapezoid& trapezoid, bool bAuto
 	void* pTransformedPixels = CBasicProcessing::TrapezoidHQ(CPoint(nXStart, nYStart), newSize, trapezoid, 
 		CSize(m_nOrigWidth, m_nOrigHeight), m_pOrigPixels, m_nOriginalChannels, CSettingsProvider::This().ColorBackground());
 	if (pTransformedPixels == NULL) return false;
-	delete[] m_pOrigPixels;
+	delete[] (uint8*)m_pOrigPixels;
 
 	m_nOrigWidth = newSize.cx;
 	m_nOrigHeight = newSize.cy;
@@ -396,7 +396,7 @@ bool CJPEGImage::ResizeOriginalPixels(EResizeFilter filter, CSize newSize) {
 	if (((long long)newWidth) * newHeight > MAX_IMAGE_PIXELS) {
 		return false;
 	}
-	if (newWidth > MAX_IMAGE_DIMENSION || newHeight > MAX_IMAGE_DIMENSION) {
+	if ((unsigned int)newWidth > MAX_IMAGE_DIMENSION || (unsigned int)newHeight > MAX_IMAGE_DIMENSION) {
 		return false;
 	}
 	if (newWidth == m_nOrigWidth && newHeight == m_nOrigHeight) {
@@ -428,7 +428,7 @@ bool CJPEGImage::ResizeOriginalPixels(EResizeFilter filter, CSize newSize) {
 		pResizedPixels = InternalResize(pResizedPixels, channels, usedFilter, CSize(currentWidth, currentHeight), CSize(oldWidth, oldHeight));
 		if (pResizedPixels == NULL)
 			return false;
-		delete[] pOldPixels;
+		delete[] (uint8*)pOldPixels;
 		channels = 4;
 	}
 
@@ -462,7 +462,7 @@ void CJPEGImage::ResampleWithPan(void* & pDIBPixels, void* & pDIBPixelsLUTProces
 		// the LUT processed pixels cannot be used and the original pixels are not available -
 		// full recreation of DIBs is needed
 		if (!bCanUseLUTProcDIB && pDIBPixels == NULL) {
-			delete[] pDIBPixelsLUTProcessed; pDIBPixelsLUTProcessed = NULL;
+			delete[] (uint8*)pDIBPixelsLUTProcessed; pDIBPixelsLUTProcessed = NULL;
 			return;
 		}
 
@@ -472,7 +472,7 @@ void CJPEGImage::ResampleWithPan(void* & pDIBPixels, void* & pDIBPixelsLUTProces
 			NULL;
 
 		// get rid of original DIB, will we recreated automatically when needed
-		delete[] pDIBPixels; pDIBPixels = NULL;
+		delete[] (uint8*)pDIBPixels; pDIBPixels = NULL;
 
 		// Copy the reusable part of processed DIB pixels
 		void* pPannedPixelsLUTProcessed = bCanUseLUTProcDIB ? 
@@ -480,7 +480,7 @@ void CJPEGImage::ResampleWithPan(void* & pDIBPixels, void* & pDIBPixelsLUTProces
 			NULL;
 
 		// Delete old LUT processed DIB, we copied the part that can be reused to a new DIB (pPannedPixelsLUTProcessed)
-		delete[] pDIBPixelsLUTProcessed; pDIBPixelsLUTProcessed = NULL;
+		delete[] (uint8*)pDIBPixelsLUTProcessed; pDIBPixelsLUTProcessed = NULL;
 
 		if (targetRect.top > 0) {
 			CSize clipSize(clippingSize.cx, targetRect.top);
@@ -496,10 +496,10 @@ void CJPEGImage::ResampleWithPan(void* & pDIBPixels, void* & pDIBPixelsLUTProces
 				CBasicProcessing::CopyRect32bpp(pPannedPixelsLUTProcessed, pTopProc,
 					clippingSize, CRect(CPoint(0, 0), clipSize),
 					clipSize, CRect(CPoint(0, 0), clipSize));
-				delete[] pTopProc;
+				delete[] (uint8*)pTopProc;
 			}
 
-			delete[] pTop;
+			delete[] (uint8*)pTop;
 		}
 		if (targetRect.bottom < clippingSize.cy) {
 			CSize clipSize(clippingSize.cx, clippingSize.cy -  targetRect.bottom);
@@ -516,10 +516,10 @@ void CJPEGImage::ResampleWithPan(void* & pDIBPixels, void* & pDIBPixelsLUTProces
 				CBasicProcessing::CopyRect32bpp(pPannedPixelsLUTProcessed, pBottomProc,
 					clippingSize, CRect(CPoint(0, targetRect.bottom), clipSize),
 					clipSize, CRect(CPoint(0, 0), clipSize));
-				delete[] pBottomProc;
+				delete[] (uint8*)pBottomProc;
 			}
 
-			delete[] pBottom;
+			delete[] (uint8*)pBottom;
 		}
 		if (targetRect.left > 0) {
 			CSize clipSize(targetRect.left, clippingSize.cy);
@@ -535,10 +535,10 @@ void CJPEGImage::ResampleWithPan(void* & pDIBPixels, void* & pDIBPixelsLUTProces
 				CBasicProcessing::CopyRect32bpp(pPannedPixelsLUTProcessed, pLeftProc,
 					clippingSize, CRect(CPoint(0, 0), clipSize),
 					clipSize, CRect(CPoint(0, 0), clipSize));
-				delete[] pLeftProc;
+				delete[] (uint8*)pLeftProc;
 			}
 
-			delete[] pLeft;
+			delete[] (uint8*)pLeft;
 		}
 		if (targetRect.right < clippingSize.cx) {
 			CSize clipSize(clippingSize.cx -  targetRect.right, clippingSize.cy);
@@ -555,18 +555,18 @@ void CJPEGImage::ResampleWithPan(void* & pDIBPixels, void* & pDIBPixelsLUTProces
 				CBasicProcessing::CopyRect32bpp(pPannedPixelsLUTProcessed, pRigthProc,
 					clippingSize, CRect(CPoint(targetRect.right, 0), clipSize),
 					clipSize, CRect(CPoint(0, 0), clipSize));
-				delete[] pRigthProc;
+				delete[] (uint8*)pRigthProc;
 			}
 
-			delete[] pRight;
+			delete[] (uint8*)pRight;
 		}
 		pDIBPixels = pPannedPixels;
 		pDIBPixelsLUTProcessed = pPannedPixelsLUTProcessed;
 		return;
 	}
 
-	delete[] pDIBPixels; pDIBPixels = NULL;
-	delete[] pDIBPixelsLUTProcessed; pDIBPixelsLUTProcessed = NULL;
+	delete[] (uint8*)pDIBPixels; pDIBPixels = NULL;
+	delete[] (uint8*)pDIBPixelsLUTProcessed; pDIBPixelsLUTProcessed = NULL;
 }
 
 void* CJPEGImage::Resample(CSize fullTargetSize, CSize clippingSize, CPoint targetOffset, 
@@ -692,7 +692,7 @@ bool CJPEGImage::Rotate(int nRotation) {
 	InvalidateAllCachedPixelData();
 	void* pNewOriginalPixels = CBasicProcessing::Rotate32bpp(m_nOrigWidth, m_nOrigHeight, m_pOrigPixels, nRotation);
 	if (pNewOriginalPixels == NULL) return false;
-	delete[] m_pOrigPixels;
+	delete[] (uint8*)m_pOrigPixels;
 	m_pOrigPixels = pNewOriginalPixels;
 	if (nRotation != 180) {
 		// swap width and height
@@ -717,7 +717,7 @@ bool CJPEGImage::Mirror(bool bHorizontally) {
 	InvalidateAllCachedPixelData();
 	void* pNewOriginalPixels = CBasicProcessing::Mirror32bpp(m_nOrigWidth, m_nOrigHeight, m_pOrigPixels, bHorizontally);
 	if (pNewOriginalPixels == NULL) return false;
-	delete[] m_pOrigPixels;
+	delete[] (uint8*)m_pOrigPixels;
 	m_pOrigPixels = pNewOriginalPixels;
 	MarkAsDestructivelyProcessed();
 	m_bIsProcessedNoParamDB = true;
@@ -737,7 +737,7 @@ bool CJPEGImage::Crop(CRect cropRect) {
 	if (pNewOriginalPixels == NULL) {
 		return false;
 	}
-	delete[] m_pOrigPixels;
+	delete[] (uint8*)m_pOrigPixels;
 	m_pOrigPixels = pNewOriginalPixels;
 	m_nOrigWidth = cropRect.Width();
 	m_nOrigHeight = cropRect.Height();
@@ -770,7 +770,7 @@ void CJPEGImage::SetDimRects(const CDimRect* dimRects, int numberOfRects) {
 			}
 		} else {
 			// force to recreate processed DIB on next access
-			delete[] m_pDIBPixelsLUTProcessed;
+			delete[] (uint8*)m_pDIBPixelsLUTProcessed;
 			m_pDIBPixelsLUTProcessed = NULL;
 			m_pLastDIB = NULL;
 		}
@@ -789,7 +789,7 @@ void CJPEGImage::SetDimRects(const CDimRect* dimRects, int numberOfRects) {
 void CJPEGImage::EnableDimming(bool bEnable) {
 	if (bEnable != m_bEnableDimming && m_pDimRects != NULL) {
 		m_bEnableDimming = bEnable;
-		delete[] m_pDIBPixelsLUTProcessed;
+		delete[] (uint8*)m_pDIBPixelsLUTProcessed;
 		m_pDIBPixelsLUTProcessed = NULL;
 		m_pLastDIB = NULL;
 	}
@@ -970,8 +970,8 @@ void* CJPEGImage::GetDIBInternal(CSize fullTargetSize, CSize clippingSize, CPoin
 	double dStartTickCount = Helpers::GetExactTickCount();
 
 	if (bShowGridChanged) {
-		delete[] m_pDIBPixels; m_pDIBPixels = NULL;
-		delete[] m_pDIBPixelsLUTProcessed; m_pDIBPixelsLUTProcessed = NULL;
+		delete[] (uint8*)m_pDIBPixels; m_pDIBPixels = NULL;
+		delete[] (uint8*)m_pDIBPixelsLUTProcessed; m_pDIBPixelsLUTProcessed = NULL;
 		m_pLastDIB = NULL;
 	}
 
@@ -1009,8 +1009,8 @@ void* CJPEGImage::GetDIBInternal(CSize fullTargetSize, CSize clippingSize, CPoin
 			delete[] m_pGrayImage; m_pGrayImage = NULL;
 			delete[] m_pSmoothGrayImage; m_pSmoothGrayImage = NULL;
 		} else {
-			delete[] m_pDIBPixelsLUTProcessed; m_pDIBPixelsLUTProcessed = NULL;
-			delete[] m_pDIBPixels; m_pDIBPixels = NULL;
+			delete[] (uint8*)m_pDIBPixelsLUTProcessed; m_pDIBPixelsLUTProcessed = NULL;
+			delete[] (uint8*)m_pDIBPixels; m_pDIBPixels = NULL;
 			delete[] m_pGrayImage; m_pGrayImage = NULL;
 			delete[] m_pSmoothGrayImage; m_pSmoothGrayImage = NULL;
 		}
@@ -1058,7 +1058,7 @@ void* CJPEGImage::GetDIBInternal(CSize fullTargetSize, CSize clippingSize, CPoin
 
 	m_pLastDIB = pDIB;
 	if (m_pDIBPixelsLUTProcessed != pDIBUnsharpMasked) {
-		delete[] pDIBUnsharpMasked;
+		delete[] (uint8*)pDIBUnsharpMasked;
 	}
 
 	return pDIB;
@@ -1067,7 +1067,7 @@ void* CJPEGImage::GetDIBInternal(CSize fullTargetSize, CSize clippingSize, CPoin
 void* CJPEGImage::ApplyUnsharpMask(const CUnsharpMaskParams * pUnsharpMaskParams, bool bNoChangesLDCandLUT) {
 	bool bThisUnsharpMaskValid = pUnsharpMaskParams != NULL;
 	if (bThisUnsharpMaskValid != m_bUnsharpMaskParamsValid) {
-		delete[] m_pDIBPixelsLUTProcessed;
+		delete[] (uint8*)m_pDIBPixelsLUTProcessed;
 		m_pDIBPixelsLUTProcessed = NULL;
 	}
 	bool bAmountChanged = true;
@@ -1078,7 +1078,7 @@ void* CJPEGImage::ApplyUnsharpMask(const CUnsharpMaskParams * pUnsharpMaskParams
 		bRadiusChanged = fabs(pUnsharpMaskParams->Radius - m_unsharpMaskParams.Radius) > 1e-4;
 		bThresholdChanged = fabs(pUnsharpMaskParams->Threshold - m_unsharpMaskParams.Threshold) > 1e-4;
 		if (bAmountChanged || bRadiusChanged || bThresholdChanged) {
-			delete[] m_pDIBPixelsLUTProcessed;
+			delete[] (uint8*)m_pDIBPixelsLUTProcessed;
 			m_pDIBPixelsLUTProcessed = NULL;
 		}
 	}
@@ -1215,7 +1215,7 @@ void* CJPEGImage::ApplyCorrectionLUTandLDC(const CImageProcessingParams & imageP
 		m_pSaturationLUTs = NULL;
 	}
 	
-	delete[] pCachedTargetDIB;
+	delete[] (uint8*)pCachedTargetDIB;
 	pCachedTargetDIB = NULL;
 	if (bSpecialHistogram) {
 		delete pHistogram;
@@ -1267,7 +1267,7 @@ bool CJPEGImage::ConvertSrcTo4Channels() {
 	if (m_nOriginalChannels == 3) {
 		void* pNewOriginalPixels = CBasicProcessing::Convert3To4Channels(m_nOrigWidth, m_nOrigHeight, m_pOrigPixels);
 		if (pNewOriginalPixels != NULL) {
-			delete[] m_pOrigPixels;
+			delete[] (uint8*)m_pOrigPixels;
 			m_pOrigPixels = pNewOriginalPixels;
 			m_nOriginalChannels = 4;
 		}
@@ -1457,9 +1457,9 @@ void CJPEGImage::InvalidateAllCachedPixelData() {
 	m_pLastDIB = NULL;
 	if (m_bLDCOwned) delete m_pLDC; // LDC mask must be recalculated!
 	m_pLDC = NULL;
-	delete[] m_pDIBPixels; 
+	delete[] (uint8*)m_pDIBPixels; 
 	m_pDIBPixels = NULL;
-	delete[] m_pDIBPixelsLUTProcessed; 
+	delete[] (uint8*)m_pDIBPixelsLUTProcessed; 
 	m_pDIBPixelsLUTProcessed = NULL;
 	delete[] m_pGrayImage;
 	m_pGrayImage = NULL;

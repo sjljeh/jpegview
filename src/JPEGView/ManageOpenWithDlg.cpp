@@ -1,4 +1,4 @@
-#include "StdAfx.h"
+#include "stdafx.h"
 #include "ManageOpenWithDlg.h"
 #include "NLS.h"
 #include "UserCommand.h"

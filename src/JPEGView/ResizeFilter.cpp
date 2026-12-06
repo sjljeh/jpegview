@@ -1,4 +1,4 @@
-#include "StdAfx.h"
+#include "stdafx.h"
 #include "ResizeFilter.h"
 #include "Helpers.h"
 #include <math.h>
@@ -113,6 +113,8 @@ static double inline EvaluateKernel(double dX, double dSharpen, EFilterType eFil
 	case Filter_Downsampling_Narrow:
 		return EvaluateCore_Narrow(dX, dSharpen);
 		break;
+	default:
+		break;
 	}
 	return 0.0;
 }
@@ -184,9 +186,9 @@ static void GetBicubicFilter(uint16 nFrac, int16* pFilterOut) {
 //////////////////////////////////////////////////////////////////////////////////////
 
 CResizeFilter::CResizeFilter(int nSourceSize, int nTargetSize, double dSharpen, EFilterType eFilter, FilterSIMDType filterSIMDType)
-	: m_kernels{ 0 },
-	m_kernelsXMM{ 0 },
-	m_kernelsAVX{ 0 },
+	: m_kernels{},
+	m_kernelsXMM{},
+	m_kernelsAVX{},
 	m_nRefCnt{ 0 }
 {
 	m_nSourceSize = nSourceSize;
@@ -489,7 +491,7 @@ CResizeFilterCache& CResizeFilterCache::This() {
 }
 
 CResizeFilterCache::CResizeFilterCache()
-	: m_csList{ 0 }
+	: m_csList{}
 {
 	::InitializeCriticalSection(&m_csList);
 }
@@ -558,7 +560,7 @@ void CResizeFilterCache::ReleaseFilter(const CResizeFilter& filter) {
 //////////////////////////////////////////////////////////////////////////////////////
 
 CGaussFilter::CGaussFilter(int nSourceSize, double dRadius)
-	: m_kernels{ 0 }
+	: m_kernels{}
 {
 	m_nSourceSize = nSourceSize;
 	m_dRadius = dRadius;

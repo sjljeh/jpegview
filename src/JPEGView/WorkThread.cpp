@@ -1,5 +1,5 @@
 
-#include "StdAfx.h"
+#include "stdafx.h"
 #include "WorkThread.h"
 #include <process.h>
 
@@ -8,7 +8,7 @@
 /////////////////////////////////////////////////////////////////////////////////////////////
 
 CWorkThread::CWorkThread(bool bCoInitialize)
-	: m_csList{ 0 }
+	: m_csList{}
 {
 	m_bTerminate = false;
 	m_bCoInitialize = bCoInitialize;

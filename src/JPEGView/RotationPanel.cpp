@@ -1,4 +1,4 @@
-#include "StdAfx.h"
+#include "stdafx.h"
 #include "RotationPanel.h"
 #include "ImageProcessingPanel.h"
 #include "Helpers.h"

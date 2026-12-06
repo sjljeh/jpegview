@@ -1,4 +1,4 @@
-#include "StdAfx.h"
+#include "stdafx.h"
 #include "resource.h"
 #include "MainDlg.h"
 #include "JPEGImage.h"
@@ -75,6 +75,9 @@ double CCropCtl::GetCropRectAR(void) {
 				return (double)m_sizeCropRectAspectRatio.cx / m_sizeCropRectAspectRatio.cy;
 		case CM_FixedAspectRatioImage:
 			return (double)m_sizeImageAspectRatio.cx / m_sizeImageAspectRatio.cy;
+		case CM_Free:
+		case CM_FixedSize:
+			break;
 	};
 
 	return 0.0;  // invalid crop ratio
@@ -432,6 +435,8 @@ void CCropCtl::TrackCroppingRect(int nX, int nY, Handle eHandle) {
 		case HH_BottomLeft:
 			m_cropStart = PreserveAspectRatio(CPoint(m_cropStart.x + nDeltaX, m_cropStart.y), m_cropEnd, false, false);
 			m_cropEnd = PreserveAspectRatio(m_cropStart, CPoint(m_cropEnd.x, m_cropEnd.y + nDeltaY), false, true);
+			break;
+		case HH_None:
 			break;
 	}
 

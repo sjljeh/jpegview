@@ -1,4 +1,4 @@
-#include "StdAfx.h"
+#include "stdafx.h"
 #include "DesktopWallpaper.h"
 #include "JPEGImage.h"
 #include "SaveImage.h"

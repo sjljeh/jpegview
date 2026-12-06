@@ -34,7 +34,7 @@ void * HeifReader::ReadImage(int &width,
 	width = image.get_width(heif_channel_interleaved);
 	height = image.get_height(heif_channel_interleaved);
 
-	if (width > MAX_IMAGE_DIMENSION || height > MAX_IMAGE_DIMENSION)
+	if (width < 0 || height < 0 || (unsigned int)width > MAX_IMAGE_DIMENSION || (unsigned int)height > MAX_IMAGE_DIMENSION)
 		return NULL;
 	if (abs((double)width * height) > MAX_IMAGE_PIXELS) {
 		outOfMemory = true;
@@ -52,7 +52,7 @@ void * HeifReader::ReadImage(int &width,
 	std::vector<uint8_t> iccp = image.get_raw_color_profile();
 	void* transform = ICCProfileTransform::CreateTransform(iccp.data(), (unsigned int)iccp.size(), ICCProfileTransform::FORMAT_RGBA);
 	int i, j;
-	if (!ICCProfileTransform::DoTransform(transform, data, pPixelData, width, height, stride=stride)) {
+	if (!ICCProfileTransform::DoTransform(transform, data, pPixelData, width, height, stride)) {
 		unsigned int* o = (unsigned int*)pPixelData;
 		for (i = 0; i < height; i++) {
 			unsigned int* p = (unsigned int*)(data + (size_t)i * stride);

@@ -31,8 +31,6 @@ class CUserCommand;
 class CPrintImage;
 class CHelpDlg;
 
-enum EMouseEvent;
-
 // The main dialog is a full screen modal dialog with no border and no window title.
 // This dialog is the main window of the JPEGView application.
 class CMainDlg : public CDialogImpl<CMainDlg>

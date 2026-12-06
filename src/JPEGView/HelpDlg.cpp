@@ -1,4 +1,4 @@
-#include "StdAfx.h"
+#include "stdafx.h"
 #include "HelpDlg.h"
 #include "NLS.h"
 #include "MainDlg.h"

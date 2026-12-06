@@ -84,11 +84,8 @@ public:
 		Threshold = dThreshold;
 	}
 
-	CUnsharpMaskParams(const CUnsharpMaskParams& other) {
-		Radius = other.Radius;
-		Amount = other.Amount;
-		Threshold = other.Threshold;
-	}
+	CUnsharpMaskParams(const CUnsharpMaskParams& other) = default;
+	CUnsharpMaskParams& operator=(const CUnsharpMaskParams& other) = default;
 
 	double Radius; // in pixels
 	double Amount; // in [0..10]
@@ -156,7 +153,7 @@ public:
 		double dZoom,
 		Helpers::EAutoZoomMode eAutoZoomMode, CPoint offsets,
 		const CImageProcessingParams& imageProcParams,
-		EProcessingFlags eProcFlags) : ImageProcParams(imageProcParams), RotationParams(rotationParams) {
+		EProcessingFlags eProcFlags) : RotationParams(rotationParams), ImageProcParams(imageProcParams) {
 		UserRotation = nUserRotation;
 		TargetWidth = nTargetWidth;
 		TargetHeight = nTargetHeight;

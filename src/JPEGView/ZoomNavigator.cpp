@@ -1,4 +1,4 @@
-#include "StdAfx.h"
+#include "stdafx.h"
 #include "ZoomNavigator.h"
 #include "JPEGImage.h"
 #include "Helpers.h"
@@ -7,13 +7,8 @@
 
 // in 96 DPI
 static const int cnThumbWL = 320; // maximal thumb size
-static const int cnThumbHL = 240;
-
 static const int cnThumbW = 200; // normal thumb size
-static const int cnThumbH = 150;
-
 static const int cnThumbWS = 133; // minimal thumb size
-static const int cnThumbHS = 100;
 
 static const int cnLimit1 = 800; // width of window where normal thumb size is reached
 static const int cnLimit2 = 1400; // width of window where maximal thumb size is reached
@@ -82,7 +77,7 @@ void CZoomNavigator::PaintZoomNavigator(CJPEGImage* pImage, const CRectF& visRec
 		int yDest = navigatorRect.top;
 		int xSize = navigatorRect.Width();
 		int ySize = navigatorRect.Height();
-		BITMAPINFO bmInfo{ 0 };
+		BITMAPINFO bmInfo{};
 		bmInfo.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
 		bmInfo.bmiHeader.biWidth = xSize;
 		bmInfo.bmiHeader.biHeight = -ySize;

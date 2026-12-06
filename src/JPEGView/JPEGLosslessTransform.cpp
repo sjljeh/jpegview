@@ -1,4 +1,4 @@
-#include "StdAfx.h"
+#include "stdafx.h"
 #include "JPEGLosslessTransform.h"
 #include "Helpers.h"
 #include "libjpeg-turbo\include\turbojpeg.h"
@@ -12,7 +12,7 @@ static int _TransformationEnumToOpCode(CJPEGLosslessTransform::ETransformation t
 // Input and output file can be identical, then the input file is overwritten by the resulting output file.
 CJPEGLosslessTransform::EResult CJPEGLosslessTransform::PerformTransformation(LPCTSTR sInputFile, LPCTSTR sOutputFile, 
 	CJPEGLosslessTransform::ETransformation transformation, bool bAllowTrim) {
-	tjtransform transform{ 0 };
+	tjtransform transform{};
 	transform.op = _TransformationEnumToOpCode(transformation);
 	transform.options = bAllowTrim ? TJXOPT_TRIM : TJXOPT_PERFECT;
 
@@ -22,7 +22,7 @@ CJPEGLosslessTransform::EResult CJPEGLosslessTransform::PerformTransformation(LP
 // Performs a lossless JPEG crop, using the input file and writing the result to the output file.
 // Input and output file can be identical, then the input file is overwritten by the resulting output file.
 CJPEGLosslessTransform::EResult CJPEGLosslessTransform::PerformCrop(LPCTSTR sInputFile, LPCTSTR sOutputFile, const CRect& cropRect) {
-	tjtransform transform{ 0 };
+	tjtransform transform{};
 	transform.op = TJXOP_NONE;
 	transform.options = TJXOPT_PERFECT | TJXOPT_CROP;
 	transform.r.x = cropRect.left;

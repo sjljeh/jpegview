@@ -1,4 +1,4 @@
-#include "StdAfx.h"
+#include "stdafx.h"
 #include "PrintImage.h"
 #include "JPEGImage.h"
 #include "BasicProcessing.h"
@@ -54,7 +54,7 @@ bool CPrintImage::Print(HWND hWnd, CJPEGImage * pImage, const CImageProcessingPa
 bool CPrintImage::DoPrint(HDC hPrinterDC, CPrintParameters* pPrintParameters, CJPEGImage * pImage, const CImageProcessingParams& procParams,
 	EProcessingFlags eFlags, LPCTSTR fileName) {
 	bool bSuccess = false;
-	DOCINFO docInfo{ 0 };
+	DOCINFO docInfo{};
 	docInfo.cbSize = sizeof(DOCINFO);
 	docInfo.lpszDocName = fileName;
 
@@ -116,7 +116,7 @@ bool CPrintImage::DoPrint(HDC hPrinterDC, CPrintParameters* pPrintParameters, CJ
 			pImage->EnableDimming(true);
 
 			if (pDIBData != NULL) {
-				BITMAPINFO bmInfo{ 0 };
+				BITMAPINFO bmInfo{};
 				bmInfo.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
 				bmInfo.bmiHeader.biWidth = dibSize.cx;
 				bmInfo.bmiHeader.biHeight = -dibSize.cy;

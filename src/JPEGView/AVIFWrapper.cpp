@@ -14,7 +14,7 @@ struct AvifReader::avif_cache {
 	void* transform;
 };
 
-AvifReader::avif_cache AvifReader::cache = { 0 };
+AvifReader::avif_cache AvifReader::cache = {};
 
 void* AvifReader::ReadImage(int& width,
 	int& height,
@@ -58,7 +58,7 @@ void* AvifReader::ReadImage(int& width,
 			DeleteCache();
 			return NULL;
 		}
-		cache.rgb = { 0 };
+		cache.rgb = {};
 		
 		cache.data_size = sizebytes;
 	}
@@ -160,5 +160,5 @@ void AvifReader::DeleteCache() {
 		avifDecoderDestroy(cache.decoder);
 	free(cache.data);
 	ICCProfileTransform::DeleteTransform(cache.transform);
-	cache = { 0 };
+	cache = {};
 }

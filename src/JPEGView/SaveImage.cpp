@@ -1,4 +1,4 @@
-#include "StdAfx.h"
+#include "stdafx.h"
 #include "SaveImage.h"
 #include "JPEGImage.h"
 #include "BasicProcessing.h"
@@ -175,9 +175,9 @@ static void* CompressAndSave(LPCTSTR sFileName, CJPEGImage * pImage,
 					} else {
 						nEXIFBlockLenCorrection = 0;
 					}
-					delete[] pJPEGThumb;
+					TurboJpeg::Free(pJPEGThumb);
 				}
-				delete[] pDIBThumb;
+				delete[] (char*)pDIBThumb;
 			}
 		}
 
@@ -322,6 +322,8 @@ static bool SaveGDIPlus(LPCTSTR sFileName, EImageFormat eFileFormat, void* pData
 		case IF_TIFF:
 			sMIMEType = L"image/tiff";
 			break;
+		default:
+			break;
 	}
 
 	CLSID encoderClsid;
@@ -384,7 +386,7 @@ bool CSaveImage::SaveImage(LPCTSTR sFileName, CJPEGImage * pImage, const CImageP
 			if (tjFreeNeeded) {
 				TurboJpeg::Free((unsigned char*)pCompressedJPEG);
 			} else {
-				delete[] pCompressedJPEG;
+				delete[] (unsigned char*)pCompressedJPEG;
 			}
 		}
 	} else {

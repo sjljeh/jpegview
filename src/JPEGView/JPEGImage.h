@@ -6,7 +6,7 @@ class CHistogram;
 class CLocalDensityCorr;
 class CEXIFReader;
 class CRawMetadata;
-enum TJSAMP;
+#include "libjpeg-turbo/include/turbojpeg.h"
 
 // Represents a rectangle to dim out in the image
 struct CDimRect {

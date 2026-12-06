@@ -1,4 +1,4 @@
-#include "StdAfx.h"
+#include "stdafx.h"
 #include "LocalDensityCorr.h"
 #include "HistogramCorr.h"
 #include "JPEGImage.h"
@@ -370,19 +370,11 @@ float CLocalDensityCorr::CheckIfSunset(uint32* pRowBGR, int nHeight) {
 	uint32* pSrc = pRowBGR + (nHeight-1)*3;
 	int nSign = -1;
 	int nLower = 0, nUpper = 0;
-	int nLR = 0, nLG = 0, nLB = 0;
-	int nUR = 0, nUG = 0, nUB = 0;
 	for (int i = 0; i < nHeight; i++) {
 		uint32 nGrey = (pSrc[0]*128 + pSrc[1]*768 + pSrc[2]*128) >> 10;
 		if (i < nStart15) {
-			nLB += pSrc[0];
-			nLG += pSrc[1];
-			nLR += pSrc[2];
 			nLower += nGrey;
 		} else {
-			nUB += pSrc[0];
-			nUG += pSrc[1];
-			nUR += pSrc[2];
 			nUpper += nGrey;
 		}
 		pSrc += nSign*3;
@@ -392,8 +384,6 @@ float CLocalDensityCorr::CheckIfSunset(uint32* pRowBGR, int nHeight) {
 	int nNumLower = nStart15;
 	int nNumUpper = nHeight - nStart15;
 	nLower /= nNumLower; nUpper /= nNumUpper;
-	nLR /= nNumLower; nLG /= nNumLower; nLB /= nNumLower;
-	nUR /= nNumUpper; nUG /= nNumUpper; nUB /= nNumUpper;
 
 	// apply some heuristics
 	float fGreyFac = (m_fMiddleGrey > 0.35f) ? 0.0f : 1.0f; // image not too bright

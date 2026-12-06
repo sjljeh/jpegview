@@ -427,10 +427,10 @@ CJPEGImage* PsdReader::ReadImage(LPCTSTR strFileName, bool& bOutOfMemory)
 	}
 	::CloseHandle(hFile);
 	if (Image == NULL) {
-		delete[] pPixelData;
+		delete[] (char*)pPixelData;
 	}
 	delete[] pBuffer;
-	delete[] pEXIFData;
+	delete[] (char*)pEXIFData;
 	delete[] pICCProfile;
 	ICCProfileTransform::DeleteTransform(transform);
 	return Image;
@@ -492,7 +492,7 @@ CJPEGImage* PsdReader::ReadThumb(LPCTSTR strFileName, bool& bOutOfMemory)
 
 					// Read embedded JPEG thumbnail
 					nJpegSize = nResourceSize - 28;
-					if (nJpegSize > MAX_JPEG_FILE_SIZE) {
+					if (nJpegSize < 0 || (unsigned int)nJpegSize > MAX_JPEG_FILE_SIZE) {
 						bOutOfMemory = true;
 						ThrowIf(true);
 					}
@@ -541,9 +541,9 @@ CJPEGImage* PsdReader::ReadThumb(LPCTSTR strFileName, bool& bOutOfMemory)
 	}
 	::CloseHandle(hFile);
 	if (Image == NULL) {
-		delete[] pPixelData;
+		delete[] (unsigned char*)pPixelData;
 	}
-	delete[] pEXIFData;
+	delete[] (char*)pEXIFData;
 	delete[] pBuffer;
 	return Image;
 }

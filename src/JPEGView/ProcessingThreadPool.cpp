@@ -1,4 +1,4 @@
-#include "StdAfx.h"
+#include "stdafx.h"
 #include "ProcessingThreadPool.h"
 #include "SettingsProvider.h"
 

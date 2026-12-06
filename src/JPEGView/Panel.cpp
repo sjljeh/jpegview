@@ -1,4 +1,4 @@
-#include "StdAfx.h"
+#include "stdafx.h"
 #include "Panel.h"
 #include "HelpersGUI.h"
 #include "SettingsProvider.h"

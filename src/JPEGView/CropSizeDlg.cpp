@@ -1,5 +1,5 @@
 
-#include "StdAfx.h"
+#include "stdafx.h"
 #include "CropSizeDlg.h"
 #include "NLS.h"
 #include "SettingsProvider.h"

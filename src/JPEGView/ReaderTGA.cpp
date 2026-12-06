@@ -1,4 +1,4 @@
-#include "StdAfx.h"
+#include "stdafx.h"
 #include "ReaderTGA.h"
 #include "JPEGImage.h"
 #include "Helpers.h"

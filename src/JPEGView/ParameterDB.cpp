@@ -1,4 +1,4 @@
-#include "StdAfx.h"
+#include "stdafx.h"
 #include "ParameterDB.h"
 #include "SettingsProvider.h"
 #include "HistogramCorr.h"
@@ -79,7 +79,7 @@ static void HandleErrorAndCloseHandle(EFileError eError, LPCTSTR sParamDBName, H
 }
 
 // check the header of the parameter DB file
-static bool CheckHeader(HANDLE hFile, int & nVersion) {
+static bool CheckHeader(HANDLE hFile, uint32 & nVersion) {
 	DWORD numRead;
 	ParameterDBHeader header;
 	::ReadFile(hFile, &header, sizeof(ParameterDBHeader), &numRead, NULL);
@@ -140,6 +140,7 @@ void CParameterDBEntry::InitFromProcessParams(const CImageProcessingParams & pro
 	for (int i = 0; i < 6; i++) {
 		colorCorrectionAmount[i] = Convert(pCorrections[i], 0.0f, 1.0f, false);
 	}
+	memset(reserved, 0, sizeof(reserved));
 }
 
 void CParameterDBEntry::WriteToProcessParams(CImageProcessingParams & processParams, 
@@ -478,7 +479,7 @@ void CParameterDB::RestoreParamDB(HWND hWnd) {
 /////////////////////////////////////////////////////////////////////////////////////////////
 
 CParameterDB::CParameterDB(void)
-	: m_csDBLock{ 0 }
+	: m_csDBLock{}
 {
 	::InitializeCriticalSection(&m_csDBLock);
 
@@ -549,7 +550,7 @@ CParameterDB::DBBlock* CParameterDB::LoadFromFile(const CString& sParamDBName, b
 		return NULL;
 	}
 
-	int nVersion;
+	uint32 nVersion;
 	if (!CheckHeader(hFile, nVersion)) {
 		HandleErrorAndCloseHandle(errorHeaderInvalid, sParamDBName, hFile);
 		return NULL;
@@ -618,16 +619,16 @@ bool CParameterDB::SaveToFile(int nIndex, const CParameterDBEntry & dbEntry) {
 
 	// Check header, do not overwrite unknown files or versions
 	__int64 nFileSize = Helpers::GetFileSize(hFile);
-	if (nFileSize >= sizeof(ParameterDBHeader)) {
+	if (nFileSize >= (__int64)sizeof(ParameterDBHeader)) {
 		// check the header
-		int nVersion = 0;
+		uint32 nVersion = 0;
 		if (!CheckHeader(hFile, nVersion) || nVersion != DB_FILE_VERSION) {
 			HandleErrorAndCloseHandle(errorHeaderInvalid, sParamDBName, hFile);
 			return false;
 		}
 	} else if (nFileSize == 0) {
 		// new file created, write the header
-		ParameterDBHeader header{ 0 };
+		ParameterDBHeader header{};
 		header.nMagic1 = MAGIC_HEADER_1;
 		header.nMagic2 = MAGIC_HEADER_2;
 		header.nVersion = DB_FILE_VERSION;

@@ -1,4 +1,4 @@
-#include "StdAfx.h"
+#include "stdafx.h"
 #include "UnsharpMaskPanel.h"
 #include "ImageProcessingPanel.h"
 #include "Helpers.h"

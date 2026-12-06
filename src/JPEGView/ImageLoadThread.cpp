@@ -1,5 +1,5 @@
 
-#include "StdAfx.h"
+#include "stdafx.h"
 #include "ImageLoadThread.h"
 #include <gdiplus.h>
 #include "JPEGImage.h"
@@ -100,7 +100,7 @@ static EImageFormat GetImageFormat(LPCTSTR sFileName) {
 }
 
 static EImageFormat GetBitmapFormat(Gdiplus::Bitmap * pBitmap) {
-	GUID guid{ 0 };
+	GUID guid{};
 	pBitmap->GetRawFormat(&guid);
 	if (guid == Gdiplus::ImageFormatBMP) {
 		return IF_WindowsBMP;
@@ -541,7 +541,7 @@ void CImageLoadThread::ProcessReadJPEGRequest(CRequest * request) {
 					request->OutOfMemory = true;
 				} else {
 					// failed, try GDI+
-					delete[] pPixelData;
+					delete[] (unsigned char*)pPixelData;
 					ProcessReadGDIPlusRequest(request);
 				}
 			}

@@ -1,4 +1,4 @@
-#include "StdAfx.h"
+#include "stdafx.h"
 #include "Clipboard.h"
 #include "JPEGImage.h"
 #include "Helpers.h"
@@ -92,7 +92,7 @@ CJPEGImage* CClipboard::PasteImageFromClipboard(HWND hWnd, const CImageProcessin
 			}
 			char* pDIBBits = (char*)pbmInfo + pbmInfo->bmiHeader.biSize + nNumColors*sizeof(RGBQUAD);
 
-			if (pbmInfo->bmiHeader.biWidth <= MAX_IMAGE_DIMENSION && abs(pbmInfo->bmiHeader.biHeight) <= MAX_IMAGE_DIMENSION) {
+			if (pbmInfo->bmiHeader.biWidth > 0 && pbmInfo->bmiHeader.biWidth <= (LONG)MAX_IMAGE_DIMENSION && abs(pbmInfo->bmiHeader.biHeight) <= (LONG)MAX_IMAGE_DIMENSION) {
 				Gdiplus::Bitmap* pBitmap = new Gdiplus::Bitmap(pbmInfo, pDIBBits);
 				if (pBitmap->GetLastStatus() == Gdiplus::Ok) {
 					Gdiplus::Rect bmRect(0, 0, pBitmap->GetWidth(), pBitmap->GetHeight());

@@ -1,4 +1,4 @@
-#include "StdAfx.h"
+#include "stdafx.h"
 #include "BasicProcessing.h"
 #include "ResizeFilter.h"
 #include "XMMImage.h"

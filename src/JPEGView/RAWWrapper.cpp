@@ -29,7 +29,7 @@ CJPEGImage* RawReader::ReadImage(LPCTSTR strFileName, bool& bOutOfMemory, bool b
 
 		RawProcessor.get_mem_image_format(&width, &height, &colors, &bps);
 
-		if (width > MAX_IMAGE_DIMENSION || height > MAX_IMAGE_DIMENSION) {
+		if (width < 0 || height < 0 || (unsigned int)width > MAX_IMAGE_DIMENSION || (unsigned int)height > MAX_IMAGE_DIMENSION) {
 			return NULL;
 		}
 

@@ -1,4 +1,4 @@
-#include "StdAfx.h"
+#include "stdafx.h"
 #include "resource.h"
 #include "MainDlg.h"
 #include "JPEGImage.h"
@@ -132,7 +132,8 @@ bool CImageProcPanelCtl::OnMouseMove(int nX, int nY) {
 			}
 		}
 	} else {
-		if (!(bHandled = m_pImageProcPanel->OnMouseMove(nX, nY))) {
+		bHandled = m_pImageProcPanel->OnMouseMove(nX, nY);
+		if (!bHandled) {
 			if (nY < m_pMainDlg->GetNavPanelCtl()->PanelRect().top) {
 				SetVisible(false);
 			}
@@ -214,7 +215,7 @@ bool CImageProcPanelCtl::RenameCurrentFile(LPCTSTR sNewFileTitle) {
 
 	// Set new name
 	LPCTSTR sNewFinalFileTitle = _tcsrchr(sNewFileName, _T('\\'));
-	m_pImageProcPanel->GetTextFilename()->SetText((sNewFinalFileTitle == NULL) ? sNewFileName : sNewFinalFileTitle+1);
+	m_pImageProcPanel->GetTextFilename()->SetText((sNewFinalFileTitle == NULL) ? (LPCTSTR)sNewFileName : sNewFinalFileTitle+1);
 
 	// Tell that file was renamed to JPEG Provider and file list
 	CString sCurFileName(sCurrentFileName); // copy, ptr will be replaced

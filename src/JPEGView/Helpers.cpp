@@ -1,4 +1,4 @@
-#include "StdAfx.h"
+#include "stdafx.h"
 #include "Helpers.h"
 #include "immintrin.h"
 #include "NLS.h"
@@ -80,7 +80,7 @@ CString SystemTimeToString(const SYSTEMTIME &time) {
 }
 
 CSize GetImageRect(int nWidth, int nHeight, int nScreenWidth, int nScreenHeight, EAutoZoomMode eAutoZoomMode, double & dZoom) {
-	CSize newSize = GetImageRect(nWidth, nHeight, nScreenWidth, nScreenHeight,
+	GetImageRect(nWidth, nHeight, nScreenWidth, nScreenHeight,
 		eAutoZoomMode == ZM_FitToScreen || eAutoZoomMode == ZM_FillScreen,
 		eAutoZoomMode == ZM_FillScreenNoZoom || eAutoZoomMode == ZM_FillScreen,
 		eAutoZoomMode == ZM_FillScreenNoZoom, dZoom);
@@ -495,7 +495,7 @@ CString GetJPEGComment(void* pJPEGStream, int nStreamLength) {
 	int nGoodChars = 0;
 	for (int i = 0; i < nCommentLen; i++) {
 		uint8 ch = pComment[i];
-		if (ch >= 'a' && ch <= 'z' ||  ch >= 'A' && ch <= 'Z' || ch == ' ' || ch == ',' || ch == '.' || ch >= '0' && ch <= '9') {
+		if ((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || ch == ' ' || ch == ',' || ch == '.' || (ch >= '0' && ch <= '9')) {
 			nGoodChars++;
 		}
 	}
@@ -920,11 +920,11 @@ CString GetFileInfoString(LPCTSTR sFormat, CJPEGImage* pImage, CFileList* pFilel
 	CString sFileInfo(sFormat);
 	sFileInfo.Replace(_T("\\t"), _T("        "));
 	if (_tcsstr(sFormat, _T("<f>")) != NULL) {
-		CString sFileName = isClipboardImage ? CNLS::GetString(_T("Clipboard Image")) : pFilelist->CurrentFileTitle() + GetMultiframeIndex(pImage);
+		CString sFileName = isClipboardImage ? CString(CNLS::GetString(_T("Clipboard Image"))) : (pFilelist->CurrentFileTitle() + GetMultiframeIndex(pImage));
 		sFileInfo.Replace(_T("<f>"), sFileName);
 	}
 	if (_tcsstr(sFormat, _T("<p>")) != NULL) {
-		CString sFilePath = isClipboardImage ? CNLS::GetString(_T("Clipboard Image")) : pFilelist->Current() + GetMultiframeIndex(pImage);
+		CString sFilePath = isClipboardImage ? CString(CNLS::GetString(_T("Clipboard Image"))) : (pFilelist->Current() + GetMultiframeIndex(pImage));
 		sFileInfo.Replace(_T("<p>"), sFilePath);
 	}
 	if (_tcsstr(sFormat, _T("<i>")) != NULL) {

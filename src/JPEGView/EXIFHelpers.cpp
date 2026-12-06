@@ -1,4 +1,4 @@
-#include "StdAfx.h"
+#include "stdafx.h"
 #include "EXIFHelpers.h"
 #include "JPEGImage.h"
 #include "EXIFReader.h"

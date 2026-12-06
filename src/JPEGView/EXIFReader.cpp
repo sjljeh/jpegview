@@ -1,4 +1,4 @@
-#include "StdAfx.h"
+#include "stdafx.h"
 #include "EXIFReader.h"
 #include "ImageProcessingTypes.h"
 #include "Helpers.h"
@@ -58,7 +58,7 @@ static void ReadStringTag(CString & strOut, uint8* ptr, uint8* pTIFFHeader, bool
 				return;
 			}
 			LPCSTR pString = (nSize <= 4) ? (LPCSTR)(ptr + 8) : (LPCSTR)(pTIFFHeader + ReadUInt(ptr + 8, bLittleEndian));
-			int nMaxChars = min(nSize, (int)strlen(pString));
+			int nMaxChars = (int)min((size_t)nSize, strlen(pString));
 			if (bTryReadAsUTF8) {
 				CString strUTF8 = Helpers::TryConvertFromUTF8((uint8*)pString, nMaxChars);
 				if (!strUTF8.IsEmpty()) {
@@ -88,10 +88,10 @@ static void ReadUserCommentTag(CString & strOut, uint8* ptr, uint8* pTIFFHeader,
 					bool bLE = bLittleEndian;
 					nSize -= 8;
 					sCodeDesc += 8;
-					if (sCodeDesc[0] == 0xFF && sCodeDesc[1] == 0xFE) {
+					if ((unsigned char)sCodeDesc[0] == 0xFF && (unsigned char)sCodeDesc[1] == 0xFE) {
 						bLE = true;
 						nSize -= 2; sCodeDesc += 2;
-					} else if (sCodeDesc[0] == 0xFE && sCodeDesc[1] == 0xFF) {
+					} else if ((unsigned char)sCodeDesc[0] == 0xFE && (unsigned char)sCodeDesc[1] == 0xFF) {
 						bLE = false;
 						nSize -= 2; sCodeDesc += 2;
 					}
@@ -202,10 +202,6 @@ static int ReadRationalTag(Rational & rational, uint8* ptr, uint8* pTIFFHeader, 
 	return ReadRationalTag(rational, ptr, pTIFFHeader, 0, bLittleEndian);
 }
 
-static bool ReadSignedRationalTag(SignedRational & rational, uint8* ptr, uint8* pTIFFHeader, bool bLittleEndian) {
-	ReadRationalTag((Rational &)rational, ptr, pTIFFHeader, bLittleEndian);
-}
-
 static double ReadDoubleTag(uint8* ptr, uint8* pTIFFHeader, int index, bool bLittleEndian) {
 	Rational rational(0, 0);
 	int nType = ReadRationalTag(rational, ptr, pTIFFHeader, index, bLittleEndian);
@@ -242,9 +238,9 @@ bool CEXIFReader::ParseDateString(SYSTEMTIME & date, const CString& str) {
 }
 
 CEXIFReader::CEXIFReader(void* pApp1Block, EImageFormat eImageFormat)
-	: m_exposureTime{ 0, 0 },
-	m_acqDate{ 0 },
-	m_dateTime{ 0 }
+	: m_acqDate{},
+	m_dateTime{},
+	m_exposureTime{ 0, 0 }
 {
 	m_bFlashFired = false;
 	m_bFlashFlagPresent = false;

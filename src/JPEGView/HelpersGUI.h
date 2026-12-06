@@ -2,9 +2,8 @@
 
 #include "Helpers.h"
 #include "JPEGLosslessTransform.h"
+#include "ProcessParams.h"
 
-enum EProcessingFlags;
-class CImageProcessingParams;
 class CKeyMap;
 class CUserCommand;
 

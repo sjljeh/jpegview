@@ -71,7 +71,7 @@ struct PngReader::png_cache {
 	size_t buffer_offset;
 };
 
-PngReader::png_cache PngReader::cache = { 0 };
+PngReader::png_cache PngReader::cache = {};
 
 #ifdef PNG_APNG_SUPPORTED
 void BlendOver(unsigned char** rows_dst, unsigned char** rows_src, unsigned int x, unsigned int y, unsigned int w, unsigned int h)
@@ -370,7 +370,7 @@ void PngReader::DeleteCacheInternal(bool free_buffer)
 	png_destroy_read_struct(&cache.png_ptr, &cache.info_ptr, NULL);
 	void* temp_buffer = cache.buffer;
 	size_t temp_buffer_size = cache.buffer_size;
-	cache = { 0 };
+	cache = {};
 	if (free_buffer) {
 		free(temp_buffer);
 	} else {

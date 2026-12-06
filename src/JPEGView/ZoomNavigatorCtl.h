@@ -2,6 +2,7 @@
 
 #include "ProcessParams.h"
 #include "ZoomNavigator.h"
+#include "GUIControls.h"
 
 class CMainDlg;
 class CPanel;

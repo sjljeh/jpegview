@@ -1,4 +1,4 @@
-#include "StdAfx.h"
+#include "stdafx.h"
 #include "resource.h"
 #include "MainDlg.h"
 #include "JPEGImage.h"
@@ -248,7 +248,7 @@ void CNavigationPanelCtl::DoNavPanelAnimation() {
 			backBrush.CreateSolidBrush(CSettingsProvider::This().ColorBackground());
 			m_pMemDCAnimation->FillRect(CRect(0, 0, rectNavPanel.Width(), rectNavPanel.Height()), backBrush);
 
-			BITMAPINFO bmInfo{ 0 };
+			BITMAPINFO bmInfo{};
 			bmInfo.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
 			bmInfo.bmiHeader.biWidth = pCurrentImage->DIBWidth();
 			bmInfo.bmiHeader.biHeight = -pCurrentImage->DIBHeight();

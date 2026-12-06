@@ -18,7 +18,7 @@ void* QoiReaderWriter::ReadImage(int& width,
 {
 	outOfMemory = false;
 
-	qoi_desc desc = { 0 };
+	qoi_desc desc = {};
 	unsigned char* pDecodedPixels = (unsigned char*)qoi_decode(buffer, sizebytes, &desc, 0);
 	if (pDecodedPixels == NULL)
 		return NULL;
@@ -27,7 +27,7 @@ void* QoiReaderWriter::ReadImage(int& width,
 	nchannels = desc.channels;
 	if (abs((double)width * height) > MAX_IMAGE_PIXELS)
 		outOfMemory = true;
-	if (outOfMemory || width > MAX_IMAGE_DIMENSION || height > MAX_IMAGE_DIMENSION) {
+	if (outOfMemory || width < 0 || height < 0 || (unsigned int)width > MAX_IMAGE_DIMENSION || (unsigned int)height > MAX_IMAGE_DIMENSION) {
 		QOI_FREE(pDecodedPixels);
 		return NULL;
 	}

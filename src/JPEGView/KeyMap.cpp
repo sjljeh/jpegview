@@ -1,4 +1,4 @@
-#include "StdAfx.h"
+#include "stdafx.h"
 #include "KeyMap.h"
 #include "NLS.h"
 #include "resource.h"

@@ -1,4 +1,4 @@
-#include "StdAfx.h"
+#include "stdafx.h"
 #include "ReaderBMP.h"
 #include "JPEGImage.h"
 #include "Helpers.h"
@@ -65,7 +65,7 @@ CJPEGImage* CReaderBMP::ReadBmpImage(LPCTSTR strFileName, bool& bOutOfMemory) {
 		return NULL;
 	}
 	/* Not too big files */
-	if (infoheader.width > MAX_IMAGE_DIMENSION || infoheader.width <= 0 || abs(infoheader.height) > MAX_IMAGE_DIMENSION) {
+	if (infoheader.width <= 0 || (unsigned int)infoheader.width > MAX_IMAGE_DIMENSION || infoheader.height == INT_MIN || (unsigned int)abs(infoheader.height) > MAX_IMAGE_DIMENSION) {
 		fclose(fptr);
 		return NULL;
 	}
@@ -99,14 +99,14 @@ CJPEGImage* CReaderBMP::ReadBmpImage(LPCTSTR strFileName, bool& bOutOfMemory) {
 
 	int bytesPerPixel = infoheader.bits/8;
 	int paddedWidth = Helpers::DoPadding(infoheader.width*bytesPerPixel, 4);
-	int fileSizeBytes = infoheader.height*paddedWidth;
-	if (fileSizeBytes <= 0 || fileSizeBytes > MAX_BMP_FILE_SIZE) {
+	long long fileSizeBytes = (long long)infoheader.height*paddedWidth;
+	if (fileSizeBytes <= 0 || fileSizeBytes > (long long)MAX_BMP_FILE_SIZE) {
 		fclose(fptr);
-		bOutOfMemory = fileSizeBytes > MAX_BMP_FILE_SIZE;
+		bOutOfMemory = fileSizeBytes > (long long)MAX_BMP_FILE_SIZE;
 		return NULL; // corrupt or manipulated header
 	}
 
-	uint8* pDest = new(std::nothrow) uint8[fileSizeBytes];
+	uint8* pDest = new(std::nothrow) uint8[(size_t)fileSizeBytes];
 	if (pDest == NULL) {
 		fclose(fptr);
 		bOutOfMemory = true;

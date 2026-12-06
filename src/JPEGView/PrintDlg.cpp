@@ -1,4 +1,4 @@
-#include "StdAfx.h"
+#include "stdafx.h"
 #include "PrintDlg.h"
 #include "NLS.h"
 #include "Helpers.h"
@@ -250,7 +250,7 @@ LRESULT CPrintDlg::OnPaint(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM /*lParam*/, 
 		int yDest = clippedRect.top;
 		int xSize = clippedRect.Width();
 		int ySize = clippedRect.Height();
-		BITMAPINFO bmInfo{ 0 };
+		BITMAPINFO bmInfo{};
 		bmInfo.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
 		bmInfo.bmiHeader.biWidth = xSize;
 		bmInfo.bmiHeader.biHeight = -ySize;
@@ -338,6 +338,8 @@ LRESULT CPrintDlg::OnLButtonDown(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM lParam
 			break;
 		case CPrintDlg::Handle_Image:
 			m_startOffset = m_offset;
+			break;
+		case CPrintDlg::Handle_None:
 			break;
 		}
 		InvalidateRect(GetPaperPaintBoundingBox());
@@ -785,6 +787,8 @@ CRect CPrintDlg::Align(const CSize& size, const CRect& rect, CPrintParameters::H
 	CPrintParameters::VerticalAlignment verticalAlignment) {
 	int xOffset = 0, yOffset = 0;
 	switch (horizontalAlignment) {
+	case CPrintParameters::HA_Left:
+		break;
 	case CPrintParameters::HA_Center:
 		xOffset = (rect.Width() - size.cx) / 2;
 		break;
@@ -793,10 +797,12 @@ CRect CPrintDlg::Align(const CSize& size, const CRect& rect, CPrintParameters::H
 		break;
 	}
 	switch (verticalAlignment) {
+	case CPrintParameters::VA_Top:
+		break;
 	case CPrintParameters::VA_Center:
 		yOffset = (rect.Height() - size.cy) / 2;
 		break;
-	case CPrintParameters::HA_Right:
+	case CPrintParameters::VA_Bottom:
 		yOffset = rect.Height() - size.cy;
 		break;
 	}
@@ -905,6 +911,8 @@ bool CPrintDlg::SetMarginCursor(int x, int y) {
 	case Handle_Image:
 		::SetCursor(::LoadCursor(NULL, IDC_SIZEALL));
 		return true;
+	case Handle_None:
+		break;
 	}
 	return false;
 }
@@ -978,6 +986,8 @@ void CPrintDlg::PerformDragging(int x, int y) {
 		case Handle_Image:
 			m_offset = m_startOffset + delta;
 			break;
+		case Handle_None:
+			break;
 		}
 
 		m_blockUpdate = false;
@@ -1014,7 +1024,7 @@ void CPrintDlg::SetBottomMargin(double maxMargin, double startDrag, const CPoint
 }
 
 void CPrintDlg::Validate() {
-	if (m_paperSizes == NULL || m_pDeviceMode == NULL && m_hPrinterDC == NULL) {
+	if (m_paperSizes == NULL || (m_pDeviceMode == NULL && m_hPrinterDC == NULL)) {
 		m_btnPrint.EnableWindow(FALSE);
 		return;
 	}

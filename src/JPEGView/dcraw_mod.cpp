@@ -8,7 +8,7 @@
 #define NODEPS
 #define DJGPP
 
-#pragma warning(disable:4305 4244 4996 4146 4804)
+#pragma warning(disable:4305 4244 4996 4146 4804 4706)
 
 /*
    dcraw.c -- Dave Coffin's raw photo decoder
@@ -274,7 +274,7 @@ int CLASS fcol (int row, int col)
 
 #ifndef __GLIBC__
 char *my_memmem (char *haystack, size_t haystacklen,
-	      char *needle, size_t needlelen)
+	      const char *needle, size_t needlelen)
 {
   char *c;
   for (c = haystack; c <= haystack + haystacklen - needlelen; c++)
@@ -646,7 +646,7 @@ unsigned CLASS getbithuff (int nbits, ushort *huff)
   if (nbits < 0)
     return bitbuf = vbits = reset = 0;
   if (nbits == 0 || vbits < 0) return 0;
-  while (!reset && vbits < nbits && (c = fgetc(ifp)) != EOF &&
+  while (!reset && vbits < nbits && (c = fgetc(ifp)) != (unsigned)EOF &&
     !(reset = zero_after_ff && c == 0xff && fgetc(ifp))) {
     bitbuf = (bitbuf << 8) + (uchar) c;
     vbits += 8;
@@ -789,7 +789,7 @@ int CLASS canon_has_lowbits()
 
   tseek (ifp, 0, SEEK_SET);
   tread (test, 1, sizeof test, ifp);
-  for (i=540; i < sizeof test - 1; i++)
+  for (i=540; i < (int)(sizeof test - 1); i++)
     if (test[i] == 0xff) {
       if (test[i+1]) return 1;
       ret=0;
@@ -1053,12 +1053,13 @@ void CLASS canon_sraw_load_raw()
   ip = (short (*)[4]) image;
   rp = ip[0];
   for (row=0; row < height; row++, ip+=width) {
-    if (row & (jh.sraw >> 1))
+    if (row & (jh.sraw >> 1)) {
       for (col=0; col < width; col+=2)
 	for (c=1; c < 3; c++)
 	  if (row == height-1)
 	       ip[col][c] =  ip[col-width][c];
 	  else ip[col][c] = (ip[col-width][c] + ip[col+width][c] + 1) >> 1;
+    }
     for (col=1; col < width; col+=2)
       for (c=1; c < 3; c++)
 	if (col == width-1)
@@ -1082,7 +1083,7 @@ void CLASS canon_sraw_load_raw()
       pix[2] = rp[0] + rp[1];
       pix[1] = rp[0] + ((-778*rp[1] - (rp[2] << 11)) >> 12);
     }
-    FORC3 rp[c] = CLIP(pix[c] * sraw_mul[c] >> 10);
+    FORC3 ((ushort *)rp)[c] = (ushort)CLIP(pix[c] * sraw_mul[c] >> 10);
   }
   ljpeg_end (&jh);
   maximum = 0x3fff;
@@ -1373,7 +1374,7 @@ void CLASS nikon_3700()
   tseek (ifp, 3072, SEEK_SET);
   tread (dp, 1, 24, ifp);
   bits = (dp[8] & 3) << 4 | (dp[20] & 3);
-  for (i=0; i < sizeof table / sizeof *table; i++)
+  for (i=0; i < (int)(sizeof table / sizeof *table); i++)
     if (bits == table[i].bits) {
       strcpy (make,  table[i].make );
       strcpy (model, table[i].model);
@@ -1390,7 +1391,7 @@ int CLASS minolta_z2()
 
   tseek (ifp, -(long)sizeof tail, SEEK_END);
   tread (tail, 1, sizeof tail, ifp);
-  for (nz=i=0; i < sizeof tail; i++)
+  for (nz=i=0; i < (int)(sizeof tail); i++)
     if (tail[i]) nz++;
   return nz > 20;
 }
@@ -2338,13 +2339,13 @@ void CLASS kodak_radc_load_raw()
     for (c=pt[i-2]; c <= pt[i]; c++)
       curve[c] = (float)
 	(c-pt[i-2]) / (pt[i]-pt[i-2]) * (pt[i+1]-pt[i-1]) + pt[i-1] + 0.5;
-  for (s=i=0; i < sizeof src; i+=2)
+  for (s=i=0; i < (int)(sizeof src); i+=2)
     FORC(256 >> src[i])
       ((ushort *)huff)[s++] = src[i] << 8 | (uchar) src[i+1];
   s = kodak_cbpp == 243 ? 2 : 3;
   FORC(256) huff[18][c] = (8-s) << 8 | c >> s << s | 1 << (s-1);
   getbits(-1);
-  for (i=0; i < sizeof(buf)/sizeof(short); i++)
+  for (i=0; i < (int)(sizeof(buf)/sizeof(short)); i++)
     ((short *)buf)[i] = 2048;
   for (row=0; row < height; row+=4) {
     FORC3 mul[c] = getbits(6);
@@ -2353,7 +2354,7 @@ void CLASS kodak_radc_load_raw()
       s = val > 65564 ? 10:12;
       x = ~(-1 << (s-1));
       val <<= 12-s;
-      for (i=0; i < sizeof(buf[0])/sizeof(short); i++)
+      for (i=0; i < (int)(sizeof(buf[0])/sizeof(short)); i++)
 	((short *)buf[c])[i] = (((short *)buf[c])[i] * val + x) >> s;
       last[c] = mul[c];
       for (r=0; r <= !c; r++) {
@@ -5087,7 +5088,7 @@ void CLASS median_filter()
 	for (k=0, i = -width; i <= width; i += width)
 	  for (j = i-1; j <= i+1; j++)
 	    med[k++] = pix[j][3] - pix[j][1];
-	for (i=0; i < sizeof opt; i+=2)
+	for (i=0; i < (int)(sizeof opt); i+=2)
 	  if     (med[opt[i]] > med[opt[i+1]])
 	    SWAP (med[opt[i]] , med[opt[i+1]]);
 	pix[0][c] = CLIP(med[4] + pix[0][1]);
@@ -5400,7 +5401,7 @@ nf: order = 0x4949;
       if (tag == 0x1c) tag = 0x1017;
     }
     if (tag == 0x1d)
-      while ((c = fgetc(ifp)) && c != EOF)
+      while ((c = fgetc(ifp)) && c != (unsigned)EOF)
 	serial = serial*10 + (isdigit(c) ? c - '0' : c % 10);
     if (tag == 0x29 && type == 1) {
       c = wbi < 18 ? "012347800000005896"[wbi]-'0' : 0;
@@ -5594,9 +5595,11 @@ void CLASS parse_exif (int base)
       case 34855:  iso_speed = get2();			break;
       case 36867:
       case 36868:  get_timestamp(0);			break;
-      case 37377:  if ((expo = -getreal(type)) < 128)
+      case 37377:  if ((expo = -getreal(type)) < 128) {
 		     tiff_ifd[tiff_nifds-1].shutter =
-		     shutter = pow (2, expo);		break;
+		     shutter = pow (2, expo);
+		   }
+		   break;
       case 37378:  aperture = pow (2, getreal(type)/2);	break;
       case 37386:  focal_len = getreal(type);		break;
       case 37500:  parse_makernote (base, 0);		break;
@@ -6400,8 +6403,10 @@ void CLASS apply_tiff()
 	  load_raw = &CLASS unpacked_load_raw;
 	  load_flags = 4;
 	  order = 0x4d4d;
-	} else
-	  load_raw = &CLASS nikon_load_raw;			break;
+	} else {
+	  load_raw = &CLASS nikon_load_raw;
+	}
+	break;
       case 65535:
 	load_raw = &CLASS pentax_load_raw;			break;
       case 65000:
@@ -6750,7 +6755,7 @@ void CLASS parse_sinar_ia()
 
 void CLASS parse_phase_one (int base)
 {
-  unsigned entries, tag, type, len, data, save, i, c;
+  unsigned entries, tag, len, data, save, i, c;
   float romm_cam[3][3];
   char *cp;
 
@@ -6763,7 +6768,7 @@ void CLASS parse_phase_one (int base)
   get4();
   while (entries--) {
     tag  = get4();
-    type = get4();
+    get4(); /* type */
     len  = get4();
     data = get4();
     save = ftell(ifp);
@@ -6951,7 +6956,10 @@ void CLASS parse_crx (int end)
 	base = ftell(ifp);
 	order = get2();
 	tseek (ifp, 6, SEEK_CUR);
-	tag & 1 ? parse_tiff_ifd (base) : parse_exif (base);
+	if (tag & 1)
+	  parse_tiff_ifd (base);
+	else
+	  parse_exif (base);
 	order = 0x4d4d;
 	break;
       case 0x746b6864:				/* tkhd */
@@ -7090,7 +7098,7 @@ void CLASS parse_redcine()
   if (get4() != i || get4() != 0x52454f42) {
     fprintf (stderr,_("%s: Tail is missing, parsing from head...\n"), ifname);
     tseek (ifp, 0, SEEK_SET);
-    while ((len = get4()) != EOF) {
+    while ((len = get4()) != (unsigned)EOF) {
       if (get4() == 0x52454456)
 	if (is_raw++ == shot_select)
 	  data_offset = ftello(ifp) - 8;
@@ -8364,7 +8372,7 @@ void CLASS adobe_coeff (const char *cam_make, const char *cam_model)
   int i, j;
 
   sprintf (name, "%s %s", cam_make, cam_model);
-  for (i=0; i < sizeof table / sizeof *table; i++)
+  for (i=0; i < (int)(sizeof table / sizeof *table); i++)
     if (!strncmp (name, table[i].prefix, strlen(table[i].prefix))) {
       if (table[i].black)   black   = table[i].black;
       if (table[i].maximum) maximum = table[i].maximum;
@@ -8619,8 +8627,9 @@ void CLASS identify()
     unsigned fsize;
     ushort rw, rh;
     uchar lm, tm, rm, bm, lf, cf, max, flags;
-    char make[10], model[20];
-    ushort offset;
+    char make[10];
+    char model[20] = {};
+    ushort offset = 0;
   } table[] = {
     {   786432,1024, 768, 0, 0, 0, 0, 0,0x94,0,0,"AVT","F-080C" },
     {  1447680,1392,1040, 0, 0, 0, 0, 0,0x94,0,0,"AVT","F-145C" },
@@ -8813,7 +8822,7 @@ void CLASS identify()
     parse_fuji (get4());
     if (thumb_offset > 120) {
       tseek (ifp, 120, SEEK_SET);
-      is_raw += (i = get4()) && 1;
+      if ((i = get4()) != 0) is_raw++;
       if (is_raw == 2 && shot_select)
 	parse_fuji (i);
     }
@@ -8902,7 +8911,7 @@ void CLASS identify()
   else if (!memcmp (head,"CI",2))
     parse_cine();
   if (make[0] == 0)
-    for (zero_fsize=i=0; i < sizeof table / sizeof *table; i++)
+    for (zero_fsize=i=0; i < (int)(sizeof table / sizeof *table); i++)
       if (fsize >= 0 && (unsigned)fsize == table[i].fsize) {
 	strcpy (make,  table[i].make );
 	strcpy (model, table[i].model);
@@ -8953,7 +8962,7 @@ void CLASS identify()
     } else is_raw = 0;
   }
 
-  for (i=0; i < sizeof corp / sizeof *corp; i++)
+  for (i=0; i < (int)(sizeof corp / sizeof *corp); i++)
     if (strcasestr (make, corp[i]))	/* Simplify company names */
 	    strcpy (make, corp[i]);
   if ((!strcmp(make,"Kodak") || !strcmp(make,"Leica")) &&
@@ -9019,7 +9028,7 @@ void CLASS identify()
   if (!strcmp(make,"Canon") && !fsize && tiff_bps != 15) {
     if (!load_raw)
       load_raw = &CLASS lossless_jpeg_load_raw;
-    for (i=0; i < sizeof canon / sizeof *canon; i++)
+    for (i=0; i < (int)(sizeof canon / sizeof *canon); i++)
       if (raw_width == canon[i][0] && raw_height == canon[i][1]) {
 	width  = raw_width - (left_margin = canon[i][2]);
 	height = raw_height - (top_margin = canon[i][3]);
@@ -9036,16 +9045,16 @@ void CLASS identify()
       top_margin = 16;
     }
   }
-  for (i=0; i < sizeof unique / sizeof *unique; i++)
+  for (i=0; i < (int)(sizeof unique / sizeof *unique); i++)
     if (unique_id == 0x80000000 + unique[i].id) {
       adobe_coeff ("Canon", unique[i].model);
       if (model[4] == 'K' && strlen(model) == 8)
 	strcpy (model, unique[i].model);
     }
-  for (i=0; i < sizeof sonique / sizeof *sonique; i++)
+  for (i=0; i < (int)(sizeof sonique / sizeof *sonique); i++)
     if (unique_id == sonique[i].id)
       strcpy (model, sonique[i].model);
-  for (i=0; i < sizeof panalias / sizeof *panalias; i++)
+  for (i=0; i < (int)(sizeof panalias / sizeof *panalias); i++)
     if (panalias[i][0] == '@') orig = panalias[i]+1;
     else if (!strcmp(model,panalias[i]))
       adobe_coeff ("Panasonic", orig);
@@ -9472,7 +9481,7 @@ konica_400z:
     }
     zero_is_bad = 1;
     if ((height += 12) > raw_height) height = raw_height;
-    for (i=0; i < sizeof pana / sizeof *pana; i++)
+    for (i=0; i < (int)(sizeof pana / sizeof *pana); i++)
       if (raw_width == pana[i][0] && raw_height == pana[i][1]) {
 	left_margin = pana[i][2];
 	 top_margin = pana[i][3];

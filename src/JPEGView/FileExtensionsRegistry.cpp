@@ -1,4 +1,4 @@
-#include "StdAfx.h"
+#include "stdafx.h"
 #include "FileExtensionsRegistry.h"
 #include "Helpers.h"
 #include "SettingsProvider.h"
@@ -394,7 +394,7 @@ static RegResult ResetPermissionsForRegistryKey(LPCTSTR subKeyRelativeToHKCU)
 	}
 
 	// Obtain DACL information.
-	ACL_SIZE_INFORMATION asi{ 0 };
+	ACL_SIZE_INFORMATION asi{};
 	if (pACL != NULL && !::GetAclInformation(pACL, (LPVOID)&asi, (DWORD)sizeof(ACL_SIZE_INFORMATION), AclSizeInformation)) {
 		return Reg_ErrorChangeDACL;
 	}
@@ -426,7 +426,7 @@ static RegResult ResetPermissionsForRegistryKey(LPCTSTR subKeyRelativeToHKCU)
 					if (::GetAce(pACL, i, (LPVOID*)&pace))
 					{
 						// Build the new ACL but exclude the access denied ACEs
-						if (!pace->Header.AceType == ACCESS_DENIED_ACE_TYPE) {
+						if (pace->Header.AceType != ACCESS_DENIED_ACE_TYPE) {
 							::AddAce(pDacl, ACL_REVISION, MAXDWORD, pace, ((PACE_HEADER)pace)->AceSize);
 						}
 					}
