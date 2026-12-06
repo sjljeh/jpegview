@@ -73,73 +73,140 @@ LRESULT CFileExtensionsDlg::OnCancelDialog(WORD /*wNotifyCode*/, WORD /*wID*/, H
 	return 0;
 }
 
+static int SplitExtensionList(WCHAR* buff, WCHAR* extensions[], int nMaxExtensions) {
+	extensions[0] = buff;
+	int nNumExtensions = 1;
+	int index = 0;
+	while (buff[index] != 0 && nNumExtensions < nMaxExtensions) {
+		if (buff[index] == L';') {
+			buff[index] = 0;
+			extensions[nNumExtensions++] = &(buff[index + 1]);
+		}
+		index++;
+	}
+	return nNumExtensions;
+}
+
+void CFileExtensionsDlg::ClassifyRowExtensions(WCHAR* const extensions[], int nNumExtensions, bool bIsSelected, int oldSelectionState,
+	std::list<CString>& endingsToRegister, std::list<CString>& endingsToUnregister, std::list<CString>& endingsCantUnregister) {
+	if (!bIsSelected && oldSelectionState == 2) {
+		for (int j = 0; j < nNumExtensions; j++) {
+			bool bRegisteredInHKLM = false;
+			m_pRegistry->CheckIfOpenedByJPEGView(extensions[j], bRegisteredInHKLM);
+			if (bRegisteredInHKLM) {
+				endingsCantUnregister.push_back(CString(extensions[j]));
+			} else {
+				endingsToUnregister.push_back(CString(extensions[j]));
+			}
+		}
+	} else if (!bIsSelected && oldSelectionState != 0) {
+		for (int j = 0; j < nNumExtensions; j++) {
+			bool bRegisteredInHKLM = false;
+			if (m_pRegistry->CheckIfOpenedByJPEGView(extensions[j], bRegisteredInHKLM)) {
+				endingsToUnregister.push_back(CString(extensions[j]));
+			}
+		}
+	} else if (bIsSelected && oldSelectionState == 0) {
+		for (int j = 0; j < nNumExtensions; j++) {
+			bool bRegisteredInHKLM = false;
+			if (!m_pRegistry->CheckIfOpenedByJPEGView(extensions[j], bRegisteredInHKLM)) {
+				endingsToRegister.push_back(CString(extensions[j]));
+			}
+		}
+	}
+}
+
+void CFileExtensionsDlg::CollectExtensionChanges(std::list<CString>& endingsToRegister, std::list<CString>& endingsToUnregister,
+	std::list<CString>& endingsCantUnregister) {
+	int numItems = m_lvFileExtensions.GetItemCount();
+	for (int i = 0; i < numItems; i++) {
+		WCHAR buff[48];
+		m_lvFileExtensions.GetItemText(i, 0, buff, 48);
+
+		WCHAR* extensions[4];
+		int nNumExtensions = SplitExtensionList(buff, extensions, 4);
+		bool bIsSelected = (m_lvFileExtensions.GetCheckState(i) != FALSE);
+		int oldSelectionState = (int)m_lvFileExtensions.GetItemData(i);
+		ClassifyRowExtensions(extensions, nNumExtensions, bIsSelected, oldSelectionState,
+			endingsToRegister, endingsToUnregister, endingsCantUnregister);
+	}
+}
+
+bool CFileExtensionsDlg::ConfirmCantUnregisterHKLM(const std::list<CString>& endingsCantUnregister) {
+	if (endingsCantUnregister.empty()) {
+		return true;
+	}
+	CString sText = CNLS::GetString(L"The following file extensions cannot be unregistered because they have been registered in the 'local machine' registry area.");
+	sText += L"\n";
+	sText += CNLS::GetString(L"Registering or unregistering file extensions in this registry area requires administrator privileges and cannot be done in JPEGView.");
+	for (std::list<CString>::const_iterator it = endingsCantUnregister.begin(); it != endingsCantUnregister.end(); ++it) {
+		sText += L"\n";
+		sText += *it;
+	}
+	sText += L"\n";
+	sText += CNLS::GetString(L"Press 'OK' to continue with registration or 'Cancel' to abort all registrations.");
+	return MessageBox(sText, CNLS::GetString(L"Unregistering not possible"), MB_OKCANCEL | MB_ICONINFORMATION) != IDCANCEL;
+}
+
+void CFileExtensionsDlg::ApplyExtensionOperations(const std::list<CString>& endings, bool bRegister, std::list<CString>& secondTry,
+	CString& sChangeDACLRequiredEndings, CString& sProtectedByWindowsEndings, CString& sFailedEndings) {
+	for (std::list<CString>::const_iterator it = endings.begin(); it != endings.end(); ++it) {
+		RegResult result = bRegister ? m_pRegistry->RegisterFileExtension(*it, false) : m_pRegistry->UnregisterFileExtension(*it, false);
+		if (result == Reg_WarningNeedsChangeDACL) {
+			sChangeDACLRequiredEndings += L"\n";
+			sChangeDACLRequiredEndings += *it;
+			secondTry.push_back(*it);
+		} else if (result == Reg_ErrorProtectedByHash) {
+			sProtectedByWindowsEndings += L"\n";
+			sProtectedByWindowsEndings += *it;
+		} else if (result != Reg_Success) {
+			sFailedEndings += L"\n";
+			sFailedEndings += *it;
+		}
+	}
+}
+
+bool CFileExtensionsDlg::RetryWithChangeDACL(const std::list<CString>& endings, bool bRegister, CString& sFailedEndings) {
+	for (std::list<CString>::const_iterator it = endings.begin(); it != endings.end(); ++it) {
+		RegResult result = bRegister ? m_pRegistry->RegisterFileExtension(*it, true) : m_pRegistry->UnregisterFileExtension(*it, true);
+		if (result == Reg_ErrorNeedsWriteDACLRights) {
+			if (::MessageBox(m_hWnd, CNLS::GetString(L"Insufficient rights to change the privilege (DACL) on the registry entry. Continue?"), CNLS::GetString(L"Error"), MB_YESNO | MB_ICONERROR) == IDNO) {
+				return false;
+			}
+		} else if (result != Reg_Success) {
+			sFailedEndings += L"\n";
+			sFailedEndings += *it;
+		}
+	}
+	return true;
+}
+
+void CFileExtensionsDlg::ShowProtectedExtensionsWarning(const CString& sProtectedByWindowsEndings) {
+	if (sProtectedByWindowsEndings.GetLength() <= 0) {
+		return;
+	}
+	CString msg(CNLS::GetString(L"The following image extensions are protected by the operating system."));
+	msg += L"\n";
+	msg += sProtectedByWindowsEndings;
+	msg += L"\n\n";
+	msg += CNLS::GetString(L"Windows 8 (and above) blocks JPEGView from changing the default program for these file extensions.");
+	msg += L"\n";
+	msg += CNLS::GetString(L"Use the 'Default Programs' configuration dialog from the operating system instead.");
+	msg += L"\n";
+	msg += CNLS::GetString(L"Alternatively, right-click an image file of the given type in Windows Explorer and select 'Open with... > Choose default program'");
+	::MessageBox(m_hWnd, msg, CNLS::GetString(L"Warning"), MB_OK | MB_ICONWARNING);
+}
+
 LRESULT CFileExtensionsDlg::OnOK(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/) {
 	std::list<CString> endingsToRegister;
 	std::list<CString> endingsToUnregister;
 	std::list<CString> endingsCantUnregister;
 
-	int numItems = m_lvFileExtensions.GetItemCount();
-	for (int i = 0; i < numItems; i++) {
-		WCHAR buff[48];
-		m_lvFileExtensions.GetItemText(i, 0, (LPWSTR)&buff, 48);
-		
-		WCHAR* extensions[4];
-		WCHAR* pStart = (WCHAR*)buff;
-		extensions[0] = pStart;
-		int nNumExtensions = 1;
-		int index = 0;
-		while (buff[index] != 0 && nNumExtensions < 4) {
-			if (buff[index] == L';') {
-				buff[index] = 0;
-				pStart = &(buff[index + 1]);
-				extensions[nNumExtensions++] = pStart;
-			}
-			index++;
-		}
-
-		bool bIsSelected = m_lvFileExtensions.GetCheckState(i);
-		int oldSelectionState = (int)m_lvFileExtensions.GetItemData(i);
-		if (!bIsSelected && oldSelectionState == 2) {
-			for (int j = 0; j < nNumExtensions; j++) {
-				bool bRegisteredInHKLM;
-				m_pRegistry->CheckIfOpenedByJPEGView(extensions[j], bRegisteredInHKLM);
-				if (bRegisteredInHKLM) {
-					endingsCantUnregister.push_back(CString(extensions[j]));
-				} else {
-					endingsToUnregister.push_back(CString(extensions[j]));
-				}
-			}
-		} else if (!bIsSelected && (oldSelectionState != 0)) {
-			for (int j = 0; j < nNumExtensions; j++) {
-				bool bRegisteredInHKLM;
-				if (m_pRegistry->CheckIfOpenedByJPEGView(extensions[j], bRegisteredInHKLM)) {
-					endingsToUnregister.push_back(CString(extensions[j]));
-				}
-			}
-		} else if (bIsSelected && (oldSelectionState == 0)) {
-			for (int j = 0; j < nNumExtensions; j++) {
-				bool bRegisteredInHKLM;
-				if (!m_pRegistry->CheckIfOpenedByJPEGView(extensions[j], bRegisteredInHKLM)) {
-					endingsToRegister.push_back(CString(extensions[j]));
-				}
-			}
-		}
-	}
+	CollectExtensionChanges(endingsToRegister, endingsToUnregister, endingsCantUnregister);
 
 	// Warn for file extensions that cannot be unregistered because they are written in HKLM registry area
-	if (endingsCantUnregister.size() > 0) {
-		CString sText = CNLS::GetString(L"The following file extensions cannot be unregistered because they have been registered in the 'local machine' registry area.");
-		sText += L"\n";
-		sText += CNLS::GetString(L"Registering or unregistering file extensions in this registry area requires administrator privileges and cannot be done in JPEGView.");
-		for (std::list<CString>::const_iterator it = endingsCantUnregister.begin(); it != endingsCantUnregister.end(); ++it) {
-			sText += L"\n";
-			sText += *it;
-		}
-		sText += L"\n";
-		sText += CNLS::GetString(L"Press 'OK' to continue with registration or 'Cancel' to abort all registrations.");
-		if (MessageBox(sText, CNLS::GetString(L"Unregistering not possible"), MB_OKCANCEL | MB_ICONINFORMATION) == IDCANCEL) {
-			return 0;
-		}
+	if (!ConfirmCantUnregisterHKLM(endingsCantUnregister)) {
+		return 0;
 	}
 
 	// make sure JPEGView is registered in HKEY_CURRENT_USER\Software\Classes\Applications
@@ -155,76 +222,19 @@ LRESULT CFileExtensionsDlg::OnOK(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWnd
 	std::list<CString> endingsToRegisterSecondTry;
 	std::list<CString> endingsToUnregisterSecondTry;
 
-	// Register new file extensions
-	for (std::list<CString>::const_iterator it = endingsToRegister.begin(); it != endingsToRegister.end(); ++it) {
-		RegResult result = m_pRegistry->RegisterFileExtension(*it, false);
-		if (result == Reg_WarningNeedsChangeDACL) {
-			sChangeDACLRequiredEndings += L"\n";
-			sChangeDACLRequiredEndings += *it;
-			endingsToRegisterSecondTry.push_back(*it);
-		} else if (result == Reg_ErrorProtectedByHash) {
-			sProtectedByWindowsEndings += L"\n";
-			sProtectedByWindowsEndings += *it;
-		} else if (result != Reg_Success) {
-			sFailedEndings += L"\n";
-			sFailedEndings += *it;
-		}
-	}
-
-	// Unregister file extensions
-	for (std::list<CString>::const_iterator it = endingsToUnregister.begin(); it != endingsToUnregister.end(); ++it) {
-		RegResult result = m_pRegistry->UnregisterFileExtension(*it, false);
-		if (result == Reg_WarningNeedsChangeDACL) {
-			sChangeDACLRequiredEndings += L"\n";
-			sChangeDACLRequiredEndings += *it;
-			endingsToUnregisterSecondTry.push_back(*it);
-		} else if (result == Reg_ErrorProtectedByHash) {
-			sProtectedByWindowsEndings += L"\n";
-			sProtectedByWindowsEndings += *it;
-		} else if (result != Reg_Success) {
-			sFailedEndings += L"\n";
-			sFailedEndings += *it;
-		}
-	}
+	ApplyExtensionOperations(endingsToRegister, true, endingsToRegisterSecondTry,
+		sChangeDACLRequiredEndings, sProtectedByWindowsEndings, sFailedEndings);
+	ApplyExtensionOperations(endingsToUnregister, false, endingsToUnregisterSecondTry,
+		sChangeDACLRequiredEndings, sProtectedByWindowsEndings, sFailedEndings);
 
 	if (sChangeDACLRequiredEndings.GetLength() > 0) {
-		for (std::list<CString>::const_iterator it = endingsToRegisterSecondTry.begin(); it != endingsToRegisterSecondTry.end(); ++it) {
-			RegResult result = m_pRegistry->RegisterFileExtension(*it, true);
-			if (result == Reg_ErrorNeedsWriteDACLRights) {
-				if (::MessageBox(m_hWnd, CNLS::GetString(L"Insufficient rights to change the privilege (DACL) on the registry entry. Continue?"), CNLS::GetString(L"Error"), MB_YESNO | MB_ICONERROR) == IDNO) {
-					return 0;
-				}
-			} else if (result != Reg_Success) {
-				sFailedEndings += L"\n";
-				sFailedEndings += *it;
-			}
-		}
-
-		for (std::list<CString>::const_iterator it = endingsToUnregisterSecondTry.begin(); it != endingsToUnregisterSecondTry.end(); ++it) {
-			RegResult result = m_pRegistry->UnregisterFileExtension(*it, true);
-			if (result == Reg_ErrorNeedsWriteDACLRights) {
-				if (::MessageBox(m_hWnd, CNLS::GetString(L"Insufficient rights to change the privilege (DACL) on the registry entry. Continue?"), CNLS::GetString(L"Error"), MB_YESNO | MB_ICONERROR) == IDNO) {
-					return 0;
-				}
-			} else if (result != Reg_Success) {
-				sFailedEndings += L"\n";
-				sFailedEndings += *it;
-			}
+		if (!RetryWithChangeDACL(endingsToRegisterSecondTry, true, sFailedEndings) ||
+			!RetryWithChangeDACL(endingsToUnregisterSecondTry, false, sFailedEndings)) {
+			return 0;
 		}
 	}
 
-	if (sProtectedByWindowsEndings.GetLength() > 0) {
-		CString msg(CNLS::GetString(L"The following image extensions are protected by the operating system."));
-		msg += L"\n";
-		msg += sProtectedByWindowsEndings;
-		msg += L"\n\n";
-		msg += CNLS::GetString(L"Windows 8 (and above) blocks JPEGView from changing the default program for these file extensions.");
-		msg += L"\n";
-		msg += CNLS::GetString(L"Use the 'Default Programs' configuration dialog from the operating system instead.");
-		msg += L"\n";
-		msg += CNLS::GetString(L"Alternatively, right-click an image file of the given type in Windows Explorer and select 'Open with... > Choose default program'");
-		::MessageBox(m_hWnd, msg, CNLS::GetString(L"Warning"), MB_OK | MB_ICONWARNING);
-	}
+	ShowProtectedExtensionsWarning(sProtectedByWindowsEndings);
 
 	if (sFailedEndings.GetLength() > 0) {
 		if (!ShowRegistryError(m_hWnd, L"HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\FileExts\\", sFailedEndings)) {

@@ -3,6 +3,10 @@
 #include "PanelController.h"
 
 class CEXIFDisplay;
+class CEXIFReader;
+class CRawMetadata;
+class CFileList;
+class GPSCoordinate;
 
 // Implements functionality of the EXIF display panel
 class CEXIFDisplayCtl : public CPanelController
@@ -31,6 +35,11 @@ private:
 	int m_nFileNameHeight;
 
 	void FillEXIFDataDisplay();
+	void AddFileModificationDate(const CFileList* pFileList);
+	void AddGPSInfo(GPSCoordinate* pLatitude, GPSCoordinate* pLongitude, bool bHasAltitude, double dAltitude);
+	void FillEXIFCameraAndExposure(CEXIFReader* pEXIFReader);
+	void FillEXIFReaderFields(CEXIFReader* pEXIFReader, const CFileList* pFileList, LPCWSTR& sComment);
+	void FillRawMetadataFields(CRawMetadata* pRawMetaData, const CFileList* pFileList);
 	static void OnShowHistogram(void* pContext, int nParameter, CButtonCtrl & sender);
 	static void OnClose(void* pContext, int nParameter, CButtonCtrl & sender);
 };

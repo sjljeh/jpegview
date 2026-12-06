@@ -45,4 +45,13 @@ private:
 	void FillFileExtensionsList();
 	void InsertExtension(LPCWSTR sExtension, LPCWSTR sHint);
 	void InsertExtensions(LPCWSTR sExtensionList, LPCWSTR sHint);
+	void ClassifyRowExtensions(WCHAR* const extensions[], int nNumExtensions, bool bIsSelected, int oldSelectionState,
+		std::list<CString>& endingsToRegister, std::list<CString>& endingsToUnregister, std::list<CString>& endingsCantUnregister);
+	void CollectExtensionChanges(std::list<CString>& endingsToRegister, std::list<CString>& endingsToUnregister,
+		std::list<CString>& endingsCantUnregister);
+	bool ConfirmCantUnregisterHKLM(const std::list<CString>& endingsCantUnregister);
+	void ApplyExtensionOperations(const std::list<CString>& endings, bool bRegister, std::list<CString>& secondTry,
+		CString& sChangeDACLRequiredEndings, CString& sProtectedByWindowsEndings, CString& sFailedEndings);
+	bool RetryWithChangeDACL(const std::list<CString>& endings, bool bRegister, CString& sFailedEndings);
+	void ShowProtectedExtensionsWarning(const CString& sProtectedByWindowsEndings);
 };

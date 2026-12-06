@@ -30,6 +30,8 @@ class CDirectoryWatcher;
 class CUserCommand;
 class CPrintImage;
 class CHelpDlg;
+class CPaintMemDCMgr;
+struct CRectF;
 
 // The main dialog is a full screen modal dialog with no border and no window title.
 // This dialog is the main window of the JPEGView application.
@@ -349,6 +351,8 @@ private:
 	void AdjustGamma(double dFactor);
 	void AdjustContrast(double dInc);
 	void AdjustSharpen(double dInc);
+	void AdjustContrastCorrection(double dInc);
+	void AdjustColorCorrection(double dInc);
 	bool PerformZoom(double dValue, bool bExponent, bool bZoomToMouse, bool bAdjustWindowToImage);
 	void ZoomToSelection();
 	double GetZoomFactorForFitToScreen(bool bFillWithCrop, bool bAllowEnlarge);
@@ -384,4 +388,53 @@ private:
 	void AdjustAnimationFrameTime();
 	void StopAnimation();
 	void ToggleAlwaysOnTop();
+
+	// OnPaint helpers
+	void HandleFirstPaintStartup();
+	void* GetCurrentImageDIB(const CSize& newSize, const CSize& clippedSize, const CPoint& offsetsInImage);
+	void PaintCurrentImage(CPaintDC& dc, CBrush& backBrush, CPaintMemDCMgr& memDCMgr, std::list<CRect>& excludedClippingRects, CRectF& visRectZoomNavigator);
+	void PaintOverlays(CPaintDC& dc, const CRect& imageProcessingArea, const CRectF& visRectZoomNavigator, CPaintMemDCMgr& memDCMgr);
+
+	// OnContextMenu helpers
+	void PopulateContextMenuCheckStates(HMENU hMenuTrackPopup, HMENU hMenuMovie, HMENU hMenuZoom, HMENU hMenuSettings);
+	void PopulateContextMenuImageStates(HMENU hMenuTrackPopup, HMENU hMenuModDate, HMENU hMenuWallpaper);
+	void PopulateContextMenuMovieModeStates(HMENU hMenuTrackPopup);
+	bool CanSetOriginalAsWallpaper();
+
+	// ExecuteCommand helpers
+	bool ExecuteNavigationCommand(int nCommand);
+	bool ExecuteFileOperationCommand(int nCommand);
+	bool ExecuteClipboardAndWallpaperCommand(int nCommand);
+	bool ExecuteZoomAndViewCommand(int nCommand);
+	bool ExecuteWindowModeCommand(int nCommand);
+	bool ExecuteTransformCommand(int nCommand);
+	bool ExecuteImageProcessingCommand(int nCommand);
+	bool ExecuteImageParamAdjustCommand(int nCommand);
+	bool ExecuteCropCommand(int nCommand);
+	bool ExecuteSlideshowCommand(int nCommand);
+	bool ExecuteSettingsAndDBCommand(int nCommand);
+	bool ExecutePanelAndToolCommand(int nCommand);
+	void SaveCurrentImage(int nCommand);
+	void DeleteCurrentFile(int nCommand);
+	void TouchCurrentImage(int nCommand);
+	void SaveCurrentImageToParamDB();
+	void ClearCurrentImageFromParamDB();
+	void ExecuteLosslessTransform(int nCommand);
+	void ToggleLandscapeMode();
+	void ToggleKeepParameters();
+	void ToggleSpanScreens();
+	void SaveWindowRectBeforeFullScreen();
+	void ToggleFullScreenMode();
+	void ToggleWindowBorderless();
+	void HandleDefaultEscape();
+	void SetAutoZoomMode(int nCommand);
+	void PanByCommand(int nCommand);
+
+	// GotoImage helpers
+	void UpdatePlaybackForNavigation(EImagePosition ePos);
+	void AdvanceFileListForTarget(EImagePosition ePos, int& nFrameIndex, int& nReadAheadDirection, bool& bNoWrapAroundEdgeFrame, bool& bCheckIfSameImage);
+	void HandleSameImageNavigation();
+	void PrepareForNewImageLoad(EImagePosition ePos, int nFlags);
+	void LoadTargetImage(EImagePosition ePos, int nFlags, int nFrameIndex, int nReadAheadDirection);
+	void FinalizeGotoImage(EImagePosition ePos, int nFlags);
 };

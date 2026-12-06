@@ -94,6 +94,8 @@ private:
 	CPoint PreserveAspectRatio(CPoint cropStart, CPoint cropEnd, bool adjustWidth, bool bCalculateEnd);
 	void NormalizeCroppingRect();
 	void SetMouseCursor(int nX, int nY);
+	void InitCropModeSubMenu(HMENU hMenuCropMode);
+	void ApplyCropContextMenuResult(int nMenuCmd);
 
 	double GetCropRectAR(void);
 };

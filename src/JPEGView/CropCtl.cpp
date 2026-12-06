@@ -266,6 +266,92 @@ void CCropCtl::AbortCropping() {
 	m_pMainDlg->GetZoomNavigatorCtl()->InvalidateZoomNavigatorRect();
 }
 
+static UINT GetFixedAspectRatioMenuId(CSize ar, CSize userCrop) {
+	struct AspectRatioMenuEntry {
+		int cx;
+		int cy;
+		UINT menuId;
+	};
+	static const AspectRatioMenuEntry kPresets[] = {
+		{ 5, 4, IDM_CROPMODE_5_4 },
+		{ 4, 3, IDM_CROPMODE_4_3 },
+		{ 7, 5, IDM_CROPMODE_7_5 },
+		{ 3, 2, IDM_CROPMODE_3_2 },
+		{ 16, 9, IDM_CROPMODE_16_9 },
+		{ 16, 10, IDM_CROPMODE_16_10 },
+		{ 1, 1, IDM_CROPMODE_1_1 }
+	};
+	for (size_t i = 0; i < sizeof(kPresets) / sizeof(kPresets[0]); i++) {
+		if (ar.cx == kPresets[i].cx && ar.cy == kPresets[i].cy) {
+			return kPresets[i].menuId;
+		}
+	}
+	if (ar.cx == userCrop.cx && ar.cy == userCrop.cy) {
+		return IDM_CROPMODE_USER;
+	}
+	return 0;
+}
+
+void CCropCtl::InitCropModeSubMenu(HMENU hMenuCropMode) {
+	CSize userCrop = CSettingsProvider::This().UserCropAspectRatio();
+
+	// set string to the user configured option
+	CString userCropString;
+	userCropString.Format(L"%d : %d (" + CString(CNLS::GetString(L"user-defined")) + L")", userCrop.cx, userCrop.cy);
+	HelpersGUI::SetMenuTextById(hMenuCropMode, IDM_CROPMODE_USER, userCropString);
+
+	// set string to the actual image AR
+	CString sImageAR;
+#if _MSVC_LANG >= 201703L
+	sImageAR.Format(CString(CNLS::GetString(L"Same as Image")) + L" (%d : %d)", m_sizeImageAspectRatio.cx, m_sizeImageAspectRatio.cy);
+#else
+	sImageAR = CNLS::GetString(L"Same as Image");
+#endif
+	HelpersGUI::SetMenuTextById(hMenuCropMode, IDM_CROPMODE_IMAGE, sImageAR);
+
+	UINT nCheckId = 0;
+	switch (m_eCropMode) {
+		case CM_FixedAspectRatio:
+			nCheckId = GetFixedAspectRatioMenuId(m_sizeCropRectAspectRatio, userCrop);
+			break;
+		case CM_FixedAspectRatioImage:
+			nCheckId = IDM_CROPMODE_IMAGE;
+			break;
+		case CM_FixedSize:
+			nCheckId = IDM_CROPMODE_FIXED_SIZE;
+			break;
+		case CM_Free:
+			nCheckId = IDM_CROPMODE_FREE;
+			break;
+	}
+	if (nCheckId != 0) {
+		::CheckMenuItem(hMenuCropMode, nCheckId, MF_CHECKED);
+	}
+}
+
+void CCropCtl::ApplyCropContextMenuResult(int nMenuCmd) {
+	InvalidateSceenCropRect();
+
+	// Hack: When context menu was canceled by clicking outside of menu, the main window gets a mouse click event and a mouse move event.
+	// This would start another crop what is not desired.
+	if (nMenuCmd == 0) {
+		m_bDontStartCropOnNextClick = true;
+	} else if (nMenuCmd >= IDM_CROPMODE_FREE && nMenuCmd <= IDM_CROPMODE_USER) {
+		m_eHitHandle = HH_Border;
+		float fX = (float)((nMenuCmd == IDM_CROPMODE_FIXED_SIZE) ? m_cropStart.x : m_cropEnd.x);
+		float fY = (float)((nMenuCmd == IDM_CROPMODE_FIXED_SIZE) ? m_cropStart.y : m_cropEnd.y);
+		m_pMainDlg->ImageToScreen(fX, fY);
+		UpdateCroppingRect((int)(fX + 0.5f), (int)(fY + 0.5f), NULL, false);
+		m_pMainDlg->Invalidate(FALSE);
+		m_bDontStartCropOnNextClick = true;
+		m_bDoCropping = false;
+		m_bTrackingMode = true;
+	} else {
+		m_cropEnd = CPoint(INT_MIN, INT_MIN);
+		AbortCropping();
+	}
+}
+
 int CCropCtl::ShowCropContextMenu() {
 	if (m_pMainDlg->GetCurrentImage() == NULL) {
 		AbortCropping();
@@ -285,87 +371,16 @@ int CCropCtl::ShowCropContextMenu() {
 
 		CPoint posMouse = m_pMainDlg->GetMousePos();
 		m_pMainDlg->ClientToScreen(&posMouse);
-		CSettingsProvider& sp = CSettingsProvider::This();
-		CSize userCrop = sp.UserCropAspectRatio();
+		InitCropModeSubMenu(::GetSubMenu(hMenuTrackPopup, nSubMenuPosCropMode));
 
-		HMENU hMenuCropMode = ::GetSubMenu(hMenuTrackPopup, nSubMenuPosCropMode);
-
-		// set string to the user configured option
-		CString userCropString;
-		userCropString.Format(L"%d : %d (" + CString(CNLS::GetString(L"user-defined")) + L")", userCrop.cx, userCrop.cy);
-		HelpersGUI::SetMenuTextById(hMenuCropMode, IDM_CROPMODE_USER, userCropString);
-
-		// set string to the actual image AR
-		CString sImageAR;
-#if _MSVC_LANG >= 201703L
-		sImageAR.Format(CString(CNLS::GetString(L"Same as Image")) + L" (%d : %d)", m_sizeImageAspectRatio.cx, m_sizeImageAspectRatio.cy);
-#else
-		sImageAR = CNLS::GetString(L"Same as Image");
-#endif
-		HelpersGUI::SetMenuTextById(hMenuCropMode, IDM_CROPMODE_IMAGE, sImageAR);
-
-		switch (m_eCropMode)
-		{
-			case CM_FixedAspectRatio:
-				if (m_sizeCropRectAspectRatio.cx == 5 && m_sizeCropRectAspectRatio.cy == 4) {
-					::CheckMenuItem(hMenuCropMode,  IDM_CROPMODE_5_4, MF_CHECKED);
-				} else if (m_sizeCropRectAspectRatio.cx == 4 && m_sizeCropRectAspectRatio.cy == 3) {
-					::CheckMenuItem(hMenuCropMode,  IDM_CROPMODE_4_3, MF_CHECKED);
-				} else if (m_sizeCropRectAspectRatio.cx == 7 && m_sizeCropRectAspectRatio.cy == 5) {
-					::CheckMenuItem(hMenuCropMode,  IDM_CROPMODE_7_5, MF_CHECKED);
-				} else if (m_sizeCropRectAspectRatio.cx == 3 && m_sizeCropRectAspectRatio.cy == 2) {
-					::CheckMenuItem(hMenuCropMode,  IDM_CROPMODE_3_2, MF_CHECKED);
-				} else if (m_sizeCropRectAspectRatio.cx == 16 && m_sizeCropRectAspectRatio.cy == 9) {
-					::CheckMenuItem(hMenuCropMode,  IDM_CROPMODE_16_9, MF_CHECKED);
-				} else if (m_sizeCropRectAspectRatio.cx == 16 && m_sizeCropRectAspectRatio.cy == 10) {
-					::CheckMenuItem(hMenuCropMode,  IDM_CROPMODE_16_10, MF_CHECKED);
-				} else if (m_sizeCropRectAspectRatio.cx == 1 && m_sizeCropRectAspectRatio.cy == 1) {
-					::CheckMenuItem(hMenuCropMode,  IDM_CROPMODE_1_1, MF_CHECKED);
-				} else if (m_sizeCropRectAspectRatio.cx == userCrop.cx && m_sizeCropRectAspectRatio.cy == userCrop.cy) {
-					::CheckMenuItem(hMenuCropMode, IDM_CROPMODE_USER, MF_CHECKED);
-				}
-				break;
-			case CM_FixedAspectRatioImage:
-				::CheckMenuItem(hMenuCropMode, IDM_CROPMODE_IMAGE, MF_CHECKED);
-				break;
-			case CM_FixedSize:
-				::CheckMenuItem(hMenuCropMode,  IDM_CROPMODE_FIXED_SIZE, MF_CHECKED);
-				break;
-			case CM_Free:
-				::CheckMenuItem(hMenuCropMode,  IDM_CROPMODE_FREE, MF_CHECKED);
-				break;
-		}
 		nMenuCmd = m_pMainDlg->TrackPopupMenu(posMouse, hMenuTrackPopup);
-
 		if (m_bCropping) {
 			m_pMainDlg->ExecuteCommand(nMenuCmd);
 		}
-
 		::DestroyMenu(hMenu);
 	}
 
-	InvalidateSceenCropRect();
-
-	// Hack: When context menu was canceled by clicking outside of menu, the main window gets a mouse click event and a mouse move event.
-	// This would start another crop what is not desired.
-	if (nMenuCmd == 0) {
-		m_bDontStartCropOnNextClick = true;
-	} else if (nMenuCmd >= IDM_CROPMODE_FREE && nMenuCmd <= IDM_CROPMODE_USER) {
-		m_eHitHandle = HH_Border;
-		float fX = (float)((nMenuCmd == IDM_CROPMODE_FIXED_SIZE) ? m_cropStart.x : m_cropEnd.x);
-		float fY = (float)((nMenuCmd == IDM_CROPMODE_FIXED_SIZE) ? m_cropStart.y : m_cropEnd.y);
-		m_pMainDlg->ImageToScreen(fX, fY);
-		UpdateCroppingRect((int)(fX + 0.5f), (int)(fY + 0.5f), NULL, false);
-		m_pMainDlg->Invalidate(FALSE);
-		m_bDontStartCropOnNextClick = true;
-		m_bDoCropping = false;
-		m_bTrackingMode = true;
-		return nMenuCmd;
-	} else {
-		m_cropEnd = CPoint(INT_MIN, INT_MIN);
-		AbortCropping();
-	}
-
+	ApplyCropContextMenuResult(nMenuCmd);
 	return nMenuCmd;
 }
 
