@@ -36,3 +36,7 @@ ipch/
 *.cachefile
 *.VC.db
 *.VC.VC.opendb
+
+# CMake build directories
+build/
+out/
