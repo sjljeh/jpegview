@@ -4,11 +4,11 @@
 #include "JPEGImage.h"
 #include "EXIFDisplayCtl.h"
 #include "EXIFDisplay.h"
+#include "EXIFHelpers.h"
 #include "RawMetadata.h"
 #include "SettingsProvider.h"
 #include "HelpersGUI.h"
 #include "NLS.h"
-#include <string>
 
 static int GetFileNameHeight(HDC dc)
 {
@@ -18,44 +18,212 @@ static int GetFileNameHeight(HDC dc)
     return size.cy;
 }
 
-static CString CreateGPSString(GPSCoordinate* latitude,
-                               GPSCoordinate* longitude)
+static void FormatWithThousands(CString& sOut, __int64 nValue)
 {
-    CString sGPS;
-    sGPS.Format(L"%.0f° %.0f' %.0f'' %s / %.0f° %.0f' %.0f'' %s",
-                latitude->Degrees, latitude->Minutes, latitude->Seconds,
-                latitude->GetReference(), longitude->Degrees,
-                longitude->Minutes, longitude->Seconds,
-                longitude->GetReference());
-    return sGPS;
+    CString sDigits;
+    sDigits.Format(L"%lld", nValue);
+    int nLen = sDigits.GetLength();
+    if (nLen <= 3)
+    {
+        sOut = sDigits;
+        return;
+    }
+    sOut.Empty();
+    int nFirstGroup = nLen % 3;
+    if (nFirstGroup == 0)
+    {
+        nFirstGroup = 3;
+    }
+    sOut = sDigits.Left(nFirstGroup);
+    for (int i = nFirstGroup; i < nLen; i += 3)
+    {
+        sOut += L',';
+        sOut += sDigits.Mid(i, 3);
+    }
 }
 
-static CString CreateGPSURL(GPSCoordinate* latitude, GPSCoordinate* longitude)
+static void FormatFileSize(CString& sOut, __int64 nBytes)
 {
-    double lng = longitude->Degrees + longitude->Minutes / 60 +
-                 longitude->Seconds / (60 * 60);
-    if (_wcsicmp(longitude->GetReference(), L"W") == 0)
+    if (nBytes < 0)
     {
-        lng = -lng;
+        sOut.Empty();
+        return;
     }
-
-    double lat = latitude->Degrees + latitude->Minutes / 60 +
-                 latitude->Seconds / (60 * 60);
-    if (_wcsicmp(latitude->GetReference(), L"S") == 0)
+    if (nBytes < 1024)
     {
-        lat = -lat;
+        sOut.Format(L"%lld B", nBytes);
+        return;
     }
+    CString sExact;
+    FormatWithThousands(sExact, nBytes);
+    if (nBytes < 1024LL * 1024LL)
+    {
+        double dKB = (double)nBytes / 1024.0;
+        sOut.Format(L"%.1f KB (%s B)", dKB, (LPCWSTR)sExact);
+    }
+    else if (nBytes < 1024LL * 1024LL * 1024LL)
+    {
+        double dMB = (double)nBytes / (1024.0 * 1024.0);
+        sOut.Format(L"%.2f MB (%s B)", dMB, (LPCWSTR)sExact);
+    }
+    else
+    {
+        double dGB = (double)nBytes / (1024.0 * 1024.0 * 1024.0);
+        sOut.Format(L"%.2f GB (%s B)", dGB, (LPCWSTR)sExact);
+    }
+}
 
-    CString mapProvider = CSettingsProvider::This().GPSMapProvider();
+static void FormatDimensions(CString& sOut, int nWidth, int nHeight)
+{
+    double dMegapixels = ((double)nWidth * (double)nHeight) / 1000000.0;
+    if (dMegapixels >= 0.1)
+    {
+        sOut.Format(L"%d x %d (%.1f MP)", nWidth, nHeight, dMegapixels);
+    }
+    else
+    {
+        sOut.Format(L"%d x %d", nWidth, nHeight);
+    }
+}
 
-    CString sLat, sLng;
-    sLat.Format(L"%.5f", lat);
-    sLng.Format(L"%.5f", lng);
+static LPCWSTR GetImageFormatName(EImageFormat eFormat)
+{
+    switch (eFormat)
+    {
+        case IF_JPEG:
+            return L"JPEG";
+        case IF_JPEG_Embedded:
+            return L"JPEG (embedded)";
+        case IF_WindowsBMP:
+            return L"BMP";
+        case IF_PNG:
+            return L"PNG";
+        case IF_GIF:
+            return L"GIF";
+        case IF_TIFF:
+            return L"TIFF";
+        case IF_WEBP:
+            return L"WebP";
+        case IF_JXL:
+            return L"JPEG XL";
+        case IF_HEIF:
+            return L"HEIF";
+        case IF_AVIF:
+            return L"AVIF";
+        case IF_QOI:
+            return L"QOI";
+        case IF_PSD:
+            return L"PSD";
+        case IF_WIC:
+            return L"WIC";
+        case IF_CameraRAW:
+            return L"Camera RAW";
+        case IF_TGA:
+            return L"TGA";
+        case IF_CLIPBOARD:
+            return L"Clipboard";
+        default:
+            return L"Unknown";
+    }
+}
 
-    mapProvider.Replace(L"{lat}", sLat);
-    mapProvider.Replace(L"{lng}", sLng);
+static LPCWSTR GetJPEGChromoSamplingName(TJSAMP eSampling)
+{
+    switch (eSampling)
+    {
+        case TJSAMP_444:
+            return L"4:4:4";
+        case TJSAMP_422:
+            return L"4:2:2";
+        case TJSAMP_420:
+            return L"4:2:0";
+        case TJSAMP_GRAY:
+            return L"Grayscale";
+        case TJSAMP_440:
+            return L"4:4:0";
+        case TJSAMP_411:
+            return L"4:1:1";
+        default:
+            return NULL;
+    }
+}
 
-    return mapProvider;
+static void FormatImageFormatLine(CString& sOut, CJPEGImage* pImage)
+{
+    EImageFormat eFormat = pImage->GetImageFormat();
+    sOut = GetImageFormatName(eFormat);
+
+    CString sDetails;
+    int nBpp = pImage->GetBitsPerPixel();
+    if (nBpp > 0)
+    {
+        sDetails.Format(L"%d bpp", nBpp);
+    }
+    if (eFormat == IF_JPEG)
+    {
+        LPCWSTR sSampling =
+            GetJPEGChromoSamplingName(pImage->GetJPEGChromoSampling());
+        if (sSampling != NULL)
+        {
+            if (!sDetails.IsEmpty())
+            {
+                sDetails += L", ";
+            }
+            sDetails += sSampling;
+        }
+    }
+    if (pImage->NumberOfFrames() > 1)
+    {
+        CString sFrames;
+        sFrames.Format(L"%d/%d %s", pImage->FrameIndex() + 1,
+                       pImage->NumberOfFrames(), CNLS::GetString(L"frames"));
+        if (!sDetails.IsEmpty())
+        {
+            sDetails += L", ";
+        }
+        sDetails += sFrames;
+    }
+    if (!sDetails.IsEmpty())
+    {
+        sOut += L" (";
+        sOut += sDetails;
+        sOut += L")";
+    }
+}
+
+static void BuildLensDisplayString(CString& sOut,
+                                   LPCWSTR sLensMake,
+                                   LPCWSTR sLensModel)
+{
+    bool bHasMake = (sLensMake != NULL && sLensMake[0] != 0);
+    bool bHasModel = (sLensModel != NULL && sLensModel[0] != 0);
+    if (!bHasMake && !bHasModel)
+    {
+        sOut.Empty();
+        return;
+    }
+    if (!bHasMake)
+    {
+        sOut = sLensModel;
+        return;
+    }
+    if (!bHasModel)
+    {
+        sOut = sLensMake;
+        return;
+    }
+    CString sMakeLower(sLensMake);
+    CString sModelLower(sLensModel);
+    sMakeLower.MakeLower();
+    sModelLower.MakeLower();
+    if (sModelLower.Find(sMakeLower) != -1)
+    {
+        sOut = sLensModel;
+    }
+    else
+    {
+        sOut = CString(sLensMake) + L" " + sLensModel;
+    }
 }
 
 CEXIFDisplayCtl::CEXIFDisplayCtl(CMainDlg* pMainDlg, CPanel* pImageProcPanel)
@@ -139,6 +307,47 @@ static bool IsNullOrWhitespace(LPCWSTR sText)
     return true;
 }
 
+void CEXIFDisplayCtl::AddImageSummaryFields(const CFileList* pFileList)
+{
+    CString sDimensions;
+    FormatDimensions(sDimensions, CurrentImage()->OrigWidth(),
+                     CurrentImage()->OrigHeight());
+    m_pEXIFDisplay->AddLine(CNLS::GetString(L"Dimensions:"), sDimensions);
+
+    if (!CurrentImage()->IsClipboardImage() && pFileList != NULL)
+    {
+        __int64 nFileSize = pFileList->CurrentFileSize();
+        if (nFileSize >= 0)
+        {
+            CString sFileSize;
+            FormatFileSize(sFileSize, nFileSize);
+            m_pEXIFDisplay->AddLine(CNLS::GetString(L"File size:"), sFileSize);
+        }
+    }
+
+    CString sFormat;
+    FormatImageFormatLine(sFormat, CurrentImage());
+    m_pEXIFDisplay->AddLine(CNLS::GetString(L"Format:"), sFormat);
+
+    LPCWSTR sICCProfile = CurrentImage()->GetICCProfileName();
+    if (sICCProfile != NULL && sICCProfile[0] != 0)
+    {
+        m_pEXIFDisplay->AddLine(CNLS::GetString(L"Color profile:"),
+                                sICCProfile);
+    }
+    else if (!CurrentImage()->IsClipboardImage())
+    {
+        CEXIFReader* pEXIFReader = CurrentImage()->GetEXIFReader();
+        if (pEXIFReader != NULL && pEXIFReader->GetColorSpacePresent())
+        {
+            LPCWSTR sCS = (pEXIFReader->GetColorSpace() == 1)
+                              ? L"sRGB (EXIF)"
+                              : L"Adobe RGB (EXIF)";
+            m_pEXIFDisplay->AddLine(CNLS::GetString(L"Color profile:"), sCS);
+        }
+    }
+}
+
 void CEXIFDisplayCtl::AddFileModificationDate(const CFileList* pFileList)
 {
     const FILETIME* pFileTime = pFileList->CurrentModificationTime();
@@ -154,9 +363,11 @@ void CEXIFDisplayCtl::AddGPSInfo(GPSCoordinate* pLatitude,
                                  bool bHasAltitude,
                                  double dAltitude)
 {
-    CString sGPSLocation = CreateGPSString(pLatitude, pLongitude);
-    m_pEXIFDisplay->SetGPSLocation(sGPSLocation,
-                                   CreateGPSURL(pLatitude, pLongitude));
+    CString sGPSLocation;
+    EXIFHelpers::FormatGPSCoordinates(sGPSLocation, pLatitude, pLongitude);
+    CString sGPSURL;
+    EXIFHelpers::BuildGPSMapURL(sGPSURL, pLatitude, pLongitude);
+    m_pEXIFDisplay->SetGPSLocation(sGPSLocation, sGPSURL);
     m_pEXIFDisplay->AddLine(CNLS::GetString(L"Location:"), sGPSLocation, true);
     if (bHasAltitude)
     {
@@ -172,15 +383,89 @@ void CEXIFDisplayCtl::FillEXIFCameraAndExposure(CEXIFReader* pEXIFReader)
         m_pEXIFDisplay->AddLine(CNLS::GetString(L"Camera model:"),
                                 pEXIFReader->GetCameraModel());
     }
+    if (pEXIFReader->GetLensModelPresent() || pEXIFReader->GetLensMakePresent())
+    {
+        CString sLens;
+        BuildLensDisplayString(sLens, pEXIFReader->GetLensMake(),
+                               pEXIFReader->GetLensModel());
+        if (!sLens.IsEmpty())
+        {
+            m_pEXIFDisplay->AddLine(CNLS::GetString(L"Lens:"), sLens);
+        }
+    }
+    if (pEXIFReader->GetFocalLengthPresent() ||
+        pEXIFReader->GetFocalLength35mmPresent())
+    {
+        CString sFocal;
+        if (pEXIFReader->GetFocalLengthPresent() &&
+            pEXIFReader->GetFocalLength35mmPresent())
+        {
+            sFocal.Format(L"%.1f mm (%d mm eq.)", pEXIFReader->GetFocalLength(),
+                          pEXIFReader->GetFocalLength35mm());
+        }
+        else if (pEXIFReader->GetFocalLengthPresent())
+        {
+            sFocal.Format(L"%.1f mm", pEXIFReader->GetFocalLength());
+        }
+        else
+        {
+            sFocal.Format(L"%d mm (35mm eq.)",
+                          pEXIFReader->GetFocalLength35mm());
+        }
+        m_pEXIFDisplay->AddLine(CNLS::GetString(L"Focal length:"), sFocal);
+    }
     if (pEXIFReader->GetExposureTimePresent())
     {
         m_pEXIFDisplay->AddLine(CNLS::GetString(L"Exposure time (s):"),
                                 pEXIFReader->GetExposureTime());
     }
+    if (pEXIFReader->GetFNumberPresent())
+    {
+        CString sFNumber;
+        sFNumber.Format(L"f/%.1f", pEXIFReader->GetFNumber());
+        m_pEXIFDisplay->AddLine(CNLS::GetString(L"F-Number:"), sFNumber);
+    }
+    if (pEXIFReader->GetISOSpeedPresent())
+    {
+        m_pEXIFDisplay->AddLine(CNLS::GetString(L"ISO Speed:"),
+                                (int)pEXIFReader->GetISOSpeed());
+    }
     if (pEXIFReader->GetExposureBiasPresent())
     {
-        m_pEXIFDisplay->AddLine(CNLS::GetString(L"Exposure bias (EV):"),
-                                pEXIFReader->GetExposureBias(), 2);
+        double dBias = pEXIFReader->GetExposureBias();
+        CString sBias;
+        sBias.Format(dBias >= 0.005 ? L"+%.2f" : L"%.2f", dBias);
+        m_pEXIFDisplay->AddLine(CNLS::GetString(L"Exposure bias (EV):"), sBias);
+    }
+    if (pEXIFReader->GetExposureProgramPresent())
+    {
+        LPCWSTR sProg = CEXIFReader::GetExposureProgramString(
+            pEXIFReader->GetExposureProgram());
+        if (sProg != NULL)
+        {
+            m_pEXIFDisplay->AddLine(CNLS::GetString(L"Exposure program:"),
+                                    CNLS::GetString(sProg));
+        }
+    }
+    if (pEXIFReader->GetMeteringModePresent())
+    {
+        LPCWSTR sMeter =
+            CEXIFReader::GetMeteringModeString(pEXIFReader->GetMeteringMode());
+        if (sMeter != NULL)
+        {
+            m_pEXIFDisplay->AddLine(CNLS::GetString(L"Metering mode:"),
+                                    CNLS::GetString(sMeter));
+        }
+    }
+    if (pEXIFReader->GetWhiteBalancePresent())
+    {
+        LPCWSTR sWB =
+            CEXIFReader::GetWhiteBalanceString(pEXIFReader->GetWhiteBalance());
+        if (sWB != NULL)
+        {
+            m_pEXIFDisplay->AddLine(CNLS::GetString(L"White balance:"),
+                                    CNLS::GetString(sWB));
+        }
     }
     if (pEXIFReader->GetFlashFiredPresent())
     {
@@ -189,25 +474,64 @@ void CEXIFDisplayCtl::FillEXIFCameraAndExposure(CEXIFReader* pEXIFReader)
                                     ? CNLS::GetString(L"yes")
                                     : CNLS::GetString(L"no"));
     }
-    if (pEXIFReader->GetFocalLengthPresent())
-    {
-        m_pEXIFDisplay->AddLine(CNLS::GetString(L"Focal length (mm):"),
-                                pEXIFReader->GetFocalLength(), 1);
-    }
-    if (pEXIFReader->GetFNumberPresent())
-    {
-        m_pEXIFDisplay->AddLine(CNLS::GetString(L"F-Number:"),
-                                pEXIFReader->GetFNumber(), 1);
-    }
-    if (pEXIFReader->GetISOSpeedPresent())
-    {
-        m_pEXIFDisplay->AddLine(CNLS::GetString(L"ISO Speed:"),
-                                (int)pEXIFReader->GetISOSpeed());
-    }
     if (pEXIFReader->GetSoftwarePresent())
     {
         m_pEXIFDisplay->AddLine(CNLS::GetString(L"Software:"),
                                 pEXIFReader->GetSoftware());
+    }
+}
+
+void CEXIFDisplayCtl::FillEXIFMetadataTextFields(CEXIFReader* pEXIFReader,
+                                                 LPCWSTR sActiveComment)
+{
+    if (pEXIFReader->GetArtistPresent())
+    {
+        m_pEXIFDisplay->AddLine(CNLS::GetString(L"Author:"),
+                                pEXIFReader->GetArtist());
+    }
+    else if (pEXIFReader->GetXPAuthorPresent())
+    {
+        m_pEXIFDisplay->AddLine(CNLS::GetString(L"Author:"),
+                                pEXIFReader->GetXPAuthor());
+    }
+    if (pEXIFReader->GetCopyrightPresent())
+    {
+        m_pEXIFDisplay->AddLine(CNLS::GetString(L"Copyright:"),
+                                pEXIFReader->GetCopyright());
+    }
+    if (pEXIFReader->GetXPTitlePresent())
+    {
+        LPCWSTR sTitle = pEXIFReader->GetXPTitle();
+        if (sActiveComment == NULL || wcscmp(sTitle, sActiveComment) != 0)
+        {
+            m_pEXIFDisplay->AddLine(CNLS::GetString(L"Title:"), sTitle);
+        }
+    }
+    if (pEXIFReader->GetXPSubjectPresent())
+    {
+        LPCWSTR sSubject = pEXIFReader->GetXPSubject();
+        bool bSameAsTitle = pEXIFReader->GetXPTitlePresent() &&
+                            wcscmp(sSubject, pEXIFReader->GetXPTitle()) == 0;
+        bool bSameAsComment =
+            sActiveComment != NULL && wcscmp(sSubject, sActiveComment) == 0;
+        if (!bSameAsTitle && !bSameAsComment)
+        {
+            m_pEXIFDisplay->AddLine(CNLS::GetString(L"Subject:"), sSubject);
+        }
+    }
+    if (pEXIFReader->GetXPKeywordsPresent())
+    {
+        m_pEXIFDisplay->AddLine(CNLS::GetString(L"Keywords:"),
+                                pEXIFReader->GetXPKeywords());
+    }
+    if (CSettingsProvider::This().ShowJPEGComments() &&
+        pEXIFReader->GetXPCommentPresent())
+    {
+        LPCWSTR sXPComment = pEXIFReader->GetXPComment();
+        if (sActiveComment != NULL && wcscmp(sXPComment, sActiveComment) != 0)
+        {
+            m_pEXIFDisplay->AddLine(CNLS::GetString(L"Comment:"), sXPComment);
+        }
     }
 }
 
@@ -219,6 +543,10 @@ void CEXIFDisplayCtl::FillEXIFReaderFields(CEXIFReader* pEXIFReader,
     if (IsNullOrWhitespace(sComment))
     {
         sComment = pEXIFReader->GetImageDescription();
+    }
+    if (IsNullOrWhitespace(sComment))
+    {
+        sComment = pEXIFReader->GetXPComment();
     }
     if (pEXIFReader->GetAcquisitionTimePresent())
     {
@@ -241,6 +569,7 @@ void CEXIFDisplayCtl::FillEXIFReaderFields(CEXIFReader* pEXIFReader,
             pEXIFReader->IsGPSAltitudePresent(), pEXIFReader->GetGPSAltitude());
     }
     FillEXIFCameraAndExposure(pEXIFReader);
+    FillEXIFMetadataTextFields(pEXIFReader, sComment);
 }
 
 void CEXIFDisplayCtl::FillRawMetadataFields(CRawMetadata* pRawMetaData,
@@ -285,13 +614,15 @@ void CEXIFDisplayCtl::FillRawMetadataFields(CRawMetadata* pRawMetaData,
     }
     if (pRawMetaData->GetFocalLength() > 0.0)
     {
-        m_pEXIFDisplay->AddLine(CNLS::GetString(L"Focal length (mm):"),
-                                pRawMetaData->GetFocalLength(), 1);
+        CString sFocal;
+        sFocal.Format(L"%.1f mm", pRawMetaData->GetFocalLength());
+        m_pEXIFDisplay->AddLine(CNLS::GetString(L"Focal length:"), sFocal);
     }
     if (pRawMetaData->GetAperture() > 0.0)
     {
-        m_pEXIFDisplay->AddLine(CNLS::GetString(L"F-Number:"),
-                                pRawMetaData->GetAperture(), 1);
+        CString sFNumber;
+        sFNumber.Format(L"f/%.1f", pRawMetaData->GetAperture());
+        m_pEXIFDisplay->AddLine(CNLS::GetString(L"F-Number:"), sFNumber);
     }
     if (pRawMetaData->GetIsoSpeed() > 0.0)
     {
@@ -323,10 +654,7 @@ void CEXIFDisplayCtl::FillEXIFDataDisplay()
     LPCWSTR sComment = NULL;
     m_pEXIFDisplay->AddPrefix(sPrefix);
     m_pEXIFDisplay->AddTitle(sFileTitle);
-    m_pEXIFDisplay->AddLine(CNLS::GetString(L"Image width:"),
-                            CurrentImage()->OrigWidth());
-    m_pEXIFDisplay->AddLine(CNLS::GetString(L"Image height:"),
-                            CurrentImage()->OrigHeight());
+    AddImageSummaryFields(pFileList);
     if (!CurrentImage()->IsClipboardImage())
     {
         CEXIFReader* pEXIFReader = CurrentImage()->GetEXIFReader();

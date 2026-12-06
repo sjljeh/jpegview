@@ -131,6 +131,8 @@ public:
     LPCWSTR CurrentDirectory() const;
     // Modification time of current file
     const FILETIME* CurrentModificationTime() const;
+    // File size in bytes of current file, or -1 if none
+    __int64 CurrentFileSize() const;
     // Get the n-next file, does not change the internal state
     LPCWSTR PeekNextPrev(int nIndex, bool bForward, bool bToggle);
     // Number of files in file list (for current directory)

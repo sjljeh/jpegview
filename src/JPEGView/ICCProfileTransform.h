@@ -37,6 +37,18 @@ public:
 
     static void* CreateLabTransform(PixelFormat format);
 
+    // Extracts the human-readable description string (e.g. "Display P3",
+    // "Adobe RGB (1998)") from an ICC profile buffer using Little-CMS.
+    static bool GetProfileDescription(const void* profile,
+                                      unsigned int size,
+                                      CString& sDescriptionOut);
+
+    // Per-thread tracking of the last ICC profile description encountered
+    // during image decoding (covers all format wrappers and cached animations).
+    static void ClearLastProfileDescription();
+    static void SetLastProfileDescription(LPCWSTR sDescription);
+    static bool GetLastProfileDescription(CString& sDescriptionOut);
+
 private:
     static void* sRGBProfile;
 };

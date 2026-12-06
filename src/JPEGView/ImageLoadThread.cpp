@@ -287,6 +287,36 @@ static CJPEGImage* ConvertGDIPlusBitmapToJPEGImage(Gdiplus::Bitmap* pBitmap,
                 bmRect.Width, bmRect.Height, pDIB, pEXIFData, 4, nJPEGHash,
                 eImageFormat, eImageFormat == IF_GIF && nFrameCount > 1,
                 nFrameIndex, nFrameCount, nFrameTimeMs);
+            int nGdiBpp = (int)Gdiplus::GetPixelFormatSize(pixelFormat);
+            if (nGdiBpp > 0)
+            {
+                pJPEGImage->SetBitsPerPixel(nGdiBpp);
+            }
+            UINT nIccPropSize =
+                pBitmap->GetPropertyItemSize(PropertyTagICCProfile);
+            if (nIccPropSize > (UINT)sizeof(PropertyItem) &&
+                nIccPropSize <= 16U * 1024U * 1024U)
+            {
+                char* pPropBuf = new (std::nothrow) char[nIccPropSize];
+                if (pPropBuf != NULL)
+                {
+                    PropertyItem* pProp = (PropertyItem*)pPropBuf;
+                    if (pBitmap->GetPropertyItem(PropertyTagICCProfile,
+                                                 nIccPropSize,
+                                                 pProp) == Gdiplus::Ok &&
+                        pProp->value != NULL && pProp->length > 0)
+                    {
+                        CString sICCName;
+                        if (ICCProfileTransform::GetProfileDescription(
+                                pProp->value, (unsigned int)pProp->length,
+                                sICCName))
+                        {
+                            pJPEGImage->SetICCProfileName(sICCName);
+                        }
+                    }
+                    delete[] pPropBuf;
+                }
+            }
         }
         pBitmapToUse->UnlockBits(&bmData);
     }
@@ -415,6 +445,7 @@ void CImageLoadThread::ProcessRequest(CRequestBase& request)
 
     CRequest& rq = (CRequest&)request;
     double dStartTime = Helpers::GetExactTickCount();
+    ICCProfileTransform::ClearLastProfileDescription();
     // Get image format and read the image
     switch (GetImageFormat(rq.FileName))
     {
@@ -479,6 +510,14 @@ void CImageLoadThread::ProcessRequest(CRequestBase& request)
     // then process the image if read was successful
     if (rq.Image != NULL)
     {
+        if (rq.Image->GetICCProfileName()[0] == 0)
+        {
+            CString sICCProfileName;
+            if (ICCProfileTransform::GetLastProfileDescription(sICCProfileName))
+            {
+                rq.Image->SetICCProfileName(sICCProfileName);
+            }
+        }
         rq.Image->SetLoadTickCount(Helpers::GetExactTickCount() - dStartTime);
         if (!ProcessImageAfterLoad(&rq))
         {
@@ -905,15 +944,24 @@ static void ApplyJPEGICCProfile(const void* pBuffer,
                                 int nFileSize,
                                 void* pPixelData,
                                 int nWidth,
-                                int nHeight)
+                                int nHeight,
+                                bool bApplyTransform)
 {
-    if (!CSettingsProvider::This().UseEmbeddedColorProfiles())
-    {
-        return;
-    }
     std::vector<unsigned char> iccProfile;
     if (!ExtractJPEGICCProfile(pBuffer, nFileSize, iccProfile))
     {
+        return;
+    }
+    if (!bApplyTransform ||
+        !CSettingsProvider::This().UseEmbeddedColorProfiles())
+    {
+        CString sProfileName;
+        if (ICCProfileTransform::GetProfileDescription(
+                iccProfile.data(), (unsigned int)iccProfile.size(),
+                sProfileName))
+        {
+            ICCProfileTransform::SetLastProfileDescription(sProfileName);
+        }
         return;
     }
     void* transform = ICCProfileTransform::CreateTransform(
@@ -971,11 +1019,8 @@ void CImageLoadThread::DecodeJPEGWithTurboJpeg(CRequest* request,
     // Color and b/w JPEG is supported
     if (pPixelData != NULL && (nBPP == 3 || nBPP == 1))
     {
-        if (nBPP == 3)
-        {
-            ApplyJPEGICCProfile(pBuffer, nFileSize, pPixelData, nWidth,
-                                nHeight);
-        }
+        ApplyJPEGICCProfile(pBuffer, nFileSize, pPixelData, nWidth, nHeight,
+                            nBPP == 3);
         request->Image =
             new CJPEGImage(nWidth, nHeight, pPixelData,
                            Helpers::FindEXIFBlock(pBuffer, nFileSize), nBPP,

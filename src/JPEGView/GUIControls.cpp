@@ -427,6 +427,32 @@ CURLCtrl::CURLCtrl(CPanel* pPanel,
     m_outlineText = outlineText;
     m_highlightOnMouseOver = true;
     m_handCursorSet = false;
+    m_hUnderlineFont = NULL;
+}
+
+CURLCtrl::~CURLCtrl()
+{
+    if (m_hUnderlineFont != NULL)
+    {
+        ::DeleteObject(m_hUnderlineFont);
+        m_hUnderlineFont = NULL;
+    }
+}
+
+void CURLCtrl::CreateUnderlineFont(CDC& dc)
+{
+    if (m_hUnderlineFont == NULL)
+    {
+        HelpersGUI::SelectDefaultGUIFont(dc);
+        HFONT hCurFont = (HFONT)::GetCurrentObject(dc, OBJ_FONT);
+        LOGFONT logFont{};
+        if (hCurFont != NULL &&
+            ::GetObject(hCurFont, sizeof(LOGFONT), &logFont) != 0)
+        {
+            logFont.lfUnderline = TRUE;
+            m_hUnderlineFont = ::CreateFontIndirect(&logFont);
+        }
+    }
 }
 
 void CURLCtrl::SetURL(LPCWSTR sURL)
@@ -474,9 +500,31 @@ bool CURLCtrl::MouseCursorCaptured()
 
 void CURLCtrl::Draw(CDC& dc, CRect position, bool bBlack)
 {
-    if (m_outlineText || !bBlack)
+    if (bBlack && !m_outlineText)
     {
-        CTextCtrl::Draw(dc, position, bBlack);
+        return;
+    }
+    CreateUnderlineFont(dc);
+    HFONT hOldFont = (HFONT)::GetCurrentObject(dc, OBJ_FONT);
+    if (m_hUnderlineFont != NULL)
+    {
+        dc.SelectFont(m_hUnderlineFont);
+    }
+    else
+    {
+        HelpersGUI::SelectDefaultGUIFont(dc);
+    }
+    dc.SetBkMode(TRANSPARENT);
+    dc.SetTextColor(bBlack         ? RGB(0, 0, 0)
+                    : m_bHighlight ? CSettingsProvider::This().ColorHighlight()
+                                   : RGB(120, 200, 255));
+    LPCWSTR sText = GetText();
+    unsigned int nFlags =
+        DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX;
+    dc.DrawText(sText, (int)wcslen(sText), &position, nFlags);
+    if (hOldFont != NULL)
+    {
+        dc.SelectFont(hOldFont);
     }
 }
 

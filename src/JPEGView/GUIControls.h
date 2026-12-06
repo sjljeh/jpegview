@@ -341,6 +341,7 @@ public:
              LPCWSTR sURL,
              bool outlineText,
              void* pContext = NULL);
+    ~CURLCtrl();
     void SetURL(LPCWSTR sURL);
 
 public:
@@ -353,7 +354,9 @@ private:
     CString m_sURL;
     bool m_handCursorSet;
     bool m_outlineText;
+    HFONT m_hUnderlineFont;
 
+    void CreateUnderlineFont(CDC& dc);
     void NavigateToURL();
 };
 

@@ -1975,6 +1975,42 @@ void CMainDlg::PopulateContextMenuMovieModeStates(HMENU hMenuTrackPopup)
     }
 }
 
+static void InsertGPSContextMenuItem(HMENU hMenu,
+                                     CJPEGImage* pImage,
+                                     CKeyMap* pKeyMap)
+{
+    if (!EXIFHelpers::HasGPSCoordinates(pImage))
+    {
+        return;
+    }
+    int nInsertPos = -1;
+    int nCount = ::GetMenuItemCount(hMenu);
+    for (int i = 0; i < nCount; i++)
+    {
+        if (::GetMenuItemID(hMenu, i) == (UINT)IDM_SHOW_FILEINFO)
+        {
+            nInsertPos = i + 1;
+            break;
+        }
+    }
+    if (nInsertPos < 0)
+    {
+        return;
+    }
+    CString sMenuText(CNLS::GetString(L"Open GPS location on map"));
+    if (pKeyMap != NULL)
+    {
+        CString sShortcut = pKeyMap->GetKeyStringForCommand(IDM_OPEN_GPS_MAP);
+        if (!sShortcut.IsEmpty())
+        {
+            sMenuText += L'\t';
+            sMenuText += sShortcut;
+        }
+    }
+    ::InsertMenu(hMenu, (UINT)nInsertPos, MF_BYPOSITION | MF_STRING,
+                 IDM_OPEN_GPS_MAP, sMenuText);
+}
+
 LRESULT CMainDlg::OnContextMenu(UINT /*uMsg*/,
                                 WPARAM /*wParam*/,
                                 LPARAM lParam,
@@ -2022,6 +2058,7 @@ LRESULT CMainDlg::OnContextMenu(UINT /*uMsg*/,
         ::DeleteMenu(hMenuTrackPopup, SUBMENU_POS_OPENWITH, MF_BYPOSITION);
     }
     PopulateContextMenuMovieModeStates(hMenuTrackPopup);
+    InsertGPSContextMenuItem(hMenuTrackPopup, m_pCurrentImage, m_pKeyMap);
 
     int nMenuCmd = TrackPopupMenu(CPoint(nX, nY), hMenuTrackPopup);
     ExecuteCommand(nMenuCmd);
@@ -3385,6 +3422,12 @@ bool CMainDlg::ExecutePanelAndToolCommand(int nCommand)
             m_pEXIFDisplayCtl->SetActive(!m_pEXIFDisplayCtl->IsActive());
             m_pNavPanelCtl->GetNavPanel()->GetBtnShowInfo()->SetActive(
                 m_pEXIFDisplayCtl->IsActive());
+            return true;
+        case IDM_OPEN_GPS_MAP:
+            if (EXIFHelpers::HasGPSCoordinates(m_pCurrentImage))
+            {
+                EXIFHelpers::OpenGPSMapForImage(m_hWnd, m_pCurrentImage);
+            }
             return true;
         case IDM_SHOW_FILENAME:
             m_bShowFileName = !m_bShowFileName;

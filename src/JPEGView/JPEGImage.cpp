@@ -138,6 +138,7 @@ CJPEGImage::CJPEGImage(int nWidth,
     : m_rotationParams{0}, m_fColorCorrectionFactorsNull{0}
 {
     InitOriginalPixels(nWidth, nHeight, pPixels, nChannels);
+    m_nBitsPerPixel = (nChannels == 1) ? 8 : (nChannels * 8);
     InitEXIFData(pEXIFData, eImageFormat);
 
     m_pRawMetadata = pRawMetadata;

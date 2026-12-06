@@ -41,12 +41,15 @@ private:
     int m_nFileNameHeight;
 
     void FillEXIFDataDisplay();
+    void AddImageSummaryFields(const CFileList* pFileList);
     void AddFileModificationDate(const CFileList* pFileList);
     void AddGPSInfo(GPSCoordinate* pLatitude,
                     GPSCoordinate* pLongitude,
                     bool bHasAltitude,
                     double dAltitude);
     void FillEXIFCameraAndExposure(CEXIFReader* pEXIFReader);
+    void FillEXIFMetadataTextFields(CEXIFReader* pEXIFReader,
+                                    LPCWSTR sActiveComment);
     void FillEXIFReaderFields(CEXIFReader* pEXIFReader,
                               const CFileList* pFileList,
                               LPCWSTR& sComment);

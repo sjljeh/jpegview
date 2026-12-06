@@ -95,6 +95,42 @@ public:
     {
         return m_sSoftware;
     }
+    LPCWSTR GetArtist()
+    {
+        return m_sArtist;
+    }
+    LPCWSTR GetCopyright()
+    {
+        return m_sCopyright;
+    }
+    LPCWSTR GetLensMake()
+    {
+        return m_sLensMake;
+    }
+    LPCWSTR GetLensModel()
+    {
+        return m_sLensModel;
+    }
+    LPCWSTR GetXPTitle()
+    {
+        return m_sXPTitle;
+    }
+    LPCWSTR GetXPComment()
+    {
+        return m_sXPComment;
+    }
+    LPCWSTR GetXPAuthor()
+    {
+        return m_sXPAuthor;
+    }
+    LPCWSTR GetXPKeywords()
+    {
+        return m_sXPKeywords;
+    }
+    LPCWSTR GetXPSubject()
+    {
+        return m_sXPSubject;
+    }
     bool GetCameraModelPresent()
     {
         return !m_sModel.IsEmpty();
@@ -102,6 +138,42 @@ public:
     bool GetSoftwarePresent()
     {
         return !m_sSoftware.IsEmpty();
+    }
+    bool GetArtistPresent()
+    {
+        return !m_sArtist.IsEmpty();
+    }
+    bool GetCopyrightPresent()
+    {
+        return !m_sCopyright.IsEmpty();
+    }
+    bool GetLensMakePresent()
+    {
+        return !m_sLensMake.IsEmpty();
+    }
+    bool GetLensModelPresent()
+    {
+        return !m_sLensModel.IsEmpty();
+    }
+    bool GetXPTitlePresent()
+    {
+        return !m_sXPTitle.IsEmpty();
+    }
+    bool GetXPCommentPresent()
+    {
+        return !m_sXPComment.IsEmpty();
+    }
+    bool GetXPAuthorPresent()
+    {
+        return !m_sXPAuthor.IsEmpty();
+    }
+    bool GetXPKeywordsPresent()
+    {
+        return !m_sXPKeywords.IsEmpty();
+    }
+    bool GetXPSubjectPresent()
+    {
+        return !m_sXPSubject.IsEmpty();
     }
     // Date-time the picture was taken
     const SYSTEMTIME& GetAcquisitionTime()
@@ -156,6 +228,54 @@ public:
     bool GetFocalLengthPresent()
     {
         return m_dFocalLength != UNKNOWN_DOUBLE_VALUE;
+    }
+    // 35mm equivalent focal length (mm)
+    int GetFocalLength35mm()
+    {
+        return m_nFocalLength35mm;
+    }
+    bool GetFocalLength35mmPresent()
+    {
+        return m_nFocalLength35mm > 0;
+    }
+    // Metering mode (EXIF tag 0x9207)
+    int GetMeteringMode()
+    {
+        return m_nMeteringMode;
+    }
+    bool GetMeteringModePresent()
+    {
+        return GetMeteringModeString(m_nMeteringMode) != NULL;
+    }
+    static LPCWSTR GetMeteringModeString(int nMeteringMode);
+    // White balance (EXIF tag 0xA403)
+    int GetWhiteBalance()
+    {
+        return m_nWhiteBalance;
+    }
+    bool GetWhiteBalancePresent()
+    {
+        return GetWhiteBalanceString(m_nWhiteBalance) != NULL;
+    }
+    static LPCWSTR GetWhiteBalanceString(int nWhiteBalance);
+    // Exposure program (EXIF tag 0x8822)
+    int GetExposureProgram()
+    {
+        return m_nExposureProgram;
+    }
+    bool GetExposureProgramPresent()
+    {
+        return GetExposureProgramString(m_nExposureProgram) != NULL;
+    }
+    static LPCWSTR GetExposureProgramString(int nExposureProgram);
+    // Color space (EXIF tag 0xA001: 1=sRGB, 2=Adobe RGB)
+    int GetColorSpace()
+    {
+        return m_nColorSpace;
+    }
+    bool GetColorSpacePresent()
+    {
+        return m_nColorSpace == 1 || m_nColorSpace == 2;
     }
     // F-Number
     double GetFNumber()
@@ -250,6 +370,15 @@ private:
     CString m_sUserComment;
     CString m_sImageDescription;
     CString m_sSoftware;
+    CString m_sArtist;
+    CString m_sCopyright;
+    CString m_sLensMake;
+    CString m_sLensModel;
+    CString m_sXPTitle;
+    CString m_sXPComment;
+    CString m_sXPAuthor;
+    CString m_sXPKeywords;
+    CString m_sXPSubject;
     SYSTEMTIME m_acqDate;
     SYSTEMTIME m_dateTime;
     Rational m_exposureTime;
@@ -257,6 +386,11 @@ private:
     bool m_bFlashFired;
     bool m_bFlashFlagPresent;
     double m_dFocalLength;
+    int m_nFocalLength35mm;
+    int m_nMeteringMode;
+    int m_nWhiteBalance;
+    int m_nExposureProgram;
+    int m_nColorSpace;
     double m_dFNumber;
     int m_nISOSpeed;
     int m_nImageOrientation;

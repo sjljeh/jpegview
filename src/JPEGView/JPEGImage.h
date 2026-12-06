@@ -612,6 +612,29 @@ public:
         return m_sJPEGComment;
     }
 
+    // Sets and gets the embedded ICC color profile description string
+    void SetICCProfileName(LPCWSTR sProfileName)
+    {
+        m_sICCProfileName = (sProfileName != NULL) ? sProfileName : L"";
+    }
+    LPCWSTR GetICCProfileName() const
+    {
+        return m_sICCProfileName;
+    }
+
+    // Sets and gets the source image bit depth (bits per pixel)
+    void SetBitsPerPixel(int nBitsPerPixel)
+    {
+        if (nBitsPerPixel > 0)
+        {
+            m_nBitsPerPixel = nBitsPerPixel;
+        }
+    }
+    int GetBitsPerPixel() const
+    {
+        return m_nBitsPerPixel;
+    }
+
     // Gets the metadata for RAW camera images, NULL if none
     CRawMetadata* GetRawMetadata()
     {
@@ -716,11 +739,13 @@ private:
     int m_nEXIFSize;
     CEXIFReader* m_pEXIFReader;
     CString m_sJPEGComment;
+    CString m_sICCProfileName;
     int m_nOrigWidth, m_nOrigHeight;  // these may changes by rotation
     int m_nInitOrigWidth,
         m_nInitOrigHeight;  // original width of image when constructed (before
                             // any rotation and crop)
     int m_nOriginalChannels;
+    int m_nBitsPerPixel;
     __int64 m_nPixelHash;
     EImageFormat m_eImageFormat;
     TJSAMP m_eJPEGChromoSampling;

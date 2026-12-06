@@ -94,6 +94,7 @@ private:
     WCHAR* m_sTitle;
     WCHAR* m_sComment;
     int m_nCommentHeight;
+    int m_nVisibleLines;
     std::list<TextLine> m_lines;
     const CHistogram* m_pHistogram;
     bool m_titleIsSingleLine;

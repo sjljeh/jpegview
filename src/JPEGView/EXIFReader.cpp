@@ -252,6 +252,84 @@ static void ReadUserCommentTag(CString& strOut,
     }
 }
 
+static void TrimString(CString& str)
+{
+    str.TrimLeft();
+    str.TrimRight();
+}
+
+static void ReadXPStringTag(CString& strOut,
+                            uint8* ptr,
+                            uint8* pTIFFHeader,
+                            size_t nTIFFSize,
+                            bool bLittleEndian,
+                            uint32 maxBytes = 65536)
+{
+    strOut.Empty();
+    try
+    {
+        if (ptr == NULL)
+        {
+            return;
+        }
+        uint16 nType = ReadUShort(ptr + 2, bLittleEndian);
+        // Windows Explorer XP* tags are BYTE (1), occasionally UNDEFINED (7)
+        if (nType != 1 && nType != 7)
+        {
+            return;
+        }
+        uint32 nByteCount = ReadUInt(ptr + 4, bLittleEndian);
+        if (nByteCount < 2 || nByteCount > maxBytes)
+        {
+            return;
+        }
+        const uint8* pData = NULL;
+        if (nByteCount <= 4)
+        {
+            pData = ptr + 8;
+        }
+        else
+        {
+            uint32 nOffset = ReadUInt(ptr + 8, bLittleEndian);
+            if (!IsTIFFRangeValid(nOffset, nByteCount, nTIFFSize))
+            {
+                return;
+            }
+            pData = pTIFFHeader + nOffset;
+        }
+        int nMaxChars = (int)(nByteCount / 2);
+        if (nMaxChars <= 0)
+        {
+            return;
+        }
+        WCHAR* pBuf = strOut.GetBuffer(nMaxChars);
+        if (pBuf == NULL)
+        {
+            return;
+        }
+        // Always UTF-16LE regardless of TIFF header endianness; memcpy keeps
+        // unaligned source pointers ARM32-safe.
+        memcpy(pBuf, pData, (size_t)nMaxChars * sizeof(WCHAR));
+        int nActualLen = (int)wcsnlen(pBuf, (size_t)nMaxChars);
+        strOut.ReleaseBuffer(nActualLen);
+        TrimString(strOut);
+    }
+    catch (...)
+    {
+        strOut.Empty();
+    }
+}
+
+static bool TryReadShortTag(uint8* ptr, bool bLittleEndian, uint16& nValueOut)
+{
+    if (ptr != NULL && ReadUShort(ptr + 2, bLittleEndian) == 3)
+    {
+        nValueOut = ReadUShort(ptr + 8, bLittleEndian);
+        return true;
+    }
+    return false;
+}
+
 static uint32 ReadLongTag(uint8* ptr, bool bLittleEndian)
 {
     if (ptr != NULL && ReadUShort(ptr + 2, bLittleEndian) == 4)
@@ -443,6 +521,11 @@ CEXIFReader::CEXIFReader(void* pApp1Block,
     m_bFlashFired = false;
     m_bFlashFlagPresent = false;
     m_dFocalLength = m_dExposureBias = m_dFNumber = UNKNOWN_DOUBLE_VALUE;
+    m_nFocalLength35mm = 0;
+    m_nMeteringMode = -1;
+    m_nWhiteBalance = -1;
+    m_nExposureProgram = -1;
+    m_nColorSpace = -1;
     m_nISOSpeed = 0;
     m_nImageOrientation = 0;
     m_pApp1 = NULL;
@@ -559,7 +642,38 @@ void CEXIFReader::ParseIFD0Tags(uint8* pTIFFHeader,
 
     uint8* pTagSoftware = FindTag(pIFD0, pLastIFD0, 0x0131, m_bLittleEndian);
     ReadStringTag(m_sSoftware, pTagSoftware, pTIFFHeader, nTIFFSize,
-                  m_bLittleEndian);
+                  m_bLittleEndian, true);
+    TrimString(m_sSoftware);
+
+    uint8* pTagArtist = FindTag(pIFD0, pLastIFD0, 0x013B, m_bLittleEndian);
+    ReadStringTag(m_sArtist, pTagArtist, pTIFFHeader, nTIFFSize,
+                  m_bLittleEndian, true);
+    TrimString(m_sArtist);
+
+    uint8* pTagCopyright = FindTag(pIFD0, pLastIFD0, 0x8298, m_bLittleEndian);
+    ReadStringTag(m_sCopyright, pTagCopyright, pTIFFHeader, nTIFFSize,
+                  m_bLittleEndian, true);
+    TrimString(m_sCopyright);
+
+    uint8* pTagXPTitle = FindTag(pIFD0, pLastIFD0, 0x9C9B, m_bLittleEndian);
+    ReadXPStringTag(m_sXPTitle, pTagXPTitle, pTIFFHeader, nTIFFSize,
+                    m_bLittleEndian);
+
+    uint8* pTagXPComment = FindTag(pIFD0, pLastIFD0, 0x9C9C, m_bLittleEndian);
+    ReadXPStringTag(m_sXPComment, pTagXPComment, pTIFFHeader, nTIFFSize,
+                    m_bLittleEndian);
+
+    uint8* pTagXPAuthor = FindTag(pIFD0, pLastIFD0, 0x9C9D, m_bLittleEndian);
+    ReadXPStringTag(m_sXPAuthor, pTagXPAuthor, pTIFFHeader, nTIFFSize,
+                    m_bLittleEndian);
+
+    uint8* pTagXPKeywords = FindTag(pIFD0, pLastIFD0, 0x9C9E, m_bLittleEndian);
+    ReadXPStringTag(m_sXPKeywords, pTagXPKeywords, pTIFFHeader, nTIFFSize,
+                    m_bLittleEndian);
+
+    uint8* pTagXPSubject = FindTag(pIFD0, pLastIFD0, 0x9C9F, m_bLittleEndian);
+    ReadXPStringTag(m_sXPSubject, pTagXPSubject, pTIFFHeader, nTIFFSize,
+                    m_bLittleEndian);
 
     uint8* pTagModDate = FindTag(pIFD0, pLastIFD0, 0x0132, m_bLittleEndian);
     CString sModDate;
@@ -615,6 +729,54 @@ void CEXIFReader::ParseExifSubIFD(uint8* pTIFFHeader,
         pEXIFIFD, pLastEXIF, pIFD0, pLastIFD0, 0x920A, m_bLittleEndian);
     m_dFocalLength =
         ReadDoubleTag(pTagFocalLength, pTIFFHeader, nTIFFSize, m_bLittleEndian);
+
+    uint16 nShortVal = 0;
+    uint8* pTagFocalLength35 = FindTagWithFallback(
+        pEXIFIFD, pLastEXIF, pIFD0, pLastIFD0, 0xA405, m_bLittleEndian);
+    if (TryReadShortTag(pTagFocalLength35, m_bLittleEndian, nShortVal))
+    {
+        m_nFocalLength35mm = (int)nShortVal;
+    }
+
+    uint8* pTagMeteringMode = FindTagWithFallback(
+        pEXIFIFD, pLastEXIF, pIFD0, pLastIFD0, 0x9207, m_bLittleEndian);
+    if (TryReadShortTag(pTagMeteringMode, m_bLittleEndian, nShortVal))
+    {
+        m_nMeteringMode = (int)nShortVal;
+    }
+
+    uint8* pTagWhiteBalance = FindTagWithFallback(
+        pEXIFIFD, pLastEXIF, pIFD0, pLastIFD0, 0xA403, m_bLittleEndian);
+    if (TryReadShortTag(pTagWhiteBalance, m_bLittleEndian, nShortVal))
+    {
+        m_nWhiteBalance = (int)nShortVal;
+    }
+
+    uint8* pTagExposureProgram = FindTagWithFallback(
+        pEXIFIFD, pLastEXIF, pIFD0, pLastIFD0, 0x8822, m_bLittleEndian);
+    if (TryReadShortTag(pTagExposureProgram, m_bLittleEndian, nShortVal))
+    {
+        m_nExposureProgram = (int)nShortVal;
+    }
+
+    uint8* pTagColorSpace = FindTagWithFallback(
+        pEXIFIFD, pLastEXIF, pIFD0, pLastIFD0, 0xA001, m_bLittleEndian);
+    if (TryReadShortTag(pTagColorSpace, m_bLittleEndian, nShortVal))
+    {
+        m_nColorSpace = (int)nShortVal;
+    }
+
+    uint8* pTagLensMake = FindTagWithFallback(
+        pEXIFIFD, pLastEXIF, pIFD0, pLastIFD0, 0xA433, m_bLittleEndian);
+    ReadStringTag(m_sLensMake, pTagLensMake, pTIFFHeader, nTIFFSize,
+                  m_bLittleEndian, true);
+    TrimString(m_sLensMake);
+
+    uint8* pTagLensModel = FindTagWithFallback(
+        pEXIFIFD, pLastEXIF, pIFD0, pLastIFD0, 0xA434, m_bLittleEndian);
+    ReadStringTag(m_sLensModel, pTagLensModel, pTIFFHeader, nTIFFSize,
+                  m_bLittleEndian, true);
+    TrimString(m_sLensModel);
 
     uint8* pTagFNumber = FindTagWithFallback(
         pEXIFIFD, pLastEXIF, pIFD0, pLastIFD0, 0x829D, m_bLittleEndian);
@@ -853,4 +1015,63 @@ GPSCoordinate* CEXIFReader::ReadGPSCoordinate(uint8* pTIFFHeader,
     }
 
     return new GPSCoordinate(reference, dDeg, dMin, dSec);
+}
+
+LPCWSTR CEXIFReader::GetMeteringModeString(int nMeteringMode)
+{
+    switch (nMeteringMode)
+    {
+        case 1:
+            return L"Average";
+        case 2:
+            return L"Center-weighted";
+        case 3:
+            return L"Spot";
+        case 4:
+            return L"Multi-spot";
+        case 5:
+            return L"Pattern";
+        case 6:
+            return L"Partial";
+        default:
+            return NULL;
+    }
+}
+
+LPCWSTR CEXIFReader::GetWhiteBalanceString(int nWhiteBalance)
+{
+    switch (nWhiteBalance)
+    {
+        case 0:
+            return L"Auto";
+        case 1:
+            return L"Manual";
+        default:
+            return NULL;
+    }
+}
+
+LPCWSTR CEXIFReader::GetExposureProgramString(int nExposureProgram)
+{
+    switch (nExposureProgram)
+    {
+        case 1:
+            return L"Manual";
+        case 2:
+            return L"Normal";
+        case 3:
+            return L"Aperture Priority";
+        case 4:
+            return L"Shutter Priority";
+        case 5:
+            return L"Creative";
+        case 6:
+            return L"Action";
+        case 7:
+            return L"Portrait";
+        case 8:
+            return L"Landscape";
+        default:
+            return NULL;
+    }
 }

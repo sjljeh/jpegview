@@ -4,13 +4,57 @@
 #include "SettingsProvider.h"
 
 #include <mutex>
+#include <string>
+#include <unordered_map>
+#include <wctype.h>
 
 #include "lcms2.h"
 #define TYPE_LabA_8 \
     (COLORSPACE_SH(PT_Lab) | EXTRA_SH(1) | CHANNELS_SH(3) | BYTES_SH(1))
 
 static std::mutex s_iccMutex;
+static std::unordered_map<const void*, std::wstring> s_transformDescriptions;
+static thread_local std::wstring s_lastProfileDescription;
 void* ICCProfileTransform::sRGBProfile = NULL;
+
+static void ExtractProfileDescription(cmsHPROFILE hProfile,
+                                      std::wstring& sDescOut)
+{
+    sDescOut.clear();
+    if (hProfile == NULL)
+    {
+        return;
+    }
+    WCHAR wbuf[256] = {};
+    cmsUInt32Number nBytes =
+        cmsGetProfileInfo(hProfile, cmsInfoDescription, "en", "US", wbuf,
+                          (cmsUInt32Number)sizeof(wbuf));
+    if (nBytes == 0)
+    {
+        nBytes = cmsGetProfileInfo(hProfile, cmsInfoDescription, cmsNoLanguage,
+                                   cmsNoCountry, wbuf,
+                                   (cmsUInt32Number)sizeof(wbuf));
+    }
+    if (nBytes == 0)
+    {
+        return;
+    }
+    wbuf[(sizeof(wbuf) / sizeof(wbuf[0])) - 1] = L'\0';
+    size_t nLen = wcsnlen(wbuf, sizeof(wbuf) / sizeof(wbuf[0]));
+    size_t nStart = 0;
+    while (nStart < nLen && iswspace(wbuf[nStart]) != 0)
+    {
+        nStart++;
+    }
+    while (nLen > nStart && iswspace(wbuf[nLen - 1]) != 0)
+    {
+        nLen--;
+    }
+    if (nLen > nStart)
+    {
+        sDescOut.assign(wbuf + nStart, nLen - nStart);
+    }
+}
 
 void* ICCProfileTransform::CreateTransform(const void* profile,
                                            unsigned int size,
@@ -39,6 +83,13 @@ void* ICCProfileTransform::CreateTransform(const void* profile,
     if (hInProfile == NULL)
     {
         return NULL;  // Invalid profile
+    }
+
+    std::wstring sProfileDesc;
+    ExtractProfileDescription(hInProfile, sProfileDesc);
+    if (!sProfileDesc.empty())
+    {
+        s_lastProfileDescription = sProfileDesc;
     }
 
     // Create transform from embedded profile to sRGB
@@ -71,6 +122,10 @@ void* ICCProfileTransform::CreateTransform(const void* profile,
         cmsCreateTransform(hInProfile, inFormat, sRGBProfile, outFormat,
                            INTENT_RELATIVE_COLORIMETRIC, flags);
     cmsCloseProfile(hInProfile);
+    if (transform != NULL && !sProfileDesc.empty())
+    {
+        s_transformDescriptions[transform] = sProfileDesc;
+    }
     return transform;
 }
 
@@ -81,6 +136,16 @@ bool ICCProfileTransform::DoTransform(void* transform,
                                       unsigned int height,
                                       unsigned int stride)
 {
+    if (transform != NULL)
+    {
+        std::lock_guard<std::mutex> lock(s_iccMutex);
+        std::unordered_map<const void*, std::wstring>::const_iterator iter =
+            s_transformDescriptions.find(transform);
+        if (iter != s_transformDescriptions.end() && !iter->second.empty())
+        {
+            s_lastProfileDescription = iter->second;
+        }
+    }
     if (transform == NULL || inputBuffer == NULL || outputBuffer == NULL ||
         width == 0 || height == 0 ||
         !CSettingsProvider::This().UseEmbeddedColorProfiles())
@@ -156,6 +221,10 @@ void ICCProfileTransform::DeleteTransform(void* transform)
 {
     if (transform != NULL)
     {
+        {
+            std::lock_guard<std::mutex> lock(s_iccMutex);
+            s_transformDescriptions.erase(transform);
+        }
         cmsDeleteTransform(transform);
     }
 }
@@ -208,5 +277,72 @@ void* ICCProfileTransform::CreateLabTransform(PixelFormat format)
         cmsCreateTransform(hLabProfile, inFormat, sRGBProfile, outFormat,
                            INTENT_RELATIVE_COLORIMETRIC, flags);
     cmsCloseProfile(hLabProfile);
+    if (transform != NULL)
+    {
+        s_lastProfileDescription = L"CIELAB D50";
+        s_transformDescriptions[transform] = L"CIELAB D50";
+    }
     return transform;
+}
+
+bool ICCProfileTransform::GetProfileDescription(const void* profile,
+                                                unsigned int size,
+                                                CString& sDescriptionOut)
+{
+    sDescriptionOut.Empty();
+    if (profile == NULL || size == 0)
+    {
+        return false;
+    }
+    std::lock_guard<std::mutex> lock(s_iccMutex);
+    cmsHPROFILE hProfile = NULL;
+    try
+    {
+        hProfile = cmsOpenProfileFromMem(profile, size);
+    }
+    catch (...)
+    {
+        hProfile = NULL;
+    }
+    if (hProfile == NULL)
+    {
+        return false;
+    }
+    std::wstring sDesc;
+    ExtractProfileDescription(hProfile, sDesc);
+    cmsCloseProfile(hProfile);
+    if (sDesc.empty())
+    {
+        return false;
+    }
+    sDescriptionOut = sDesc.c_str();
+    return true;
+}
+
+void ICCProfileTransform::ClearLastProfileDescription()
+{
+    s_lastProfileDescription.clear();
+}
+
+void ICCProfileTransform::SetLastProfileDescription(LPCWSTR sDescription)
+{
+    if (sDescription != NULL)
+    {
+        s_lastProfileDescription = sDescription;
+    }
+    else
+    {
+        s_lastProfileDescription.clear();
+    }
+}
+
+bool ICCProfileTransform::GetLastProfileDescription(CString& sDescriptionOut)
+{
+    if (s_lastProfileDescription.empty())
+    {
+        sDescriptionOut.Empty();
+        return false;
+    }
+    sDescriptionOut = s_lastProfileDescription.c_str();
+    return true;
 }

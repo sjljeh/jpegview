@@ -8,7 +8,8 @@
 
 #define BUTTON_SIZE 18
 #define HISTOGRAM_HEIGHT 50
-#define MAX_WIDTH 320
+#define MAX_WIDTH 340
+#define MAX_VALUE_WIDTH 280
 #define PREFIX_GAP 10
 
 static LPWSTR CopyStrAlloc(LPCWSTR str)
@@ -45,6 +46,7 @@ CEXIFDisplay::CEXIFDisplay(HWND hWnd, INotifiyMouseCapture* pNotifyMouseCapture)
     m_sTitle = NULL;
     m_sComment = NULL;
     m_nCommentHeight = 0;
+    m_nVisibleLines = 0;
     m_hTitleFont = 0;
     m_nNoHistogramSize = CSize(0, 0);
     m_pHistogram = NULL;
@@ -54,6 +56,7 @@ CEXIFDisplay::CEXIFDisplay(HWND hWnd, INotifiyMouseCapture* pNotifyMouseCapture)
     AddUserPaintButton(ID_btnClose, CNLS::GetString(L"Close"), &PaintCloseBtn,
                        NULL, this, this);
     CURLCtrl* pLinkLocation = AddURL(ID_urlLocation, L"", L"", false);
+    pLinkLocation->SetTooltip(CNLS::GetString(L"Open GPS location on map"));
     pLinkLocation->SetShow(false, false);
 }
 
@@ -75,6 +78,7 @@ void CEXIFDisplay::ClearTexts()
     delete[] m_sComment;
     m_sComment = NULL;
     m_nCommentHeight = 0;
+    m_nVisibleLines = 0;
     m_nPrefixLength = 0;
     m_nTitleWidth = 0;
     std::list<TextLine>::iterator iter;
@@ -252,7 +256,7 @@ CRect CEXIFDisplay::PanelRect()
 
         HelpersGUI::SelectDefaultGUIFont(dc);
 
-        int nLen1 = 0, nLen2 = 0;
+        int nMaxValueWidth = HelpersGUI::ScaleToScreen(MAX_VALUE_WIDTH);
         std::list<TextLine>::iterator iter;
         for (iter = m_lines.begin(); iter != m_lines.end(); iter++)
         {
@@ -263,15 +267,81 @@ CRect CEXIFDisplay::PanelRect()
                 m_nLineHeight = max(m_nLineHeight, size.cy);
                 nMaxLength1 = max(nMaxLength1, size.cx);
             }
+            if (iter->Value != NULL)
+            {
+                ::GetTextExtentPoint32(dc, iter->Value,
+                                       (int)wcslen(iter->Value), &size);
+                m_nLineHeight = max(m_nLineHeight, size.cy);
+                nMaxLength2 = max(nMaxLength2, min(size.cx, nMaxValueWidth));
+            }
+        }
+
+        int nExpansionX = 0;
+        int nExpansionY = 0;
+        if (m_bShowHistogram)
+        {
+            nExpansionY = HelpersGUI::ScaleToScreen(HISTOGRAM_HEIGHT) + m_nGap;
+        }
+
+        CRect clientRect(0, 0, 0, 0);
+        ::GetClientRect(m_hWnd, &clientRect);
+
+        int nPreliminaryWidth =
+            max(nTitleLength, nMaxLength1 + nMaxLength2 + m_nGap) + m_nGap * 2;
+        if (clientRect.Width() > 0)
+        {
+            int nMaxPanelWidth = max(HelpersGUI::ScaleToScreen(240),
+                                     clientRect.Width() - m_pos.x - m_nGap);
+            nPreliminaryWidth = min(nPreliminaryWidth, nMaxPanelWidth);
+        }
+
+        m_nCommentHeight = 0;
+        if (m_sComment != NULL)
+        {
+            CRect rectComment(0, 0, max(1, nPreliminaryWidth - m_nGap * 2),
+                              HelpersGUI::ScaleToScreen(200));
+            ::DrawText(
+                dc, m_sComment, (int)wcslen(m_sComment), &rectComment,
+                DT_CALCRECT | DT_NOPREFIX | DT_WORDBREAK | DT_WORD_ELLIPSIS);
+            m_nCommentHeight = min(3 * m_nLineHeight, rectComment.Height());
+        }
+
+        int nCommentExtraY =
+            (m_sComment != NULL) ? ((m_nGap >> 1) + m_nCommentHeight) : 0;
+        int nBaseHeight =
+            m_nTitleHeight + m_nGap * 2 + nExpansionY + nCommentExtraY;
+        m_nVisibleLines = (int)m_lines.size();
+        if (clientRect.Height() > 0 && m_nLineHeight > 0 && m_nVisibleLines > 0)
+        {
+            int nAvailHeight = clientRect.bottom - m_pos.y - m_nGap;
+            if (nAvailHeight > nBaseHeight)
+            {
+                int nMaxLines =
+                    max(1, (nAvailHeight - nBaseHeight) / m_nLineHeight);
+                if (m_nVisibleLines > nMaxLines)
+                {
+                    m_nVisibleLines = nMaxLines;
+                }
+            }
+            else if (nAvailHeight > 0)
+            {
+                m_nVisibleLines = min(m_nVisibleLines, 3);
+            }
+        }
+
+        int nLen1 = 0;
+        int nLen2 = 0;
+        int nIdx = 0;
+        for (iter = m_lines.begin();
+             iter != m_lines.end() && nIdx < m_nVisibleLines; iter++, nIdx++)
+        {
             nLen2 = nLen1;
             nLen1 = 0;
             if (iter->Value != NULL)
             {
                 ::GetTextExtentPoint32(dc, iter->Value,
                                        (int)wcslen(iter->Value), &size);
-                m_nLineHeight = max(m_nLineHeight, size.cy);
-                nMaxLength2 = max(nMaxLength2, size.cx);
-                nLen1 = size.cx;
+                nLen1 = min(size.cx, nMaxValueWidth);
             }
         }
 
@@ -281,28 +351,23 @@ CRect CEXIFDisplay::PanelRect()
         int nNeededWidthNoBorders =
             max(nTitleLength, nMaxLength1 + nMaxLength2 + m_nGap) +
             (bNeedsExpansionForButton ? m_nGap + nButtonWidth : 0);
-        int nExpansionX = 0, nExpansionY = 0;
         if (m_bShowHistogram)
         {
             nExpansionX =
                 max(0, HelpersGUI::ScaleToScreen(256) - nNeededWidthNoBorders);
-            nExpansionY = HelpersGUI::ScaleToScreen(HISTOGRAM_HEIGHT) + m_nGap;
         }
 
-        m_size = CSize(nNeededWidthNoBorders + m_nGap * 2 + nExpansionX,
-                       m_nTitleHeight + (int)m_lines.size() * m_nLineHeight +
-                           m_nGap * 2 + nExpansionY);
-
-        if (m_sComment != NULL)
+        int nFinalWidth = nNeededWidthNoBorders + m_nGap * 2 + nExpansionX;
+        if (clientRect.Width() > 0)
         {
-            CRect rectComment(0, 0, m_size.cx - m_nGap * 2,
-                              HelpersGUI::ScaleToScreen(200));
-            ::DrawText(
-                dc, m_sComment, (int)wcslen(m_sComment), &rectComment,
-                DT_CALCRECT | DT_NOPREFIX | DT_WORDBREAK | DT_WORD_ELLIPSIS);
-            m_nCommentHeight = min(3 * m_nLineHeight, rectComment.Height());
-            m_size.cy += (m_nGap >> 1) + m_nCommentHeight;
+            int nMaxPanelWidth = max(HelpersGUI::ScaleToScreen(240),
+                                     clientRect.Width() - m_pos.x - m_nGap);
+            nFinalWidth = min(nFinalWidth, nMaxPanelWidth);
         }
+
+        m_size = CSize(nFinalWidth,
+                       m_nTitleHeight + m_nVisibleLines * m_nLineHeight +
+                           m_nGap * 2 + nExpansionY + nCommentExtraY);
 
         m_nNoHistogramSize =
             CSize(m_size.cx - nExpansionX, m_size.cy - nExpansionY);
@@ -372,34 +437,64 @@ void CEXIFDisplay::OnPaint(CDC& dc, const CPoint& offset)
         nRunningY += m_nGap >> 1;
     }
 
+    int nValueLeft = nX + m_nGap + m_nTab1;
+    int nButtonWidth = (int)(m_fDPIScale * BUTTON_SIZE);
+    int nTotalLines = (int)m_lines.size();
+    bool bTruncated = nTotalLines > m_nVisibleLines;
+    int nLineIdx = 0;
+
     std::list<TextLine>::iterator iter;
-    for (iter = m_lines.begin(); iter != m_lines.end(); iter++)
+    for (iter = m_lines.begin();
+         iter != m_lines.end() && nLineIdx < m_nVisibleLines;
+         iter++, nLineIdx++)
     {
+        if (bTruncated && nLineIdx == m_nVisibleLines - 1)
+        {
+            ::SetTextColor(dc, RGB(195, 195, 185));
+            ::TextOut(dc, nX + m_nGap, nRunningY, L"...", 3);
+            nRunningY += m_nLineHeight;
+            break;
+        }
+        int nValueRight = nX + m_size.cx - m_nGap;
+        if (nLineIdx >= m_nVisibleLines - 2)
+        {
+            int nBtnLeft = nX + m_nNoHistogramSize.cx - m_nGap - nButtonWidth -
+                           (m_nGap >> 1);
+            nValueRight = min(nValueRight, nBtnLeft);
+        }
         if (iter->Desc != NULL)
         {
+            ::SetTextColor(dc, RGB(195, 195, 185));
             ::TextOut(dc, nX + m_nGap, nRunningY, iter->Desc,
                       (int)wcslen(iter->Desc));
         }
         if (iter->Value != NULL)
         {
+            int nAvailValWidth = max(0, nValueRight - nValueLeft);
             if (iter->ValueIsURL)
             {
+                CSize linkSize = pLinkLocation->GetMinSize();
+                linkSize.cx = min(linkSize.cx, nAvailValWidth);
+                linkSize.cy = max(linkSize.cy, m_nLineHeight);
                 pLinkLocation->SetShow(isLinkLocationShown, false);
                 pLinkLocation->SetPosition(
-                    CRect(CPoint(nX + m_nGap + m_nTab1 - offset.x,
-                                 nRunningY - offset.y),
-                          pLinkLocation->GetMinSize()));
+                    CRect(CPoint(nValueLeft - offset.x, nRunningY - offset.y),
+                          linkSize));
                 if (isLinkLocationShown)
                 {
                     pLinkLocation->OnPaint(dc, offset);
                 }
-                ::SetTextColor(dc, RGB(243, 242, 231));
+                ::SetTextColor(dc, RGB(248, 248, 242));
                 HelpersGUI::SelectDefaultGUIFont(dc);
             }
-            else
+            else if (nAvailValWidth > 0)
             {
-                ::TextOut(dc, nX + m_nGap + m_nTab1, nRunningY, iter->Value,
-                          (int)wcslen(iter->Value));
+                ::SetTextColor(dc, RGB(248, 248, 242));
+                CRect rectValue(nValueLeft, nRunningY, nValueRight,
+                                nRunningY + m_nLineHeight);
+                ::DrawText(
+                    dc, iter->Value, (int)wcslen(iter->Value), &rectValue,
+                    DT_SINGLELINE | DT_LEFT | DT_NOPREFIX | DT_END_ELLIPSIS);
             }
         }
         nRunningY += m_nLineHeight;

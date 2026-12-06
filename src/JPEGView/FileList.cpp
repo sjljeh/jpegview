@@ -706,6 +706,18 @@ const FILETIME* CFileList::CurrentModificationTime() const
     }
 }
 
+__int64 CFileList::CurrentFileSize() const
+{
+    if (m_iter != m_fileList.end())
+    {
+        return m_iter->GetFileSize();
+    }
+    else
+    {
+        return -1;
+    }
+}
+
 LPCWSTR CFileList::PeekNextPrev(int nIndex, bool bForward, bool bToggle)
 {
     if (bToggle)
