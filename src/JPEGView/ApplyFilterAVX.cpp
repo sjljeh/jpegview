@@ -13,9 +13,14 @@
 #ifdef _WIN64
 
 CXMMImage* ApplyFilter_AVX(int /*nSourceHeight*/, int nTargetHeight, int nWidth,
-	int nStartY_FP, int nStartX, int nIncrementY_FP,
+	uint32 nStartY_FP, int nStartX, uint32 nIncrementY_FP,
 	const AVXFilterKernelBlock& filter,
 	int nFilterOffset, const CXMMImage* pSourceImg) {
+
+	if (pSourceImg == NULL || pSourceImg->AlignedPtr() == NULL || filter.Indices == NULL ||
+		nTargetHeight <= 0 || nWidth <= 0 || nStartX < 0 || nFilterOffset < 0) {
+		return NULL;
+	}
 
 	int nStartXAligned = nStartX & ~15;
 	int nEndXAligned = (nStartX + nWidth + 15) & ~15;
@@ -25,11 +30,11 @@ CXMMImage* ApplyFilter_AVX(int /*nSourceHeight*/, int nTargetHeight, int nWidth,
 		return NULL;
 	}
 
-	int nCurY = nStartY_FP;
-	int nChannelLenBytes = pSourceImg->GetPaddedWidth() * sizeof(short);
-	int nRowLenBytes = nChannelLenBytes * 3;
+	uint32 nCurY = nStartY_FP;
+	size_t nChannelLenBytes = (size_t)pSourceImg->GetPaddedWidth() * sizeof(short);
+	size_t nRowLenBytes = nChannelLenBytes * 3;
 	int nNumberOfBlocksX = (nEndXAligned - nStartXAligned) >> 4;
-	const uint8* pSourceStart = (const uint8*)pSourceImg->AlignedPtr() + nStartXAligned * sizeof(short);
+	const uint8* pSourceStart = (const uint8*)pSourceImg->AlignedPtr() + (size_t)nStartXAligned * sizeof(short);
 	AVXFilterKernel** pKernelIndexStart = filter.Indices;
 
 	DECLARE_ALIGNED_QQWORD(ONE_XMM, 16383 - 42); // 1.0 in fixed point notation, minus rounding correction
@@ -46,13 +51,13 @@ CXMMImage* ApplyFilter_AVX(int /*nSourceHeight*/, int nTargetHeight, int nWidth,
 	__m256i* pDestination = (__m256i*)tempImage->AlignedPtr();
 
 	for (int y = 0; y < nTargetHeight; y++) {
-		uint32 nCurYInt = (uint32)nCurY >> 16; // integer part of Y
+		uint32 nCurYInt = nCurY >> 16; // integer part of Y
 		int filterIndex = y + nFilterOffset;
 		AVXFilterKernel* pKernel = pKernelIndexStart[filterIndex];
 		int filterLen = pKernel->FilterLen;
 		int filterOffset = pKernel->FilterOffset;
 		const __m256i* pFilterStart = (__m256i*)&(pKernel->Kernel);
-		const __m256i* pSourceRow = (const __m256i*)(pSourceStart + ((int)nCurYInt - filterOffset) * nRowLenBytes);
+		const __m256i* pSourceRow = (const __m256i*)(pSourceStart + (ptrdiff_t)((int)nCurYInt - filterOffset) * (ptrdiff_t)nRowLenBytes);
 
 		for (int x = 0; x < nNumberOfBlocksX; x++) {
 			const __m256i* pSource = pSourceRow;

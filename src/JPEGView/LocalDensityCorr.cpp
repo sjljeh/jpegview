@@ -73,6 +73,12 @@ CLocalDensityCorr::CLocalDensityCorr(const CJPEGImage & image, bool bFullConstru
 	m_pLDCMap = NULL;
 	m_pLDCMapMultiplied = NULL;
 	m_fIsSunset = m_fMiddleGrey = m_fSunsetPixels = -1.0f;
+	m_fBlackPt = 0.0f;
+	m_fWhitePt = 1.0f;
+	m_nPixelHash = 0;
+	m_pPointSampledImage = NULL;
+	m_nPSIWidth = m_nPSIHeight = 0;
+	m_pHistogramm = NULL;
 
 	// LDC also needs the histogram of the image
 	int channelR[256]{ 0 }, channelG[256]{ 0 }, channelB[256]{ 0 };
@@ -82,25 +88,36 @@ CLocalDensityCorr::CLocalDensityCorr(const CJPEGImage & image, bool bFullConstru
 	int nHeight = image.OrigHeight();
 	int nChannels = image.OriginalChannels();
 	const uint8* pSourcePixels = (const uint8*)image.OriginalPixels();
+	if (pSourcePixels == NULL || nWidth <= 0 || nHeight <= 0 || (nChannels != 3 && nChannels != 4)) {
+		m_pHistogramm = new CHistogram(channelB, channelG, channelR, channelGrey);
+		return;
+	}
 
 	double dFactor = (double)nWidth/nHeight;
-	m_nPSIWidth  = Helpers::DoPadding((int)(dFactor*sqrt(NUM_VALUES/dFactor)), 4);
-	m_nPSIHeight = Helpers::DoPadding((int)(m_nPSIWidth/dFactor), 4);
+	m_nPSIWidth  = max(4, Helpers::DoPadding((int)(dFactor*sqrt(NUM_VALUES/dFactor)), 4));
+	m_nPSIHeight = max(4, Helpers::DoPadding((int)(m_nPSIWidth/dFactor), 4));
 
-	uint32 nY = 0;
-	uint32 nIncX = (uint32)nWidth*65536/m_nPSIWidth;
-	uint32 nIncY = (uint32)nHeight*65536/m_nPSIHeight;
-	int nLineSize = Helpers::DoPadding(nWidth * nChannels, 4);
+	unsigned __int64 nY = 0;
+	uint32 nIncX = (uint32)(((unsigned __int64)nWidth * 65536) / (uint32)m_nPSIWidth);
+	uint32 nIncY = (uint32)(((unsigned __int64)nHeight * 65536) / (uint32)m_nPSIHeight);
+	size_t nLineSize = (size_t)Helpers::DoPadding(nWidth * nChannels, 4);
 
 	// The subsampled image has 16 bits per channel and three line interleaved channels B, G, R
-	m_pPointSampledImage = new uint16[m_nPSIWidth*m_nPSIHeight*3];
+	m_pPointSampledImage = new(std::nothrow) uint16[(size_t)m_nPSIWidth * (size_t)m_nPSIHeight * 3];
+	if (m_pPointSampledImage == NULL) {
+		m_nPSIWidth = m_nPSIHeight = 0;
+		m_pHistogramm = new CHistogram(channelB, channelG, channelR, channelGrey);
+		return;
+	}
 
 	for (int j = 0; j < m_nPSIHeight; j++) {
-		uint32 nX = 0;
-		const uint8* pSrcStart = pSourcePixels + nLineSize*(nY >> 16);
-		uint16* pSubSampImage = m_pPointSampledImage + j*m_nPSIWidth*3;
+		unsigned __int64 nX = 0;
+		size_t nSrcY = min((size_t)(nY >> 16), (size_t)(nHeight - 1));
+		const uint8* pSrcStart = pSourcePixels + nLineSize * nSrcY;
+		uint16* pSubSampImage = m_pPointSampledImage + (size_t)j * (size_t)m_nPSIWidth * 3;
 		for (int i = 0; i < m_nPSIWidth; i++) {
-			const uint8* pSrc = (nChannels == 3) ? pSrcStart + (nX >> 16)*3 : pSrcStart + (nX >> 16)*4;
+			size_t nSrcX = min((size_t)(nX >> 16), (size_t)(nWidth - 1));
+			const uint8* pSrc = (nChannels == 3) ? pSrcStart + nSrcX * 3 : pSrcStart + nSrcX * 4;
 			channelB[pSrc[0]]++;
 			channelG[pSrc[1]]++;
 			channelR[pSrc[2]]++;
@@ -129,7 +146,7 @@ CLocalDensityCorr::CLocalDensityCorr(const CJPEGImage & image, bool bFullConstru
 	// The CRC of the histogram of an image rotated by 90, 180 or 270 deg is identical
 	// -> calculate CRC of one line at 1/4 of the image height
 	int nLine = m_nPSIHeight/4;
-	uint8* pLinePtr = (uint8*)(m_pPointSampledImage + nLine*m_nPSIWidth*3);
+	uint8* pLinePtr = (uint8*)(m_pPointSampledImage + (size_t)nLine * (size_t)m_nPSIWidth * 3);
 	for (int n = 0; n < m_nPSIWidth*2; n++) {
 		crcValue = crc_table[(crcValue ^ *pLinePtr) & 0xff] ^ (crcValue >> 8);
 		pLinePtr++;
@@ -148,13 +165,13 @@ CLocalDensityCorr::CLocalDensityCorr(const CJPEGImage & image, bool bFullConstru
 	}
 
 	// Calculate grey black and white points
-	int nLimit = (int) (m_nPSIWidth*m_nPSIHeight*0.01);
+	int nLimit = (int)((__int64)m_nPSIWidth * m_nPSIHeight * 0.01);
 	int nNum = 0, i = 0;
-	while (nNum < nLimit) nNum += channelGrey[i++];
-	m_fBlackPt = (i-1)/255.0f;
+	while (i < 256 && nNum < nLimit) nNum += channelGrey[i++];
+	m_fBlackPt = (i > 0 ? i - 1 : 0) / 255.0f;
 	nNum = 0; i = 255;
-	while (nNum < nLimit) nNum += channelGrey[i--];
-	m_fWhitePt = (i+1)/255.0f;
+	while (i >= 0 && nNum < nLimit) nNum += channelGrey[i--];
+	m_fWhitePt = (i < 255 ? i + 1 : 255) / 255.0f;
 
 	m_pHistogramm = new CHistogram(channelB, channelG, channelR, channelGrey);
 
@@ -175,10 +192,16 @@ CLocalDensityCorr::~CLocalDensityCorr(void) {
 }
 
 void* CLocalDensityCorr::GetPSImageAsDIB() {
-	uint32* pDIBStart = new uint32[m_nPSIWidth*m_nPSIHeight];
+	if (m_pPointSampledImage == NULL || m_nPSIWidth <= 0 || m_nPSIHeight <= 0) {
+		return NULL;
+	}
+	uint32* pDIBStart = new(std::nothrow) uint32[(size_t)m_nPSIWidth * (size_t)m_nPSIHeight];
+	if (pDIBStart == NULL) {
+		return NULL;
+	}
 	uint32* pDIB = pDIBStart;
 	for (int j = 0; j < m_nPSIHeight; j++) {
-		uint16* pSrc = m_pPointSampledImage + m_nPSIWidth*j*3;
+		uint16* pSrc = m_pPointSampledImage + (size_t)m_nPSIWidth * (size_t)j * 3;
 		for (int i = 0; i < m_nPSIWidth; i++) {
 			*pDIB = (pSrc[m_nPSIWidth*2] << 16) + (pSrc[m_nPSIWidth] << 8) + pSrc[0];
 			pDIB++;
@@ -215,6 +238,9 @@ void CLocalDensityCorr::SetLDCAmount(double dLightenShadows, double dDarkenHighl
 // Second phase construction of LDC map using the point sampled image
 void CLocalDensityCorr::CreateLDCMap() {
 	assert(m_pLDCMap == NULL);
+	if (m_pPointSampledImage == NULL || m_nPSIWidth < 4 || m_nPSIHeight < 4) {
+		return;
+	}
 
 	uint8 ldcResponseLUT[256];
 	CalculateLDCResponseLUT(ldcResponseLUT);
@@ -223,15 +249,21 @@ void CLocalDensityCorr::CreateLDCMap() {
 	int nSumSunSetPixels = 0; // number of pixels with hue in sunset range
 	m_nLDCWidth = m_nPSIWidth/4;
 	m_nLDCHeight = m_nPSIHeight/4;
-	uint32* pLDCRowSum = new uint32[m_nLDCHeight*3]; // mean value of each row
-	memset(pLDCRowSum, 0, sizeof(uint32)*m_nLDCHeight*3);
-	uint8* pLDCImageStart = new uint8[m_nLDCWidth*m_nLDCHeight];
+	uint32* pLDCRowSum = new(std::nothrow) uint32[(size_t)m_nLDCHeight * 3]; // mean value of each row
+	uint8* pLDCImageStart = new(std::nothrow) uint8[(size_t)m_nLDCWidth * (size_t)m_nLDCHeight];
+	if (pLDCRowSum == NULL || pLDCImageStart == NULL) {
+		delete[] pLDCRowSum;
+		delete[] pLDCImageStart;
+		m_nLDCWidth = m_nLDCHeight = -1;
+		return;
+	}
+	memset(pLDCRowSum, 0, sizeof(uint32) * (size_t)m_nLDCHeight * 3);
 	uint8* pLDCImage = pLDCImageStart;
 	int nSubSampLineWidth = m_nLDCWidth * 2 * 3; // in 32 bit elements
 	for (int i = 0; i < m_nLDCHeight; i++) {
 		// note that we access the 16 bits/channel subsampled image using 32 bit pointers
 		// and thus always reading 2 elements at once
-		uint32* pSubSampImage32 = (uint32*) m_pPointSampledImage + i * 4 * nSubSampLineWidth;
+		uint32* pSubSampImage32 = (uint32*) m_pPointSampledImage + (size_t)i * 4 * (size_t)nSubSampLineWidth;
 		uint32* pCurrentRowSum = pLDCRowSum + i*3;
 		for (int j = 0; j < m_nLDCWidth; j++) {
 			uint32 nValueB = pSubSampImage32[0] + pSubSampImage32[1] +
@@ -310,7 +342,8 @@ uint8* CLocalDensityCorr::MultiplyMap(double dLightenShadows, double dDarkenHigh
 	int nLightenValue = (int)(dLightenShadows * 65536 + 0.5);
 	int nDarkenValue = (int)(dDarkenHighlights * 65536 + 0.5);
 	uint8* pSrc = m_pLDCMap;
-	uint8* pDst = new uint8[m_nLDCHeight*m_nLDCWidth];
+	uint8* pDst = new(std::nothrow) uint8[(size_t)m_nLDCHeight * (size_t)m_nLDCWidth];
+	if (pDst == NULL) { return NULL; }
 	uint8* pNewLDC = pDst;
 	for (int i = 0; i < m_nLDCHeight; i++) {
 		for (int j = 0; j < m_nLDCWidth; j++) {
@@ -332,7 +365,10 @@ void CLocalDensityCorr::SmoothLDCMask() {
 		return; // do not smooth tiny masks
 	}
 
-	uint8* pNewLDC = new uint8[m_nLDCHeight*m_nLDCWidth];
+	uint8* pNewLDC = new(std::nothrow) uint8[(size_t)m_nLDCHeight * (size_t)m_nLDCWidth];
+	if (pNewLDC == NULL) {
+		return;
+	}
 	uint8* pSrc = m_pLDCMap;
 	uint8* pDst = pNewLDC;
 	for (int i = 0; i < m_nLDCHeight; i++) {

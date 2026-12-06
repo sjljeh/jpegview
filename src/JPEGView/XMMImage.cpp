@@ -10,20 +10,28 @@ CXMMImage::CXMMImage(int nWidth, int nHeight, bool bPadHeight, int padding) {
 	Init(nWidth, nHeight, bPadHeight, padding);
 }
 
-CXMMImage::CXMMImage(int nWidth, int /*nHeight*/, int nFirstX, int nLastX, int nFirstY, int nLastY, 
+CXMMImage::CXMMImage(int nWidth, int nHeight, int nFirstX, int nLastX, int nFirstY, int nLastY, 
 	const void* pDIB, int nChannels, int padding) {
+	if (pDIB == NULL || nWidth <= 0 || nHeight <= 0 ||
+		nFirstX < 0 || nLastX < nFirstX || nLastX >= nWidth ||
+		nFirstY < 0 || nLastY < nFirstY || nLastY >= nHeight ||
+		(nChannels != 3 && nChannels != 4)) {
+		m_pMemory = NULL;
+		m_nWidth = m_nHeight = m_nPaddedWidth = m_nPaddedHeight = 0;
+		return;
+	}
 	int nSectionWidth = nLastX - nFirstX + 1;
 	int nSectionHeight = nLastY - nFirstY + 1;
 	Init(nSectionWidth, nSectionHeight, false, padding);
 
 	if (m_pMemory != NULL) {
-		int nSrcLineWidthPadded = Helpers::DoPadding(nWidth * nChannels, 4);
-		const uint8* pSrc = (uint8*)pDIB + (long long)nFirstY*(long long)nSrcLineWidthPadded + (long long)nFirstX*(long long)nChannels;
+		size_t nSrcLineWidthPadded = (size_t)Helpers::DoPadding(nWidth * nChannels, 4);
+		const uint8* pSrc = (const uint8*)pDIB + (size_t)nFirstY * nSrcLineWidthPadded + (size_t)nFirstX * (size_t)nChannels;
 		uint16* pDst = (unsigned short*) m_pMemory;
 		for (int j = 0; j < nSectionHeight; j++) {
 			if (nChannels == 4) {
 				for (int i = 0; i < nSectionWidth; i++) {
-					uint32 sourcePixel = ((uint32*)pSrc)[i];
+					uint32 sourcePixel = ((const uint32*)pSrc)[i];
 					int d = i;
 					uint32 nBlue = sourcePixel & 0xFF;
 					uint32 nGreen = (sourcePixel >> 8) & 0xFF;
@@ -46,7 +54,7 @@ CXMMImage::CXMMImage(int nWidth, int /*nHeight*/, int nFirstX, int nLastX, int n
 					pDst[d] = ((uint16)pSrc[s+2] << 6);//((((uint16) pSrc[s+2]) << 8) + pSrc[s+2]) >> 2;
 				}
 			}
-			pDst += 3*m_nPaddedWidth;
+			pDst += (size_t)3 * (size_t)m_nPaddedWidth;
 			pSrc += nSrcLineWidthPadded;
 		}
 	}
@@ -61,12 +69,18 @@ CXMMImage::~CXMMImage(void) {
 }
 
 void* CXMMImage::ConvertToDIBRGBA() const {
-	if (m_pMemory == NULL) {
+	if (m_pMemory == NULL || m_nWidth <= 0 || m_nHeight <= 0) {
 		return NULL;
 	}
-	uint8* pDIB = new uint8[m_nWidth*4 * m_nHeight];
+	if ((size_t)m_nHeight > SIZE_MAX / ((size_t)m_nWidth * 4)) {
+		return NULL;
+	}
+	uint8* pDIB = new(std::nothrow) uint8[(size_t)m_nWidth * 4 * (size_t)m_nHeight];
+	if (pDIB == NULL) {
+		return NULL;
+	}
 	
-	uint16* pSrc = (uint16*) m_pMemory;
+	const uint16* pSrc = (const uint16*) m_pMemory;
 	uint8* pDst = pDIB;
 	for (int j = 0; j < m_nHeight; j++) {
 		for (int i = 0; i < m_nWidth; i++) {
@@ -79,8 +93,8 @@ void* CXMMImage::ConvertToDIBRGBA() const {
 			pDst[d+2] = (uint8)(pSrc[s] >> 6);
 			pDst[d+3] = 0xFF;
 		}
-		pSrc += 3*m_nPaddedWidth;
-		pDst += m_nWidth*4;
+		pSrc += (size_t)3 * (size_t)m_nPaddedWidth;
+		pDst += (size_t)m_nWidth * 4;
 	}
 
 	return pDIB;
@@ -91,6 +105,11 @@ void* CXMMImage::ConvertToDIBRGBA() const {
 /////////////////////////////////////////////////////////////////////////////////////////
 
 void CXMMImage::Init(int nWidth, int nHeight, bool bPadHeight, int padding) {
+	if (nWidth <= 0 || nHeight <= 0 || padding <= 0) {
+		m_pMemory = NULL;
+		m_nWidth = m_nHeight = m_nPaddedWidth = m_nPaddedHeight = 0;
+		return;
+	}
 	// pad scanlines
 	m_nPaddedWidth = Helpers::DoPadding(nWidth, padding);
 	if (bPadHeight) {
@@ -100,7 +119,13 @@ void CXMMImage::Init(int nWidth, int nHeight, bool bPadHeight, int padding) {
 	}
 	m_nWidth = nWidth;
 	m_nHeight = nHeight;
-	int nMemSize = GetMemSize();
+	if (m_nPaddedWidth <= 0 || m_nPaddedHeight <= 0 ||
+		(size_t)m_nPaddedWidth > SIZE_MAX / 6 ||
+		(size_t)m_nPaddedHeight > SIZE_MAX / ((size_t)m_nPaddedWidth * 6)) {
+		m_pMemory = NULL;
+		return;
+	}
+	size_t nMemSize = GetMemSize();
 
 	// Allocate memory aligned on page boundaries
 	m_pMemory = ::VirtualAlloc(

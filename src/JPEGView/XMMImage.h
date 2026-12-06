@@ -35,8 +35,8 @@ public:
 	void* ConvertToDIBRGBA() const;
 
 private:
-	int GetLineSize() const { return m_nPaddedWidth*2; }
-	int GetMemSize() const { return GetLineSize()*3*m_nPaddedHeight; }
+	size_t GetLineSize() const { return (size_t)m_nPaddedWidth * 2; }
+	size_t GetMemSize() const { return GetLineSize() * 3 * (size_t)m_nPaddedHeight; }
 	void Init(int nWidth, int nHeight, bool bPadHeight, int padding);
 
 	void* m_pMemory;

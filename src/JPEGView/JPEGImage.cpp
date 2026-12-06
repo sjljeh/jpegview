@@ -77,16 +77,22 @@ CJPEGImage::CJPEGImage(int nWidth, int nHeight, void* pPixels, void* pEXIFData, 
 		m_nOriginalChannels = 0;
 	}
 
+	m_nEXIFSize = 0;
+	m_pEXIFData = NULL;
+	m_pEXIFReader = NULL;
 	if (pEXIFData != NULL) {
 		unsigned char * pEXIF = (unsigned char *)pEXIFData;
-		m_nEXIFSize = pEXIF[2]*256 + pEXIF[3] + 2;
-		m_pEXIFData = new char[m_nEXIFSize];
-		memcpy(m_pEXIFData, pEXIFData, m_nEXIFSize);
-		m_pEXIFReader = new CEXIFReader(m_pEXIFData, m_nEXIFSize, eImageFormat);
-	} else {
-		m_nEXIFSize = 0;
-		m_pEXIFData = NULL;
-		m_pEXIFReader = NULL;
+		int nSegLen = pEXIF[2]*256 + pEXIF[3];
+		if (pEXIF[0] == 0xFF && pEXIF[1] == 0xE1 && nSegLen >= 6) {
+			int nTotalSize = nSegLen + 2;
+			char* pCopy = new(std::nothrow) char[nTotalSize];
+			if (pCopy != NULL) {
+				memcpy(pCopy, pEXIFData, nTotalSize);
+				m_nEXIFSize = nTotalSize;
+				m_pEXIFData = pCopy;
+				m_pEXIFReader = new CEXIFReader(m_pEXIFData, m_nEXIFSize, eImageFormat);
+			}
+		}
 	}
 
 	m_pRawMetadata = pRawMetadata;
@@ -191,19 +197,34 @@ CJPEGImage::~CJPEGImage(void) {
 }
 
 bool CJPEGImage::CanUseLosslessJPEGTransformations() {
-	return m_eImageFormat == IF_JPEG && (m_nOrigWidth % tjMCUWidth[m_eJPEGChromoSampling]) == 0 &&
-		(m_nOrigHeight % tjMCUHeight[m_eJPEGChromoSampling]) == 0;
+	int nSampling = (int)m_eJPEGChromoSampling;
+	if (m_eImageFormat != IF_JPEG || nSampling < 0 || nSampling >= TJ_NUMSAMP) {
+		return false;
+	}
+	int nBlockWidth = tjMCUWidth[nSampling];
+	int nBlockHeight = tjMCUHeight[nSampling];
+	if (nBlockWidth <= 0 || nBlockHeight <= 0) {
+		return false;
+	}
+	return (m_nOrigWidth % nBlockWidth) == 0 && (m_nOrigHeight % nBlockHeight) == 0;
 }
 
 void CJPEGImage::TrimRectToMCUBlockSize(CRect& rect) {
-	int nBlockWidth = tjMCUWidth[m_eJPEGChromoSampling];
+	int nSampling = (int)m_eJPEGChromoSampling;
+	if (nSampling < 0 || nSampling >= TJ_NUMSAMP) {
+		return;
+	}
+	int nBlockWidth = tjMCUWidth[nSampling];
+	int nBlockHeight = tjMCUHeight[nSampling];
+	if (nBlockWidth <= 0 || nBlockHeight <= 0) {
+		return;
+	}
 	rect.left = rect.left & ~(nBlockWidth - 1);
 	rect.right = (rect.right + (nBlockWidth - 1)) & ~(nBlockWidth - 1);
 	if (rect.right > m_nOrigWidth) {
 		rect.right -= nBlockWidth; 
 	}
 
-	int nBlockHeight = tjMCUHeight[m_eJPEGChromoSampling];
 	rect.top = rect.top & ~(nBlockHeight - 1);
 	rect.bottom = (rect.bottom + (nBlockHeight - 1)) & ~(nBlockHeight - 1);
 	if (rect.bottom > m_nOrigHeight) {
@@ -295,6 +316,13 @@ void CJPEGImage::FreeUnsharpMaskResources() {
 }
 
 bool CJPEGImage::ApplyUnsharpMaskToOriginalPixels(const CUnsharpMaskParams & unsharpMaskParams) {
+	if (unsharpMaskParams.Amount <= 0 || unsharpMaskParams.Radius <= 0) {
+		return true;
+	}
+	if (m_pOrigPixels == NULL || m_nOrigWidth <= 0 || m_nOrigHeight <= 0) {
+		return false;
+	}
+
 	InvalidateAllCachedPixelData();
 
 	double dStartTime = Helpers::GetExactTickCount();
@@ -314,8 +342,10 @@ bool CJPEGImage::ApplyUnsharpMaskToOriginalPixels(const CUnsharpMaskParams & uns
 
 	m_dUnsharpMaskTickCount = Helpers::GetExactTickCount() - dStartTime;
 
-	MarkAsDestructivelyProcessed();
-	m_bIsProcessedNoParamDB = true;
+	if (bSuccess) {
+		MarkAsDestructivelyProcessed();
+		m_bIsProcessedNoParamDB = true;
+	}
 
 	return bSuccess;
 }
@@ -364,7 +394,7 @@ bool CJPEGImage::TrapezoidOriginalPixels(const CTrapezoid& trapezoid, bool bAuto
 		nXEnd = max(trapezoid.x1e, trapezoid.x2e);
 	}
 
-	if (nXStart >= nXEnd) {
+	if (nXStart >= nXEnd || nYStart >= nYEnd || trapezoid.Height() <= 0) {
 		return false;
 	}
 
@@ -395,6 +425,9 @@ bool CJPEGImage::ResizeOriginalPixels(EResizeFilter filter, CSize newSize) {
 	if ((unsigned int)newWidth > MAX_IMAGE_DIMENSION || (unsigned int)newHeight > MAX_IMAGE_DIMENSION) {
 		return false;
 	}
+	if (m_pOrigPixels == NULL || m_nOrigWidth <= 0 || m_nOrigHeight <= 0) {
+		return false;
+	}
 	if (newWidth == m_nOrigWidth && newHeight == m_nOrigHeight) {
 		return true;
 	}
@@ -405,15 +438,20 @@ bool CJPEGImage::ResizeOriginalPixels(EResizeFilter filter, CSize newSize) {
 	int currentWidth = m_nOrigWidth;
 	int currentHeight = m_nOrigHeight;
 	int channels = m_nOriginalChannels;
-	double totalFactor = (double)currentWidth / newWidth;
-	int steps = (totalFactor > 5) ? (int)ceil(log(totalFactor) / log(5.0)) : 1;
-	double factor = (steps > 1) ? pow(totalFactor, 1.0 / steps) : 1.0;
+	double totalFactorX = (double)currentWidth / newWidth;
+	double totalFactorY = (double)currentHeight / newHeight;
+	double maxDownFactor = max(totalFactorX, totalFactorY);
+	int steps = (filter != Resize_PointFilter && maxDownFactor > 5.0) ? (int)ceil(log(maxDownFactor) / log(5.0)) : 1;
+	double factorX = (steps > 1) ? pow(totalFactorX, 1.0 / steps) : 1.0;
+	double factorY = (steps > 1) ? pow(totalFactorY, 1.0 / steps) : 1.0;
 	for (int i = 0; i < steps; i++) {
 		EResizeFilter usedFilter;
 		int oldWidth = currentWidth, oldHeight = currentHeight;
 		if (i != steps - 1 && filter != Resize_PointFilter) {
-			currentWidth = (int)(currentWidth / factor);
-			currentHeight = (int)(currentHeight / factor);
+			int nextWidth = max(1, (int)(currentWidth / factorX + 0.5));
+			int nextHeight = max(1, (int)(currentHeight / factorY + 0.5));
+			currentWidth = (totalFactorX >= 1.0) ? max(newWidth, min(oldWidth, nextWidth)) : min(newWidth, max(oldWidth, nextWidth));
+			currentHeight = (totalFactorY >= 1.0) ? max(newHeight, min(oldHeight, nextHeight)) : min(newHeight, max(oldHeight, nextHeight));
 			usedFilter = (filter == Resize_SharpenMedium) ? Resize_SharpenLow : Resize_NoAliasing;
 		} else {
 			currentWidth = newWidth;
@@ -421,13 +459,20 @@ bool CJPEGImage::ResizeOriginalPixels(EResizeFilter filter, CSize newSize) {
 			usedFilter = filter;
 		}
 		void* pOldPixels = pResizedPixels;
-		pResizedPixels = InternalResize(pResizedPixels, channels, usedFilter, CSize(currentWidth, currentHeight), CSize(oldWidth, oldHeight));
-		if (pResizedPixels == NULL)
+		pResizedPixels = InternalResize(pOldPixels, channels, usedFilter, CSize(currentWidth, currentHeight), CSize(oldWidth, oldHeight));
+		if (pResizedPixels == NULL) {
+			if (pOldPixels != m_pOrigPixels) {
+				delete[] (uint8*)pOldPixels;
+			}
 			return false;
-		delete[] (uint8*)pOldPixels;
+		}
+		if (pOldPixels != m_pOrigPixels) {
+			delete[] (uint8*)pOldPixels;
+		}
 		channels = 4;
 	}
 
+	delete[] (uint8*)m_pOrigPixels;
 	m_nOrigWidth = newWidth;
 	m_nOrigHeight = newHeight;
 	m_nOriginalChannels = 4;
@@ -478,83 +523,115 @@ void CJPEGImage::ResampleWithPan(void* & pDIBPixels, void* & pDIBPixelsLUTProces
 		// Delete old LUT processed DIB, we copied the part that can be reused to a new DIB (pPannedPixelsLUTProcessed)
 		delete[] (uint8*)pDIBPixelsLUTProcessed; pDIBPixelsLUTProcessed = NULL;
 
-		if (targetRect.top > 0) {
+		if ((!bCanUseLUTProcDIB && pPannedPixels == NULL) || (bCanUseLUTProcDIB && pPannedPixelsLUTProcessed == NULL)) {
+			delete[] (uint8*)pPannedPixels;
+			delete[] (uint8*)pPannedPixelsLUTProcessed;
+			return;
+		}
+
+		bool bPanOk = true;
+		if (bPanOk && targetRect.top > 0) {
 			CSize clipSize(clippingSize.cx, targetRect.top);
 			void* pTop = Resample(fullTargetSize, clipSize, targetOffset, eProcFlags, imageProcParams.Sharpen, dRotation, eResizeType);
-			
-			if (!bCanUseLUTProcDIB) {
+			if (pTop == NULL) {
+				bPanOk = false;
+			} else if (!bCanUseLUTProcDIB) {
 				CBasicProcessing::CopyRect32bpp(pPannedPixels, pTop,
 					clippingSize, CRect(CPoint(0, 0), clipSize),
 					clipSize, CRect(CPoint(0, 0), clipSize));
 			} else {
 				void* pTopProc = NULL;
-				ApplyCorrectionLUTandLDC(imageProcParams, eProcFlags, pTopProc, fullTargetSize, targetOffset, pTop, clipSize, false, false, false);
-				CBasicProcessing::CopyRect32bpp(pPannedPixelsLUTProcessed, pTopProc,
-					clippingSize, CRect(CPoint(0, 0), clipSize),
-					clipSize, CRect(CPoint(0, 0), clipSize));
+				void* pTopResult = ApplyCorrectionLUTandLDC(imageProcParams, eProcFlags, pTopProc, fullTargetSize, targetOffset, pTop, clipSize, false, false, false);
+				if (pTopResult == NULL) {
+					bPanOk = false;
+				} else {
+					CBasicProcessing::CopyRect32bpp(pPannedPixelsLUTProcessed, pTopResult,
+						clippingSize, CRect(CPoint(0, 0), clipSize),
+						clipSize, CRect(CPoint(0, 0), clipSize));
+				}
 				delete[] (uint8*)pTopProc;
 			}
 
 			delete[] (uint8*)pTop;
 		}
-		if (targetRect.bottom < clippingSize.cy) {
+		if (bPanOk && targetRect.bottom < clippingSize.cy) {
 			CSize clipSize(clippingSize.cx, clippingSize.cy -  targetRect.bottom);
 			CPoint offset(targetOffset.x, targetOffset.y + targetRect.bottom);
 			void* pBottom = Resample(fullTargetSize, clipSize, offset, eProcFlags, imageProcParams.Sharpen, dRotation, eResizeType);
-			
-			if (!bCanUseLUTProcDIB) {
+			if (pBottom == NULL) {
+				bPanOk = false;
+			} else if (!bCanUseLUTProcDIB) {
 				CBasicProcessing::CopyRect32bpp(pPannedPixels, pBottom,
 					clippingSize, CRect(CPoint(0, targetRect.bottom), clipSize),
 					clipSize, CRect(CPoint(0, 0), clipSize));
 			} else {
 				void* pBottomProc = NULL;
-				ApplyCorrectionLUTandLDC(imageProcParams, eProcFlags, pBottomProc, fullTargetSize, offset, pBottom, clipSize, false, false, false);
-				CBasicProcessing::CopyRect32bpp(pPannedPixelsLUTProcessed, pBottomProc,
-					clippingSize, CRect(CPoint(0, targetRect.bottom), clipSize),
-					clipSize, CRect(CPoint(0, 0), clipSize));
+				void* pBottomResult = ApplyCorrectionLUTandLDC(imageProcParams, eProcFlags, pBottomProc, fullTargetSize, offset, pBottom, clipSize, false, false, false);
+				if (pBottomResult == NULL) {
+					bPanOk = false;
+				} else {
+					CBasicProcessing::CopyRect32bpp(pPannedPixelsLUTProcessed, pBottomResult,
+						clippingSize, CRect(CPoint(0, targetRect.bottom), clipSize),
+						clipSize, CRect(CPoint(0, 0), clipSize));
+				}
 				delete[] (uint8*)pBottomProc;
 			}
 
 			delete[] (uint8*)pBottom;
 		}
-		if (targetRect.left > 0) {
+		if (bPanOk && targetRect.left > 0) {
 			CSize clipSize(targetRect.left, clippingSize.cy);
 			void* pLeft = Resample(fullTargetSize, clipSize, targetOffset, eProcFlags, imageProcParams.Sharpen, dRotation, eResizeType);
-			
-			if (!bCanUseLUTProcDIB) {
+			if (pLeft == NULL) {
+				bPanOk = false;
+			} else if (!bCanUseLUTProcDIB) {
 				CBasicProcessing::CopyRect32bpp(pPannedPixels, pLeft,
 					clippingSize, CRect(CPoint(0, 0), clipSize),
 					clipSize, CRect(CPoint(0, 0), clipSize));
 			} else {
 				void* pLeftProc = NULL;
-				ApplyCorrectionLUTandLDC(imageProcParams, eProcFlags, pLeftProc, fullTargetSize, targetOffset, pLeft, clipSize, false, false, false);
-				CBasicProcessing::CopyRect32bpp(pPannedPixelsLUTProcessed, pLeftProc,
-					clippingSize, CRect(CPoint(0, 0), clipSize),
-					clipSize, CRect(CPoint(0, 0), clipSize));
+				void* pLeftResult = ApplyCorrectionLUTandLDC(imageProcParams, eProcFlags, pLeftProc, fullTargetSize, targetOffset, pLeft, clipSize, false, false, false);
+				if (pLeftResult == NULL) {
+					bPanOk = false;
+				} else {
+					CBasicProcessing::CopyRect32bpp(pPannedPixelsLUTProcessed, pLeftResult,
+						clippingSize, CRect(CPoint(0, 0), clipSize),
+						clipSize, CRect(CPoint(0, 0), clipSize));
+				}
 				delete[] (uint8*)pLeftProc;
 			}
 
 			delete[] (uint8*)pLeft;
 		}
-		if (targetRect.right < clippingSize.cx) {
+		if (bPanOk && targetRect.right < clippingSize.cx) {
 			CSize clipSize(clippingSize.cx -  targetRect.right, clippingSize.cy);
 			CPoint offset(targetOffset.x + targetRect.right, targetOffset.y);
 			void* pRight = Resample(fullTargetSize, clipSize, offset, eProcFlags, imageProcParams.Sharpen, dRotation, eResizeType);
-			
-			if (!bCanUseLUTProcDIB) {
+			if (pRight == NULL) {
+				bPanOk = false;
+			} else if (!bCanUseLUTProcDIB) {
 				CBasicProcessing::CopyRect32bpp(pPannedPixels, pRight,
 					clippingSize, CRect(CPoint(targetRect.right, 0), clipSize),
 					clipSize, CRect(CPoint(0, 0), clipSize));
 			} else {
 				void* pRigthProc = NULL;
-				ApplyCorrectionLUTandLDC(imageProcParams, eProcFlags, pRigthProc, fullTargetSize, offset, pRight, clipSize, false, false, false);
-				CBasicProcessing::CopyRect32bpp(pPannedPixelsLUTProcessed, pRigthProc,
-					clippingSize, CRect(CPoint(targetRect.right, 0), clipSize),
-					clipSize, CRect(CPoint(0, 0), clipSize));
+				void* pRightResult = ApplyCorrectionLUTandLDC(imageProcParams, eProcFlags, pRigthProc, fullTargetSize, offset, pRight, clipSize, false, false, false);
+				if (pRightResult == NULL) {
+					bPanOk = false;
+				} else {
+					CBasicProcessing::CopyRect32bpp(pPannedPixelsLUTProcessed, pRightResult,
+						clippingSize, CRect(CPoint(targetRect.right, 0), clipSize),
+						clipSize, CRect(CPoint(0, 0), clipSize));
+				}
 				delete[] (uint8*)pRigthProc;
 			}
 
 			delete[] (uint8*)pRight;
+		}
+		if (!bPanOk) {
+			delete[] (uint8*)pPannedPixels;
+			delete[] (uint8*)pPannedPixelsLUTProcessed;
+			return;
 		}
 		pDIBPixels = pPannedPixels;
 		pDIBPixelsLUTProcessed = pPannedPixelsLUTProcessed;
@@ -967,6 +1044,11 @@ void* CJPEGImage::GetDIBInternal(CSize fullTargetSize, CSize clippingSize, CPoin
 	}
 	// ApplyCorrectionLUTandLDC() could have failed, then recreate the DIBs
 	if (pDIB == NULL) {
+		if (pDIBUnsharpMasked != NULL && m_pDIBPixelsLUTProcessed != pDIBUnsharpMasked) {
+			delete[] (uint8*)pDIBUnsharpMasked;
+		}
+		pDIBUnsharpMasked = NULL;
+
 		// if the image is reprocessed more than once, it is worth to convert the original to 4 channels
 		// as this is faster for further processing
 		if (!m_bFirstReprocessing) {
@@ -1081,9 +1163,20 @@ void* CJPEGImage::ApplyUnsharpMask(const CUnsharpMaskParams * pUnsharpMaskParams
 		return NULL;
 	}
 
-	uint32* pNewImage = new(std::nothrow) uint32[m_ClippingSize.cx * m_ClippingSize.cy];
-	return (pNewImage == NULL) ? NULL : CBasicProcessing::UnsharpMask(m_ClippingSize, CPoint(0,0), m_ClippingSize, 
+	if (m_ClippingSize.cx <= 0 || m_ClippingSize.cy <= 0) {
+		return NULL;
+	}
+	uint32* pNewImage = new(std::nothrow) uint32[(size_t)m_ClippingSize.cx * (size_t)m_ClippingSize.cy];
+	if (pNewImage == NULL) {
+		return NULL;
+	}
+	void* pResult = CBasicProcessing::UnsharpMask(m_ClippingSize, CPoint(0,0), m_ClippingSize, 
 		pUnsharpMaskParams->Amount, pUnsharpMaskParams->Threshold, m_pGrayImage, m_pSmoothGrayImage, m_pDIBPixels, pNewImage, 4);
+	if (pResult == NULL) {
+		delete[] pNewImage;
+		return NULL;
+	}
+	return pResult;
 }
 
 void* CJPEGImage::ApplyCorrectionLUTandLDC(const CImageProcessingParams & imageProcParams, EProcessingFlags eProcFlags,
@@ -1222,9 +1315,12 @@ void* CJPEGImage::ApplyCorrectionLUTandLDC(const CImageProcessingParams & imageP
 		return pSourceDIB;
 	} else {
 		// no LUTs, no LDC but dimming --> make copy of original pixels
-		pCachedTargetDIB = new(std::nothrow) uint32[dibSize.cx*dibSize.cy];
-		if (pCachedTargetDIB != NULL) {
-			memcpy(pCachedTargetDIB, pSourceDIB, dibSize.cx*dibSize.cy*4);
+		if (dibSize.cx > 0 && dibSize.cy > 0) {
+			size_t nPixels = (size_t)dibSize.cx * (size_t)dibSize.cy;
+			pCachedTargetDIB = new(std::nothrow) uint32[nPixels];
+			if (pCachedTargetDIB != NULL) {
+				memcpy(pCachedTargetDIB, pSourceDIB, nPixels * 4);
+			}
 		}
 	}
 
@@ -1456,16 +1552,18 @@ CJPEGImage* CJPEGImage::CreateThumbnailImage() {
 	}
 	void* pPixels = NULL;
 	int nWidth, nHeight;
-	if (m_nOrigWidth*m_nOrigHeight < 120000) {
+	if ((long long)m_nOrigWidth * m_nOrigHeight < 120000 && m_nOrigWidth > 0 && m_nOrigHeight > 0 && m_pOrigPixels != NULL) {
 		// take a copy of the original pixels
 		nWidth = m_nOrigWidth;
 		nHeight = m_nOrigHeight;
 		if (m_nOriginalChannels == 3) {
 			pPixels = CBasicProcessing::Convert3To4Channels(m_nOrigWidth, m_nOrigHeight, m_pOrigPixels);
 		} else {
-			int nSizeBytes = m_nOrigWidth*m_nOrigHeight*4;
-			pPixels = new uint8[nSizeBytes];
-			memcpy(pPixels, m_pOrigPixels, nSizeBytes);
+			size_t nSizeBytes = (size_t)m_nOrigWidth * (size_t)m_nOrigHeight * 4;
+			pPixels = new(std::nothrow) uint8[nSizeBytes];
+			if (pPixels != NULL) {
+				memcpy(pPixels, m_pOrigPixels, nSizeBytes);
+			}
 		}
 	} else {
 		// take the small image from the LDC

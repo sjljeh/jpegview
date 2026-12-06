@@ -12,7 +12,7 @@ float CHistogramCorr::sm_BrightnessCorrStrength = 0.2f;
 static __int64 CalculateSum(const int* pHistogram) {
 	__int64 nSum = 0;
 	for (int i = 0; i < 256; i++) {
-		nSum += pHistogram[i] * i;
+		nSum += (__int64)pHistogram[i] * i;
 	}
 	return nSum;
 }
@@ -47,35 +47,44 @@ CHistogram::CHistogram(const CJPEGImage & image, bool bUseOrigPixels)
 		pSourcePixels = (const uint8*)image.DIBPixels();
 	}
 	
-	int nNumPixels = nWidth * nHeight;
-	int nGrid = (int) (0.5 + sqrt(1.0 + nNumPixels/NUM_VALUES));
+	if (pSourcePixels == NULL || nWidth <= 0 || nHeight <= 0 || (nChannels != 3 && nChannels != 4)) {
+		m_nTotalValues = 0;
+		return;
+	}
+
+	__int64 nNumPixels = (__int64)nWidth * nHeight;
+	int nGrid = max(1, (int)(0.5 + sqrt(1.0 + (double)nNumPixels / NUM_VALUES)));
 	int nPixPerLine = max(1, nWidth / nGrid);
 	int nLines = max(1, nHeight / nGrid);
-	int nLineSize = Helpers::DoPadding(nWidth * nChannels, 4);
+	size_t nLineSize = (size_t)Helpers::DoPadding(nWidth * nChannels, 4);
+	__int64 nBSum = 0, nGSum = 0, nRSum = 0;
 	for (int j = 0; j < nLines; j++) {
-		const uint8* pSrc = pSourcePixels + nLineSize*j*nGrid;
+		const uint8* pSrc = pSourcePixels + nLineSize * (size_t)j * (size_t)nGrid;
 		if (nChannels == 3) {
 			for (int i = 0; i < nPixPerLine; i++) {
-				m_ChannelB[pSrc[0]]++; m_nBMean += pSrc[0];
-				m_ChannelG[pSrc[1]]++; m_nGMean += pSrc[1];
-				m_ChannelR[pSrc[2]]++; m_nRMean += pSrc[2];
+				m_ChannelB[pSrc[0]]++; nBSum += pSrc[0];
+				m_ChannelG[pSrc[1]]++; nGSum += pSrc[1];
+				m_ChannelR[pSrc[2]]++; nRSum += pSrc[2];
 				m_ChannelGrey[(pSrc[0]*128 + pSrc[1]*640 + pSrc[2]*256) >> 10]++;
-				pSrc += nGrid*3;
+				pSrc += (size_t)nGrid * 3;
 			}
 		} else {
 			for (int i = 0; i < nPixPerLine; i++) {
-				m_ChannelB[pSrc[0]]++; m_nBMean += pSrc[0];
-				m_ChannelG[pSrc[1]]++; m_nGMean += pSrc[1];
-				m_ChannelR[pSrc[2]]++; m_nRMean += pSrc[2];
+				m_ChannelB[pSrc[0]]++; nBSum += pSrc[0];
+				m_ChannelG[pSrc[1]]++; nGSum += pSrc[1];
+				m_ChannelR[pSrc[2]]++; nRSum += pSrc[2];
 				m_ChannelGrey[(pSrc[0]*128 + pSrc[1]*640 + pSrc[2]*256) >> 10]++;
-				pSrc += nGrid*4;
+				pSrc += (size_t)nGrid * 4;
 			}
 		}
 	}
-	m_nTotalValues = nPixPerLine*nLines;
-	m_nBMean /= m_nTotalValues;
-	m_nGMean /= m_nTotalValues;
-	m_nRMean /= m_nTotalValues;
+	__int64 nTotalValues = (__int64)nPixPerLine * nLines;
+	m_nTotalValues = (nTotalValues > INT_MAX) ? INT_MAX : (int)nTotalValues;
+	if (nTotalValues > 0) {
+		m_nBMean = (int)(nBSum / nTotalValues);
+		m_nGMean = (int)(nGSum / nTotalValues);
+		m_nRMean = (int)(nRSum / nTotalValues);
+	}
 }
 
 CHistogram::CHistogram(const void* pPixels, const CSize& size)
@@ -85,32 +94,44 @@ CHistogram::CHistogram(const void* pPixels, const CSize& size)
 	m_ChannelGrey{ 0 }
 {
 	m_nBMean = m_nGMean = m_nRMean = 0;
+	m_bUseOrigPixels = false;
 	m_fNightshot = -1.0f;
 
+	if (pPixels == NULL || size.cx <= 0 || size.cy <= 0) {
+		m_nTotalValues = 0;
+		return;
+	}
+
 	const uint8* pDIBPixels = (const uint8*) pPixels;
-	int nNumPixels = size.cx * size.cy;
-	for (int j = 0; j < nNumPixels; j++) {
-		m_ChannelB[pDIBPixels[0]]++; m_nBMean += pDIBPixels[0];
-		m_ChannelG[pDIBPixels[1]]++; m_nGMean += pDIBPixels[1];
-		m_ChannelR[pDIBPixels[2]]++; m_nRMean += pDIBPixels[2];
+	__int64 nNumPixels = (__int64)size.cx * size.cy;
+	__int64 nBSum = 0, nGSum = 0, nRSum = 0;
+	for (__int64 j = 0; j < nNumPixels; j++) {
+		m_ChannelB[pDIBPixels[0]]++; nBSum += pDIBPixels[0];
+		m_ChannelG[pDIBPixels[1]]++; nGSum += pDIBPixels[1];
+		m_ChannelR[pDIBPixels[2]]++; nRSum += pDIBPixels[2];
 		m_ChannelGrey[(pDIBPixels[0]*128 + pDIBPixels[1]*640 + pDIBPixels[2]*256) >> 10]++;
 		pDIBPixels += 4;
 	}
-	m_nTotalValues = nNumPixels;
-	m_nBMean /= nNumPixels;
-	m_nGMean /= nNumPixels;
-	m_nRMean /= nNumPixels;
+	m_nTotalValues = (nNumPixels > INT_MAX) ? INT_MAX : (int)nNumPixels;
+	m_nBMean = (int)(nBSum / nNumPixels);
+	m_nGMean = (int)(nGSum / nNumPixels);
+	m_nRMean = (int)(nRSum / nNumPixels);
 }
 
 CHistogram::CHistogram(const int* pChannelB, const int* pChannelG, const int* pChannelR, const int* pChannelGrey) {
-	m_nTotalValues = 0;
+	__int64 nTotalValues = 0;
 	m_fNightshot = -1.0f;
 	for (int i = 0; i < 256; i++) {
-		m_nTotalValues += pChannelGrey[i];
+		nTotalValues += pChannelGrey[i];
 	}
-	m_nBMean = (int) (CalculateSum(pChannelB) / m_nTotalValues);
-	m_nGMean = (int) (CalculateSum(pChannelG) / m_nTotalValues);
-	m_nRMean = (int) (CalculateSum(pChannelR) / m_nTotalValues);
+	m_nTotalValues = (nTotalValues > INT_MAX) ? INT_MAX : (int)nTotalValues;
+	if (nTotalValues > 0) {
+		m_nBMean = (int) (CalculateSum(pChannelB) / nTotalValues);
+		m_nGMean = (int) (CalculateSum(pChannelG) / nTotalValues);
+		m_nRMean = (int) (CalculateSum(pChannelR) / nTotalValues);
+	} else {
+		m_nBMean = m_nGMean = m_nRMean = 0;
+	}
 	memcpy(m_ChannelB, pChannelB, sizeof(int)*256);
 	memcpy(m_ChannelG, pChannelG, sizeof(int)*256);
 	memcpy(m_ChannelR, pChannelR, sizeof(int)*256);
@@ -120,28 +141,35 @@ CHistogram::CHistogram(const int* pChannelB, const int* pChannelG, const int* pC
 
 // Gets relative area of a part of the histogram, 1.0 is full histogram area
 static float GetHistogramArea(const int* pHistogram, int nTotalValues, float fStart, float fEnd) {
-	int nStart = (int)(fStart*255 + 0.5f);
-	int nEnd = (int)(fEnd*255 + 0.5f);
-	int nSum = 0;
+	if (nTotalValues <= 0) {
+		return 0.0f;
+	}
+	int nStart = max(0, min(255, (int)(fStart*255 + 0.5f)));
+	int nEnd = max(0, min(255, (int)(fEnd*255 + 0.5f)));
+	__int64 nSum = 0;
 	for (int i = nStart; i <= nEnd; i++) {
 		nSum += pHistogram[i];
 	}
-	return (float)nSum/nTotalValues;
+	return (float)((double)nSum / nTotalValues);
 }
 
 float CHistogram::IsNightShot() const {
 	if (m_fNightshot >= 0) {
 		return m_fNightshot;
 	}
+	if (m_nTotalValues <= 0) {
+		((CHistogram*)(this))->m_fNightshot = 0.0f;
+		return 0.0f;
+	}
 
 	// 1. Check brightness level with 80% of pixels below
-	uint32 nLimit80 = m_nTotalValues*80/100;
-	uint32 nPixels = 0;
+	__int64 nLimit80 = ((__int64)m_nTotalValues * 80) / 100;
+	__int64 nPixels = 0;
 	int i = 0;
-	while (nPixels < nLimit80) {
+	while (i < 256 && nPixels < nLimit80) {
 		nPixels += m_ChannelGrey[i++];
 	}
-	float fValue80 = (i-1)/255.0f;
+	float fValue80 = (i > 0 ? i - 1 : 0)/255.0f;
 	float fArea10 = GetHistogramArea(m_ChannelGrey, m_nTotalValues, 0.0f, 0.1f);
 	float fArea50aboveRed = GetHistogramArea(m_ChannelR, m_nTotalValues, 0.4f, 1.0f);
 	float fArea50aboveGreen = GetHistogramArea(m_ChannelG, m_nTotalValues, 0.4f, 1.0f);
@@ -161,9 +189,9 @@ float CHistogram::IsNightShot() const {
 // Calculates the black and white point from the histogram. The given level (> 0) is the number of
 // pixels that can be below resp. above black/white point.
 static void CalculateBWPoints(float& fBlackPt, float& fWhitePt, const int* pValues, int nLevel) {
-	int nSum = 0;
+	__int64 nSum = 0;
 	int i = 0;
-	while (nSum < nLevel) {
+	while (i < 256 && nSum < nLevel) {
 		nSum += pValues[i];
 		i++;
 	}
@@ -171,7 +199,7 @@ static void CalculateBWPoints(float& fBlackPt, float& fWhitePt, const int* pValu
 
 	i = 255;
 	nSum = 0;
-	while (nSum < nLevel) {
+	while (i >= 0 && nSum < nLevel) {
 		nSum += pValues[i];
 		i--;
 	}
@@ -185,6 +213,7 @@ static void CalculateLUT(uint8* pTarget, float fBlackPt, float fWhitePt, float f
 		fWhitePt = 1.0f;
 		fBlackPt = 0.0f;
 	}
+	fMidPt = max(fBlackPt + 1e-4f, min(fWhitePt - 1e-4f, fMidPt));
 	float fA = 1.0f/(fWhitePt - fBlackPt);
 	float fB = -fBlackPt*fA;
 
@@ -250,7 +279,7 @@ uint8* CHistogramCorr::CalculateCorrectionLUT(const CHistogram & histogram, floa
 
 	// Reduce the maximal applied correction - if the black or white point is far from 0,
 	// respectively 1, we only apply a decreasing fraction of the full correction.
-	float fHistogramWidthFactor = powf((fWhitePtGrey - fBlackPtGrey), fStrength*0.5f);
+	float fHistogramWidthFactor = powf(max(0.0f, fWhitePtGrey - fBlackPtGrey), fStrength*0.5f);
 	fBlackPtB = fBlackPtB*powf((1 - fBlackPtB)*(1 - fBlackPtGrey), fStrength)*fHistogramWidthFactor;
 	fBlackPtG = fBlackPtG*powf((1 - fBlackPtG)*(1 - fBlackPtGrey), fStrength)*fHistogramWidthFactor;
 	fBlackPtR = fBlackPtR*powf((1 - fBlackPtR)*(1 - fBlackPtGrey), fStrength)*fHistogramWidthFactor;
@@ -261,7 +290,7 @@ uint8* CHistogramCorr::CalculateCorrectionLUT(const CHistogram & histogram, floa
 	// If the brightness decreased by the correction, undo this
 	float fMeanBlackPt = (fBlackPtB + fBlackPtG + fBlackPtR)/3;
 	float fMeanWhitePt = (fWhitePtB + fWhitePtG + fWhitePtR)/3; 
-	float fA = 1.0f/(fMeanWhitePt - fMeanBlackPt);
+	float fA = 1.0f/max(0.001f, fMeanWhitePt - fMeanBlackPt);
 	float fB = -fMeanBlackPt*fA;
 	float fMidPt = (fMeanWhitePt + fMeanBlackPt)*0.5f;
 	float fCorr = cBrightnessCorr*(fMidPt*(1.0f - fA) - fB);

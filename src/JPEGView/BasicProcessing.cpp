@@ -25,6 +25,23 @@
 static std::mutex s_timingInfoMutex;
 static TCHAR s_TimingInfo[256];
 
+static inline bool CalcElementCount(int nWidth, int nHeight, size_t nElemSize, size_t& nOutCount) {
+	if (nWidth <= 0 || nHeight <= 0 || nElemSize == 0) {
+		return false;
+	}
+	size_t w = (size_t)nWidth;
+	size_t h = (size_t)nHeight;
+	if (w > SIZE_MAX / h) {
+		return false;
+	}
+	size_t count = w * h;
+	if (count > SIZE_MAX / nElemSize) {
+		return false;
+	}
+	nOutCount = count;
+	return true;
+}
+
 /////////////////////////////////////////////////////////////////////////////////////////////
 // Processing images stripwise on thread pool
 /////////////////////////////////////////////////////////////////////////////////////////////
@@ -78,6 +95,7 @@ public:
 	}
 
 	virtual bool ProcessStrip(int offsetY, int sizeY) {
+		uint8* pStripTarget = (uint8*)TargetPixels + (size_t)ClippedTargetSize.cx * 4 * (size_t)offsetY;
 		if (Filter == Filter_Upsampling_Bicubic) {
 			if (SIMD == CBasicProcessing::AVX2)
 				return NULL != SampleUp_HQ_AVX_Core(FullTargetSize,
@@ -85,14 +103,14 @@ public:
 					CSize(ClippedTargetSize.cx, sizeY),
 					SourceSize, SourcePixels,
 					Channels,
-					(uint8*)TargetPixels + ClippedTargetSize.cx * 4 * offsetY);
+					pStripTarget);
 			else
 				return NULL != SampleUp_HQ_MMX_SSE_Core(FullTargetSize,
 					CPoint(FullTargetOffset.x, FullTargetOffset.y + offsetY),
 					CSize(ClippedTargetSize.cx, sizeY),
 					SourceSize, SourcePixels,
 					Channels, SIMD == CBasicProcessing::SSE,
-					(uint8*)TargetPixels + ClippedTargetSize.cx * 4 * offsetY);
+					pStripTarget);
 		}
 		else if (SIMD == CBasicProcessing::AVX2)
 			return NULL != SampleDown_HQ_AVX_Core(FullTargetSize,
@@ -101,7 +119,7 @@ public:
 				SourceSize, SourcePixels,
 				Channels, Sharpen,
 				Filter,
-				(uint8*)TargetPixels + ClippedTargetSize.cx * 4 * offsetY);
+				pStripTarget);
 		else
 			return NULL != SampleDown_HQ_MMX_SSE_Core(FullTargetSize,
 				CPoint(FullTargetOffset.x, FullTargetOffset.y + offsetY),
@@ -109,7 +127,7 @@ public:
 				SourceSize, SourcePixels,
 				Channels, Sharpen,
 				Filter, SIMD == CBasicProcessing::SSE,
-				(uint8*)TargetPixels + ClippedTargetSize.cx * 4 * offsetY);
+				pStripTarget);
 	}
 
 	int Channels;
@@ -135,14 +153,15 @@ public:
 	}
 
 	virtual bool ProcessStrip(int offsetY, int sizeY) {
+		size_t nPixelOffset = (size_t)ClippedTargetSize.cx * (size_t)offsetY;
 		return NULL != ApplyLDC32bpp_Core(FullTargetSize,
 			CPoint(FullTargetOffset.x, FullTargetOffset.y + offsetY),
 			CSize(ClippedTargetSize.cx, sizeY),
 			LDCMapSize,
-			(const uint32*)SourcePixels + ClippedTargetSize.cx * offsetY,
+			(const uint32*)SourcePixels + nPixelOffset,
 			SatLUTs, LUT, LDCMap,
 			BlackPt, WhitePt, BlackPtSteepness,
-			(uint32*)TargetPixels + ClippedTargetSize.cx * offsetY);
+			(uint32*)TargetPixels + nPixelOffset);
 	}
 
 	CSize LDCMapSize;
@@ -218,7 +237,7 @@ public:
 	virtual bool ProcessStrip(int offsetY, int sizeY) {
 		return NULL != RotateHQ_Core(CPoint(FullTargetOffset.x, FullTargetOffset.y + offsetY),
 			CSize(FullTargetSize.cx, sizeY), Rotation, SourceSize, SourcePixels,
-			(uint8*)TargetPixels + FullTargetSize.cx * 4 * offsetY, Channels, BackColor);
+			(uint8*)TargetPixels + (size_t)FullTargetSize.cx * 4 * (size_t)offsetY, Channels, BackColor);
 	}
 
 	double Rotation;
@@ -239,7 +258,7 @@ public:
 	virtual bool ProcessStrip(int offsetY, int sizeY) {
 		return NULL != TrapezoidHQ_Core(CPoint(FullTargetOffset.x, FullTargetOffset.y + offsetY),
 			CSize(FullTargetSize.cx, sizeY), Trapezoid, SourceSize, SourcePixels,
-			(uint8*)TargetPixels + FullTargetSize.cx * 4 * offsetY, Channels, BackColor);
+			(uint8*)TargetPixels + (size_t)FullTargetSize.cx * 4 * (size_t)offsetY, Channels, BackColor);
 	}
 
 	CTrapezoid Trapezoid;
@@ -317,6 +336,14 @@ int32* CBasicProcessing::CreateColorSaturationLUTs(double dSaturation) {
 }
 
 int16* CBasicProcessing::Create1Channel16bppGrayscaleImage(int nWidth, int nHeight, const void* pDIBPixels, int nChannels) {
+	if (pDIBPixels == NULL || (nChannels != 3 && nChannels != 4)) {
+		return NULL;
+	}
+	size_t nPixels = 0;
+	if (!CalcElementCount(nWidth, nHeight, sizeof(int16), nPixels)) {
+		return NULL;
+	}
+
 	// Create LUTs for grayscale conversion
 	const double cdScaler = 1 << 16; // 1.0 is represented as 2^16
 	uint32 LUTs[3 * 256];
@@ -326,11 +353,11 @@ int16* CBasicProcessing::Create1Channel16bppGrayscaleImage(int nWidth, int nHeig
 		LUTs[512 + i] = (uint32)(0.114 * i * cdScaler + 0.5);
 	}
 
-	int16* pNewImage = new(std::nothrow) int16[nWidth * nHeight];
+	int16* pNewImage = new(std::nothrow) int16[nPixels];
 	if (pNewImage == NULL) return NULL;
 	int nPadSrc = Helpers::DoPadding(nWidth*nChannels, 4) - nWidth*nChannels;
 	int16* pTarget = pNewImage;
-	const uint8* pSource = (uint8*)pDIBPixels;
+	const uint8* pSource = (const uint8*)pDIBPixels;
 	for (int j = 0; j < nHeight; j++) {
 		for (int i = 0; i < nWidth; i++) {
 			*pTarget++ = (int16)((LUTs[pSource[0]] + LUTs[256 + pSource[1]] + LUTs[512 + pSource[2]] + 32767) >> 10); // from 24 to 14 bits
@@ -342,13 +369,14 @@ int16* CBasicProcessing::Create1Channel16bppGrayscaleImage(int nWidth, int nHeig
 }
 
 void* CBasicProcessing::Apply3ChannelLUT32bpp(int nWidth, int nHeight, const void* pDIBPixels, const uint8* pLUT) {
-	if (pDIBPixels == NULL || pLUT == NULL) {
+	size_t nPixels = 0;
+	if (pDIBPixels == NULL || pLUT == NULL || !CalcElementCount(nWidth, nHeight, sizeof(uint32), nPixels)) {
 		return NULL;
 	}
 
-	uint32* pTarget = new(std::nothrow) uint32[nWidth * nHeight];
+	uint32* pTarget = new(std::nothrow) uint32[nPixels];
 	if (pTarget == NULL) return NULL;
-	const uint32* pSrc = (uint32*)pDIBPixels;
+	const uint32* pSrc = (const uint32*)pDIBPixels;
 	uint32* pTgt = pTarget;
 	for (int j = 0; j < nHeight; j++) {
 		for (int i = 0; i < nWidth; i++) {
@@ -362,13 +390,14 @@ void* CBasicProcessing::Apply3ChannelLUT32bpp(int nWidth, int nHeight, const voi
 }
 
 void* CBasicProcessing::ApplySaturationAnd3ChannelLUT32bpp(int nWidth, int nHeight, const void* pDIBPixels, const int32* pSatLUTs, const uint8* pLUT) {
-	if (pDIBPixels == NULL || pSatLUTs == NULL || pLUT == NULL) {
+	size_t nPixels = 0;
+	if (pDIBPixels == NULL || pSatLUTs == NULL || pLUT == NULL || !CalcElementCount(nWidth, nHeight, sizeof(uint32), nPixels)) {
 		return NULL;
 	}
 
 	const int cnScaler = 1 << 16;
 	const int cnMax = 255 * cnScaler;
-	uint32* pTarget = new(std::nothrow) uint32[nWidth * nHeight];
+	uint32* pTarget = new(std::nothrow) uint32[nPixels];
 	if (pTarget == NULL) return NULL;
 	const uint32* pSrc = (uint32*)pDIBPixels;
 	uint32* pTgt = pTarget;
@@ -431,27 +460,30 @@ void* ApplyLDC32bpp_Core(CSize fullTargetSize, CPoint fullTargetOffset, CSize di
 									  CSize ldcMapSize, const void* pDIBPixels, const int32* pSatLUTs, const uint8* pLUT, const uint8* pLDCMap,
 									  float fBlackPt, float fWhitePt, float fBlackPtSteepness, uint32* pTarget) {
 
-	uint32 nIncrementX, nIncrementY;
-	nIncrementX = (ldcMapSize.cx == 1) ? 0 : (uint32)((65536*(uint32)(ldcMapSize.cx - 1))/(fullTargetSize.cx - 1) - 1);
-	nIncrementY = (ldcMapSize.cy == 1) ? 0 : (uint32)((65536*(uint32)(ldcMapSize.cy - 1))/(fullTargetSize.cy - 1) - 1);
+	uint32 nIncXRaw = (uint32)(((unsigned __int64)65536 * (uint32)(ldcMapSize.cx - 1)) / (uint32)(fullTargetSize.cx - 1));
+	uint32 nIncYRaw = (uint32)(((unsigned __int64)65536 * (uint32)(ldcMapSize.cy - 1)) / (uint32)(fullTargetSize.cy - 1));
+	uint32 nIncrementX = (nIncXRaw > 0) ? (nIncXRaw - 1) : 0;
+	uint32 nIncrementY = (nIncYRaw > 0) ? (nIncYRaw - 1) : 0;
 
-	uint32 nCurY = fullTargetOffset.y*nIncrementY;
-	uint32 nStartX = fullTargetOffset.x*nIncrementX;
+	uint32 nCurY = (uint32)fullTargetOffset.y * nIncrementY;
+	uint32 nStartX = (uint32)fullTargetOffset.x * nIncrementX;
+	uint32 nMaxMapX = (uint32)(ldcMapSize.cx - 2);
+	uint32 nMaxMapY = (uint32)(ldcMapSize.cy - 2);
 
 	const int cnScaler = 1 << 16;
 	const int cnMax = 255 * cnScaler;
 	const int32* pMulLUT = CreateMulLUT(fBlackPt, fWhitePt, fBlackPtSteepness);
-	const uint32* pSrc = (uint32*)pDIBPixels;
+	const uint32* pSrc = (const uint32*)pDIBPixels;
 	uint32* pTgt = pTarget;
 	for (int j = 0; j < dibSize.cy; j++) {
-		uint32 nCurYTrunc = nCurY >> 16;
+		uint32 nCurYTrunc = min(nCurY >> 16, nMaxMapY);
 		uint32 nCurYFrac = nCurY & 0xFFFF;
-		const uint8* pLDCMapSrc = pLDCMap + ldcMapSize.cx * nCurYTrunc;
+		const uint8* pLDCMapSrc = pLDCMap + (size_t)ldcMapSize.cx * (size_t)nCurYTrunc;
 		uint32 nCurX = nStartX;
 		if (pSatLUTs == NULL) {
 			for (int i = 0; i < dibSize.cx; i++) {
 				// perform bilinear interpolation of mask
-				uint32 nCurXTrunc = nCurX >> 16;
+				uint32 nCurXTrunc = min(nCurX >> 16, nMaxMapX);
 				uint32 nCurXFrac = nCurX & 0xFFFF;
 				uint32 nMaskTopLeft  = pLDCMapSrc[nCurXTrunc];
 				uint32 nMaskTopRight = pLDCMapSrc[nCurXTrunc + 1];
@@ -476,7 +508,7 @@ void* ApplyLDC32bpp_Core(CSize fullTargetSize, CPoint fullTargetOffset, CSize di
 		} else {
 			for (int i = 0; i < dibSize.cx; i++) {
 				// perform bilinear interpolation of mask
-				uint32 nCurXTrunc = nCurX >> 16;
+				uint32 nCurXTrunc = min(nCurX >> 16, nMaxMapX);
 				uint32 nCurXFrac = nCurX & 0xFFFF;
 				uint32 nMaskTopLeft  = pLDCMapSrc[nCurXTrunc];
 				uint32 nMaskTopRight = pLDCMapSrc[nCurXTrunc + 1];
@@ -519,19 +551,31 @@ void* CBasicProcessing::ApplyLDC32bpp(CSize fullTargetSize, CPoint fullTargetOff
 	if (pDIBPixels == NULL || pLUT == NULL || pLDCMap == NULL) {
 	  return NULL;
 	}
-	if (fullTargetSize.cx <= 2 || fullTargetSize.cy <= 2) {
-		// cannot apply to tiny images
+	if (fullTargetSize.cx <= 2 || fullTargetSize.cy <= 2 || ldcMapSize.cx < 2 || ldcMapSize.cy < 2) {
+		// cannot apply to tiny images or tiny LDC maps
+		if (pSatLUTs != NULL) {
+			return ApplySaturationAnd3ChannelLUT32bpp(clippedTargetSize.cx, clippedTargetSize.cy, pDIBPixels, pSatLUTs, pLUT);
+		}
 		return Apply3ChannelLUT32bpp(clippedTargetSize.cx, clippedTargetSize.cy, pDIBPixels, pLUT);
 	}
+	size_t nPixels = 0;
+	if (fullTargetOffset.x < 0 || fullTargetOffset.y < 0 ||
+		!CalcElementCount(clippedTargetSize.cx, clippedTargetSize.cy, sizeof(uint32), nPixels)) {
+		return NULL;
+	}
 
-	uint32* pTarget = new(std::nothrow) uint32[clippedTargetSize.cx * clippedTargetSize.cy];
+	uint32* pTarget = new(std::nothrow) uint32[nPixels];
 	if (pTarget == NULL) return NULL;
 	CProcessingThreadPool& threadPool = CProcessingThreadPool::This();
 	CRequestLDC request(pDIBPixels, clippedTargetSize, pTarget, fullTargetSize, fullTargetOffset,
 		ldcMapSize, pSatLUTs, pLUT, pLDCMap, fBlackPt, fWhitePt, fBlackPtSteepness);
 	bool bSuccess = threadPool.Process(&request);
 
-	return bSuccess ? pTarget : NULL;
+	if (!bSuccess) {
+		delete[] pTarget;
+		return NULL;
+	}
+	return pTarget;
 }
 
 /////////////////////////////////////////////////////////////////////////////////////////////
@@ -550,7 +594,7 @@ void CBasicProcessing::DimRectangle32bpp(int nWidth, int nHeight, void* pDIBPixe
 		alphaLUT[a] = (uint8)(a*nFactor >> 16);
 	}
 
-	uint32* pSrc = (uint32*) pDIBPixels + rectTarget.top*nWidth + rectTarget.left;
+	uint32* pSrc = (uint32*) pDIBPixels + (size_t)rectTarget.top * (size_t)nWidth + rectTarget.left;
 	for (int j = 0; j < rectTarget.Height(); j++) {
 		uint32* pLine = pSrc;
 		for (int i = 0; i < rectTarget.Width(); i++) {
@@ -569,7 +613,7 @@ void CBasicProcessing::FillRectangle32bpp(int nWidth, int nHeight, void* pDIBPix
 	}
 
 	color = color | ALPHA_OPAQUE;
-	uint32* pSrc = (uint32*) pDIBPixels + rectTarget.top*nWidth + rectTarget.left;
+	uint32* pSrc = (uint32*) pDIBPixels + (size_t)rectTarget.top * (size_t)nWidth + rectTarget.left;
 	for (int j = 0; j < rectTarget.Height(); j++) {
 		uint32* pLine = pSrc;
 		for (int i = 0; i < rectTarget.Width(); i++) {
@@ -586,11 +630,11 @@ void CBasicProcessing::FillRectangle32bpp(int nWidth, int nHeight, void* pDIBPix
 // Rotate a block of a 32 bit DIB from source to target by 90 or 270 degrees
 static void RotateBlock32bpp(const uint32* pSrc, uint32* pTgt, int nWidth, int nHeight,
 							 int nXStart, int nYStart, int nBlockWidth, int nBlockHeight, bool bCW) {
-	int nIncTargetLine = nHeight;
-	int nIncSource = nWidth - nBlockWidth;
-	const uint32* pSource = pSrc + nWidth * nYStart + nXStart;
-	uint32* pTarget = bCW ? pTgt + nIncTargetLine * nXStart + (nHeight - 1 - nYStart) :
-		pTgt + nIncTargetLine * (nWidth - 1 - nXStart) + nYStart;
+	ptrdiff_t nIncTargetLine = nHeight;
+	ptrdiff_t nIncSource = nWidth - nBlockWidth;
+	const uint32* pSource = pSrc + (size_t)nWidth * (size_t)nYStart + nXStart;
+	uint32* pTarget = bCW ? pTgt + (size_t)nHeight * (size_t)nXStart + (nHeight - 1 - nYStart) :
+		pTgt + (size_t)nHeight * (size_t)(nWidth - 1 - nXStart) + nYStart;
 	uint32* pStartYPtr = pTarget;
 	if (!bCW) nIncTargetLine = -nIncTargetLine;
 	int nIncStartYPtr = bCW ? -1 : +1;
@@ -609,12 +653,16 @@ static void RotateBlock32bpp(const uint32* pSrc, uint32* pTgt, int nWidth, int n
 
 // 180 degrees rotation
 static void* Rotate32bpp180(int nWidth, int nHeight, const void* pDIBPixels) {
-	uint32* pTarget = new(std::nothrow) uint32[nWidth * nHeight];
+	size_t nPixels = 0;
+	if (!CalcElementCount(nWidth, nHeight, sizeof(uint32), nPixels)) {
+		return NULL;
+	}
+	uint32* pTarget = new(std::nothrow) uint32[nPixels];
 	if (pTarget == NULL) return NULL;
-	const uint32* pSource = (uint32*)pDIBPixels;
+	const uint32* pSource = (const uint32*)pDIBPixels;
 	for (int i = 0; i < nHeight; i++) {
-		uint32* pTgt = pTarget + nWidth*(nHeight - 1 - i) + (nWidth - 1);
-		const uint32* pSrc = pSource + nWidth*i;
+		uint32* pTgt = pTarget + (size_t)nWidth * (size_t)(nHeight - 1 - i) + (nWidth - 1);
+		const uint32* pSrc = pSource + (size_t)nWidth * (size_t)i;
 		for (int j = 0; j < nWidth; j++) {
 			*pTgt = *pSrc;
 			pTgt -= 1;
@@ -625,7 +673,7 @@ static void* Rotate32bpp180(int nWidth, int nHeight, const void* pDIBPixels) {
 }
 
 void* CBasicProcessing::Rotate32bpp(int nWidth, int nHeight, const void* pDIBPixels, int nRotationAngleCW) {
-	if (pDIBPixels == NULL) {
+	if (pDIBPixels == NULL || nWidth <= 0 || nHeight <= 0) {
 		return NULL;
 	}
 	if (nRotationAngleCW != 90 && nRotationAngleCW != 180 && nRotationAngleCW != 270) {
@@ -634,9 +682,13 @@ void* CBasicProcessing::Rotate32bpp(int nWidth, int nHeight, const void* pDIBPix
 		return Rotate32bpp180(nWidth, nHeight, pDIBPixels);
 	}
 
-	uint32* pTarget = new(std::nothrow) uint32[nHeight * nWidth];
+	size_t nPixels = 0;
+	if (!CalcElementCount(nWidth, nHeight, sizeof(uint32), nPixels)) {
+		return NULL;
+	}
+	uint32* pTarget = new(std::nothrow) uint32[nPixels];
 	if (pTarget == NULL) return NULL;
-	const uint32* pSource = (uint32*)pDIBPixels;
+	const uint32* pSource = (const uint32*)pDIBPixels;
 
 	const int cnBlockSize = 32;
 	int nX = 0, nY = 0;
@@ -661,11 +713,15 @@ void* CBasicProcessing::Mirror32bpp(int nWidth, int nHeight, const void* pDIBPix
 }
 
 void* CBasicProcessing::MirrorH32bpp(int nWidth, int nHeight, const void* pDIBPixels) {
-	uint32* pTarget = new(std::nothrow) uint32[nWidth * nHeight];
+	size_t nPixels = 0;
+	if (pDIBPixels == NULL || !CalcElementCount(nWidth, nHeight, sizeof(uint32), nPixels)) {
+		return NULL;
+	}
+	uint32* pTarget = new(std::nothrow) uint32[nPixels];
 	if (pTarget == NULL) return NULL;
 	uint32* pTgt = pTarget;
 	for (int j = 0; j < nHeight; j++) {
-		const uint32* pSource = (uint32*)pDIBPixels + (j + 1) * nWidth - 1;
+		const uint32* pSource = (const uint32*)pDIBPixels + (size_t)(j + 1) * (size_t)nWidth - 1;
 		for (int i = 0; i < nWidth; i++) {
 			*pTgt = *pSource;
 			pTgt++; pSource--;
@@ -675,11 +731,15 @@ void* CBasicProcessing::MirrorH32bpp(int nWidth, int nHeight, const void* pDIBPi
 }
 
 void* CBasicProcessing::MirrorV32bpp(int nWidth, int nHeight, const void* pDIBPixels) {
-	uint32* pTarget = new(std::nothrow) uint32[nWidth * nHeight];
+	size_t nPixels = 0;
+	if (pDIBPixels == NULL || !CalcElementCount(nWidth, nHeight, sizeof(uint32), nPixels)) {
+		return NULL;
+	}
+	uint32* pTarget = new(std::nothrow) uint32[nPixels];
 	if (pTarget == NULL) return NULL;
 	uint32* pTgt = pTarget;
 	for (int j = 0; j < nHeight; j++) {
-		const uint32* pSource = (uint32*)pDIBPixels + (nHeight - 1 - j) * nWidth;
+		const uint32* pSource = (const uint32*)pDIBPixels + (size_t)(nHeight - 1 - j) * (size_t)nWidth;
 		for (int i = 0; i < nWidth; i++) {
 			*pTgt = *pSource;
 			pTgt++; pSource++;
@@ -689,11 +749,14 @@ void* CBasicProcessing::MirrorV32bpp(int nWidth, int nHeight, const void* pDIBPi
 }
 
 void CBasicProcessing::MirrorVInplace(int /*nWidth*/, int nHeight, int nStride, void* pDIBPixels) {
+	if (pDIBPixels == NULL || nHeight <= 1 || nStride <= 0) {
+		return;
+	}
 	for (int j = 0; j < (nHeight >> 1); j++) {
 		if ((nStride & 3) == 0) {
 			int nPixelsPerStride = nStride >> 2;
-			uint32* pSource = (uint32*)pDIBPixels + (nHeight - 1 - j) * nPixelsPerStride;
-			uint32* pTgt = (uint32*)pDIBPixels + j * nPixelsPerStride;
+			uint32* pSource = (uint32*)pDIBPixels + (size_t)(nHeight - 1 - j) * (size_t)nPixelsPerStride;
+			uint32* pTgt = (uint32*)pDIBPixels + (size_t)j * (size_t)nPixelsPerStride;
 			for (int i = 0; i < nPixelsPerStride; i++) {
 				uint32 t = *pTgt;
 				*pTgt = *pSource;
@@ -701,8 +764,8 @@ void CBasicProcessing::MirrorVInplace(int /*nWidth*/, int nHeight, int nStride, 
 				pTgt++; pSource++;
 			}
 		} else {
-			uint8* pSource = (uint8*)pDIBPixels + (nHeight - 1 - j) * nStride;
-			uint8* pTgt = (uint8*)pDIBPixels + j * nStride;
+			uint8* pSource = (uint8*)pDIBPixels + (size_t)(nHeight - 1 - j) * (size_t)nStride;
+			uint8* pTgt = (uint8*)pDIBPixels + (size_t)j * (size_t)nStride;
 			for (int i = 0; i < nStride; i++) {
 				uint8 t = *pTgt;
 				*pTgt = *pSource;
@@ -714,15 +777,16 @@ void CBasicProcessing::MirrorVInplace(int /*nWidth*/, int nHeight, int nStride, 
 }
 
 void* CBasicProcessing::Convert8bppTo32bppDIB(int nWidth, int nHeight, const void* pDIBPixels, const uint8* pPalette) {
-	if (pDIBPixels == NULL || pPalette == NULL) {
+	size_t nPixels = 0;
+	if (pDIBPixels == NULL || pPalette == NULL || !CalcElementCount(nWidth, nHeight, sizeof(uint32), nPixels)) {
 		return NULL;
 	}
 	int nPaddedWidthS = Helpers::DoPadding(nWidth, 4);
 	int nPadS = nPaddedWidthS - nWidth;
-	uint32* pNewDIB = new(std::nothrow) uint32[nWidth * nHeight];
+	uint32* pNewDIB = new(std::nothrow) uint32[nPixels];
 	if (pNewDIB == NULL) return NULL;
 	uint32* pTargetDIB = pNewDIB;
-	const uint8* pSourceDIB = (uint8*)pDIBPixels;
+	const uint8* pSourceDIB = (const uint8*)pDIBPixels;
 	for (int j = 0; j < nHeight; j++) {
 		for (int i = 0; i < nWidth; i++) {
 			*pTargetDIB++ = pPalette[4 * *pSourceDIB] + pPalette[4 * *pSourceDIB + 1] * 256 + pPalette[4 * *pSourceDIB + 2] * 65536 + ALPHA_OPAQUE;
@@ -735,7 +799,7 @@ void* CBasicProcessing::Convert8bppTo32bppDIB(int nWidth, int nHeight, const voi
 
 void CBasicProcessing::Convert32bppTo24bppDIB(int nWidth, int nHeight, void* pDIBTarget, 
 											  const void* pDIBSource, bool bFlip) {
-	if (pDIBTarget == NULL || pDIBSource == NULL) {
+	if (pDIBTarget == NULL || pDIBSource == NULL || nWidth <= 0 || nHeight <= 0) {
 		return;
 	}
 	int nPaddedWidth = Helpers::DoPadding(nWidth*3, 4);
@@ -744,9 +808,9 @@ void CBasicProcessing::Convert32bppTo24bppDIB(int nWidth, int nHeight, void* pDI
 	for (int j = 0; j < nHeight; j++) {
 		const uint8* pSourceDIB;
 		if (bFlip) {
-			pSourceDIB = (uint8*)pDIBSource + (nHeight - 1 - j)*nWidth*4;
+			pSourceDIB = (const uint8*)pDIBSource + (size_t)(nHeight - 1 - j) * (size_t)nWidth * 4;
 		} else {
-			pSourceDIB = (uint8*)pDIBSource + j*nWidth*4;
+			pSourceDIB = (const uint8*)pDIBSource + (size_t)j * (size_t)nWidth * 4;
 		}
 		for (int i = 0; i < nWidth; i++) {
 			*pTargetDIB++ = pSourceDIB[0];
@@ -759,14 +823,15 @@ void CBasicProcessing::Convert32bppTo24bppDIB(int nWidth, int nHeight, void* pDI
 }
 
 void* CBasicProcessing::Convert1To4Channels(int nWidth, int nHeight, const void* pPixels) {
-	if (pPixels == NULL) {
+	size_t nPixels = 0;
+	if (pPixels == NULL || !CalcElementCount(nWidth, nHeight, sizeof(uint32), nPixels)) {
 		return NULL;
 	}
 	int nPadSrc = Helpers::DoPadding(nWidth, 4) - nWidth;
-	uint32* pNewDIB = new(std::nothrow) uint32[nWidth * nHeight];
+	uint32* pNewDIB = new(std::nothrow) uint32[nPixels];
 	if (pNewDIB == NULL) return NULL;
 	uint32* pTarget = pNewDIB;
-	const uint8* pSource = (uint8*)pPixels;
+	const uint8* pSource = (const uint8*)pPixels;
 	for (int j = 0; j < nHeight; j++) {
 		for (int i = 0; i < nWidth; i++) {
 			*pTarget++ = *pSource + *pSource * 256 + *pSource * 65536 + ALPHA_OPAQUE;
@@ -778,7 +843,11 @@ void* CBasicProcessing::Convert1To4Channels(int nWidth, int nHeight, const void*
 }
 
 void* CBasicProcessing::Convert16bppGrayTo32bppDIB(int nWidth, int nHeight, const int16* pPixels) {
-	uint32* pNewDIB = new(std::nothrow) uint32[nWidth * nHeight];
+	size_t nPixels = 0;
+	if (pPixels == NULL || !CalcElementCount(nWidth, nHeight, sizeof(uint32), nPixels)) {
+		return NULL;
+	}
+	uint32* pNewDIB = new(std::nothrow) uint32[nPixels];
 	if (pNewDIB == NULL) return NULL;
 	uint32* pTarget = pNewDIB;
 	const int16* pSource = pPixels;
@@ -793,14 +862,15 @@ void* CBasicProcessing::Convert16bppGrayTo32bppDIB(int nWidth, int nHeight, cons
 
 
 void* CBasicProcessing::Convert3To4Channels(int nWidth, int nHeight, const void* pIJLPixels) {
-	if (pIJLPixels == NULL) {
+	size_t nPixels = 0;
+	if (pIJLPixels == NULL || !CalcElementCount(nWidth, nHeight, sizeof(uint32), nPixels)) {
 		return NULL;
 	}
 	int nPadSrc = Helpers::DoPadding(nWidth*3, 4) - nWidth*3;
-	uint32* pNewDIB = new(std::nothrow) uint32[nWidth * nHeight];
+	uint32* pNewDIB = new(std::nothrow) uint32[nPixels];
 	if (pNewDIB == NULL) return NULL;
 	uint32* pTarget = pNewDIB;
-	const uint8* pSource = (uint8*)pIJLPixels;
+	const uint8* pSource = (const uint8*)pIJLPixels;
 	for (int j = 0; j < nHeight; j++) {
 		for (int i = 0; i < nWidth; i++) {
 			*pTarget++ = pSource[0] + pSource[1] * 256 + pSource[2] * 65536 + ALPHA_OPAQUE;
@@ -812,16 +882,18 @@ void* CBasicProcessing::Convert3To4Channels(int nWidth, int nHeight, const void*
 }
 
 void* CBasicProcessing::ConvertGdiplus32bppRGB(int nWidth, int nHeight, int nStride, const void* pGdiplusPixels) {
-	if (pGdiplusPixels == NULL || nWidth*4 > abs(nStride)) {
+	size_t nPixels = 0;
+	if (pGdiplusPixels == NULL || !CalcElementCount(nWidth, nHeight, sizeof(uint32), nPixels) ||
+		(long long)nWidth * 4 > llabs((long long)nStride)) {
 		return NULL;
 	}
-	uint32* pNewDIB = new(std::nothrow) uint32[nWidth * nHeight];
+	uint32* pNewDIB = new(std::nothrow) uint32[nPixels];
 	if (pNewDIB == NULL) return NULL;
 	uint32* pTgt = pNewDIB;
 	const uint8* pSrc = (const uint8*)pGdiplusPixels;
 	for (int j = 0; j < nHeight; j++) {
 		for (int i = 0; i < nWidth; i++)
-			pTgt[i] = ((uint32*)pSrc)[i] | ALPHA_OPAQUE;
+			pTgt[i] = ((const uint32*)pSrc)[i] | ALPHA_OPAQUE;
 		pTgt += nWidth;
 		pSrc += nStride;
 	}
@@ -831,24 +903,31 @@ void* CBasicProcessing::ConvertGdiplus32bppRGB(int nWidth, int nHeight, int nStr
 void* CBasicProcessing::CopyRect32bpp(void* pTarget, const void* pSource,  CSize targetSize, CRect targetRect,
 									  CSize sourceSize, CRect sourceRect) {
 	if (pSource == NULL || sourceRect.Size() != targetRect.Size() || 
+		sourceSize.cx <= 0 || sourceSize.cy <= 0 ||
+		targetSize.cx <= 0 || targetSize.cy <= 0 ||
+		sourceRect.left > sourceRect.right || sourceRect.top > sourceRect.bottom ||
 		sourceRect.left < 0 || sourceRect.right > sourceSize.cx ||
 		sourceRect.top < 0 || sourceRect.bottom > sourceSize.cy ||
 		targetRect.left < 0 || targetRect.right > targetSize.cx ||
 		targetRect.top < 0 || targetRect.bottom > targetSize.cy) {
 		return NULL;
 	}
-	uint32* pSourceDIB = (uint32*)pSource;
+	const uint32* pSourceDIB = (const uint32*)pSource;
 	uint32* pTargetDIB = (uint32*)pTarget;
 	if (pTargetDIB == NULL) {
-		pTargetDIB = new(std::nothrow) uint32[targetSize.cx * targetSize.cy];
+		size_t nPixels = 0;
+		if (!CalcElementCount(targetSize.cx, targetSize.cy, sizeof(uint32), nPixels)) {
+			return NULL;
+		}
+		pTargetDIB = new(std::nothrow) uint32[nPixels];
 		if (pTargetDIB == NULL) return NULL;
 		pTarget = pTargetDIB;
 	}
 
-	pTargetDIB += (targetRect.top * targetSize.cx) + targetRect.left;
-	pSourceDIB += (sourceRect.top * sourceSize.cx) + sourceRect.left;
+	pTargetDIB += (size_t)targetRect.top * (size_t)targetSize.cx + targetRect.left;
+	pSourceDIB += (size_t)sourceRect.top * (size_t)sourceSize.cx + sourceRect.left;
 	for (int y = 0; y < sourceRect.Height(); y++) {
-		memcpy(pTargetDIB, pSourceDIB, sourceRect.Width()*sizeof(uint32));
+		memcpy(pTargetDIB, pSourceDIB, (size_t)sourceRect.Width() * sizeof(uint32));
 		pTargetDIB += targetSize.cx;
 		pSourceDIB += sourceSize.cx;
 	}
@@ -857,7 +936,7 @@ void* CBasicProcessing::CopyRect32bpp(void* pTarget, const void* pSource,  CSize
 }
 
 void* CBasicProcessing::Crop32bpp(int nWidth, int nHeight, const void* pDIBPixels, CRect cropRect) {
-	if (pDIBPixels == NULL || cropRect.Width() == 0 || cropRect.Height() == 0) {
+	if (pDIBPixels == NULL || nWidth <= 0 || nHeight <= 0 || cropRect.Width() <= 0 || cropRect.Height() <= 0) {
 		return NULL;
 	}
 
@@ -872,41 +951,54 @@ void* CBasicProcessing::Crop32bpp(int nWidth, int nHeight, const void* pDIBPixel
 void* CBasicProcessing::PointSample(CSize fullTargetSize, CPoint fullTargetOffset, CSize clippedTargetSize, 
 	CSize sourceSize, const void* pPixels, int nChannels) {
 	if (fullTargetSize.cx < 1 || fullTargetSize.cy < 1 ||
+		sourceSize.cx < 1 || sourceSize.cy < 1 ||
 		clippedTargetSize.cx < 1 || clippedTargetSize.cy < 1 ||
-		fullTargetOffset.x < 0 || fullTargetOffset.x < 0 ||
+		fullTargetOffset.x < 0 || fullTargetOffset.y < 0 ||
 		clippedTargetSize.cx + fullTargetOffset.x > fullTargetSize.cx ||
 		clippedTargetSize.cy + fullTargetOffset.y > fullTargetSize.cy ||
 		pPixels == NULL || (nChannels != 3 && nChannels != 4)) {
 		return NULL;
 	}
 
-	uint8* pDIB = new(std::nothrow) uint8[clippedTargetSize.cx*4 * clippedTargetSize.cy];
+	size_t nPixels = 0;
+	if (!CalcElementCount(clippedTargetSize.cx, clippedTargetSize.cy, 4, nPixels)) {
+		return NULL;
+	}
+	uint8* pDIB = new(std::nothrow) uint8[nPixels * 4];
 	if (pDIB == NULL) return NULL;
 
 	uint32 nIncrementX, nIncrementY;
 	if (fullTargetSize.cx <= sourceSize.cx) {
-		// Downsampling
-		nIncrementX = (uint32)(sourceSize.cx << 16)/fullTargetSize.cx + 1;
-		nIncrementY = (uint32)(sourceSize.cy << 16)/fullTargetSize.cy + 1;
+		// Downsampling X
+		nIncrementX = (((uint32)sourceSize.cx) << 16) / (uint32)fullTargetSize.cx + 1;
 	} else {
-		// Upsampling
-		nIncrementX = (fullTargetSize.cx == 1) ? 0 : (uint32)((65536*(uint32)(sourceSize.cx - 1) + 65535)/(fullTargetSize.cx - 1));
-		nIncrementY = (fullTargetSize.cy == 1) ? 0 : (uint32)((65536*(uint32)(sourceSize.cy - 1) + 65535)/(fullTargetSize.cy - 1));
+		// Upsampling X
+		nIncrementX = (fullTargetSize.cx == 1) ? 0 : (uint32)((65536 * (uint32)(sourceSize.cx - 1) + 65535) / (uint32)(fullTargetSize.cx - 1));
+	}
+	if (fullTargetSize.cy <= sourceSize.cy) {
+		// Downsampling Y
+		nIncrementY = (((uint32)sourceSize.cy) << 16) / (uint32)fullTargetSize.cy + 1;
+	} else {
+		// Upsampling Y
+		nIncrementY = (fullTargetSize.cy == 1) ? 0 : (uint32)((65536 * (uint32)(sourceSize.cy - 1) + 65535) / (uint32)(fullTargetSize.cy - 1));
 	}
 
 	int nPaddedSourceWidth = Helpers::DoPadding(sourceSize.cx * nChannels, 4);
 	const uint8* pSrc = NULL;
 	uint8* pDst = pDIB;
-	uint32 nCurY = fullTargetOffset.y*nIncrementY;
-	uint32 nStartX = fullTargetOffset.x*nIncrementX;
+	uint32 nCurY = (uint32)fullTargetOffset.y * nIncrementY;
+	uint32 nStartX = (uint32)fullTargetOffset.x * nIncrementX;
+	uint32 nMaxSrcX = (uint32)(sourceSize.cx - 1);
+	uint32 nMaxSrcY = (uint32)(sourceSize.cy - 1);
 	for (int j = 0; j < clippedTargetSize.cy; j++) {
-		pSrc = (uint8*)pPixels + nPaddedSourceWidth * (nCurY >> 16);
+		uint32 sy = min(nCurY >> 16, nMaxSrcY);
+		pSrc = (const uint8*)pPixels + (size_t)nPaddedSourceWidth * (size_t)sy;
 		uint32 nCurX = nStartX;
 		if (nChannels == 3) {
 			for (int i = 0; i < clippedTargetSize.cx; i++) {
-				uint32 sx = nCurX >> 16; 
-				uint32 s = sx*3;
-				uint32 d = i*4;
+				uint32 sx = min(nCurX >> 16, nMaxSrcX);
+				size_t s = (size_t)sx * 3;
+				size_t d = (size_t)i * 4;
 				pDst[d] = pSrc[s];
 				pDst[d+1] = pSrc[s+1];
 				pDst[d+2] = pSrc[s+2];
@@ -915,12 +1007,12 @@ void* CBasicProcessing::PointSample(CSize fullTargetSize, CPoint fullTargetOffse
 			}
 		} else {
 			for (int i = 0; i < clippedTargetSize.cx; i++) {
-				uint32 sx = nCurX >> 16; 
-				((uint32*)pDst)[i] = ((uint32*)pSrc)[sx];
+				uint32 sx = min(nCurX >> 16, nMaxSrcX);
+				((uint32*)pDst)[i] = ((const uint32*)pSrc)[sx];
 				nCurX += nIncrementX;
 			}
 		}
-		pDst += clippedTargetSize.cx*4;
+		pDst += (size_t)clippedTargetSize.cx * 4;
 		nCurY += nIncrementY;
 	}
 	return pDIB;
@@ -936,15 +1028,20 @@ static void RotateInplace(double& dX, double& dY, double dAngle) {
 void* CBasicProcessing::PointSampleWithRotation(CSize fullTargetSize, CPoint fullTargetOffset, CSize clippedTargetSize, 
 	CSize sourceSize, double dRotation, const void* pPixels, int nChannels, COLORREF backColor) {
 	if (fullTargetSize.cx < 1 || fullTargetSize.cy < 1 ||
+		sourceSize.cx < 1 || sourceSize.cy < 1 ||
 		clippedTargetSize.cx < 1 || clippedTargetSize.cy < 1 ||
-		fullTargetOffset.x < 0 || fullTargetOffset.x < 0 ||
+		fullTargetOffset.x < 0 || fullTargetOffset.y < 0 ||
 		clippedTargetSize.cx + fullTargetOffset.x > fullTargetSize.cx ||
 		clippedTargetSize.cy + fullTargetOffset.y > fullTargetSize.cy ||
 		pPixels == NULL || (nChannels != 3 && nChannels != 4)) {
 		return NULL;
 	}
 
-	uint8* pDIB = new(std::nothrow) uint8[clippedTargetSize.cx*4 * clippedTargetSize.cy];
+	size_t nPixels = 0;
+	if (!CalcElementCount(clippedTargetSize.cx, clippedTargetSize.cy, 4, nPixels)) {
+		return NULL;
+	}
+	uint8* pDIB = new(std::nothrow) uint8[nPixels * 4];
 	if (pDIB == NULL) return NULL;
 
 	uint32 nBackColor = (GetRValue(backColor) << 16) + (GetGValue(backColor) << 8) + GetBValue(backColor) + ALPHA_OPAQUE;
@@ -982,8 +1079,8 @@ void* CBasicProcessing::PointSampleWithRotation(CSize fullTargetSize, CPoint ful
 				int32 nCurRealX = nCurX >> 16;
 				int32 nCurRealY = nCurY >> 16;
 				if (nCurRealX >= 0 && nCurRealX < sourceSize.cx && nCurRealY >= 0 && nCurRealY < sourceSize.cy) {
-					pSrc = (uint8*)pPixels + nPaddedSourceWidth * nCurRealY + nCurRealX * 3;
-					uint32 d = i*4;
+					pSrc = (const uint8*)pPixels + (size_t)nPaddedSourceWidth * (size_t)nCurRealY + (size_t)nCurRealX * 3;
+					size_t d = (size_t)i * 4;
 					pDst[d] = pSrc[0];
 					pDst[d+1] = pSrc[1];
 					pDst[d+2] = pSrc[2];
@@ -999,8 +1096,8 @@ void* CBasicProcessing::PointSampleWithRotation(CSize fullTargetSize, CPoint ful
 				int32 nCurRealX = nCurX >> 16;
 				int32 nCurRealY = nCurY >> 16;
 				if (nCurRealX >= 0 && nCurRealX < sourceSize.cx && nCurRealY >= 0 && nCurRealY < sourceSize.cy) {
-					pSrc = (uint8*)pPixels + nPaddedSourceWidth * nCurRealY + nCurRealX * 4;
-					*((uint32*)pDst + i) = *((uint32*)pSrc);
+					pSrc = (const uint8*)pPixels + (size_t)nPaddedSourceWidth * (size_t)nCurRealY + (size_t)nCurRealX * 4;
+					*((uint32*)pDst + i) = *((const uint32*)pSrc);
 				} else {
 					*((uint32*)pDst + i) = nBackColor;
 				}
@@ -1008,7 +1105,7 @@ void* CBasicProcessing::PointSampleWithRotation(CSize fullTargetSize, CPoint ful
 				nCurY += nIncrementY1;
 			}
 		}
-		pDst += clippedTargetSize.cx*4;
+		pDst += (size_t)clippedTargetSize.cx * 4;
 		nX += nIncrementX2;
 		nY += nIncrementY2;
 	}
@@ -1019,8 +1116,14 @@ void* CBasicProcessing::PointSampleWithRotation(CSize fullTargetSize, CPoint ful
 // rectangle is aligned to the camera plane (Doom engine did the same, only allowing horizontal floor and vertical walls)
 // We only have to precalculate a map for the intersection of the y-scanlines (pTableY, in 16.16 fixed point format)
 // The caller needs to delete the returned map when no longer needed
-static int* CalculateTrapezoidYIntersectionTable(const CTrapezoid& trapezoid, int nTableSize, int nSourceSizeY, int nTargetSizeY, int nOffsetInTargetSizeY) {
-	int* pTableY = new int[nTableSize];
+static uint32* CalculateTrapezoidYIntersectionTable(const CTrapezoid& trapezoid, int nTableSize, int nSourceSizeY, int nTargetSizeY, int nOffsetInTargetSizeY) {
+	if (nTableSize <= 0 || nSourceSizeY <= 0 || nTargetSizeY <= 0) {
+		return NULL;
+	}
+	uint32* pTableY = new(std::nothrow) uint32[nTableSize];
+	if (pTableY == NULL) {
+		return NULL;
+	}
 	int nW1 = trapezoid.x1e - trapezoid.x1s;
 	int nW2 = trapezoid.x2e - trapezoid.x2s;
 	int nD1 = trapezoid.x1s - trapezoid.x2s;
@@ -1043,7 +1146,8 @@ static int* CalculateTrapezoidYIntersectionTable(const CTrapezoid& trapezoid, in
 		double dM2 = (double)trapezoid.Height()/nD2;
 		dHeightTria = (fabs(dM2 - dM1) < 1e-9) ? 0.0 : nW * dM1 * dM2/(dM2 - dM1);
 	}
-	if (dHeightTria > 0) {
+	uint32 nMaxValue = ((uint32)(nSourceSizeY - 1)) << 16;
+	if (dHeightTria > 0 && nTargetSizeY > 1) {
 		// Perspective correction needed, y-scanlines are not homogenous.
 		// The unknowns in the projection equation are found using the following conditions:
 		// pTable(y) = a/(y + c) + b
@@ -1058,24 +1162,36 @@ static int* CalculateTrapezoidYIntersectionTable(const CTrapezoid& trapezoid, in
 		double dA = dH*(h - dH);
 		double dAdd = ((nSign > 0) ? dH - h : -dH) + nOffsetInTargetSizeY;
 		double dFactor = 65536.0*(nSourceSizeY - 1)/(nTargetSizeY - 1);
-		int nMaxValue = (nSourceSizeY - 1) << 16;
 		for (int j = 0; j < nTableSize; j++) {
-			int nYLineIndex = (int)(dFactor*(dA/(j + dAdd) + dB) + 0.5);
-			pTableY[j] = max(0, min(nMaxValue, nYLineIndex));
+			double dDenom = j + dAdd;
+			double dVal = (fabs(dDenom) < 1e-9) ? 0.0 : (dFactor * (dA / dDenom + dB) + 0.5);
+			if (dVal <= 0.0) {
+				pTableY[j] = 0;
+			} else if (dVal >= (double)nMaxValue) {
+				pTableY[j] = nMaxValue;
+			} else {
+				pTableY[j] = (uint32)dVal;
+			}
 		}
 	} else {
-		int nIncrementY;
+		uint32 nIncrementY;
 		if (nTargetSizeY <= nSourceSizeY) {
 			// Downsampling
-			nIncrementY = (nSourceSizeY << 16)/nTargetSizeY + 1;
+			nIncrementY = (((uint32)nSourceSizeY) << 16) / (uint32)nTargetSizeY + 1;
 		} else {
 			// Upsampling
-			nIncrementY = (nTargetSizeY == 1) ? 0 : ((65536*(uint32)(nSourceSizeY - 1) + 65535)/(nTargetSizeY - 1));
+			nIncrementY = (nTargetSizeY <= 1) ? 0 : (uint32)((65536 * (uint32)(nSourceSizeY - 1) + 65535) / (uint32)(nTargetSizeY - 1));
 		}
 		// only point resampling into a new rectangle, all y-scanlines have the same distance
-		int nCurY = nOffsetInTargetSizeY*nIncrementY;
+		__int64 nCurY = (__int64)nOffsetInTargetSizeY * (__int64)nIncrementY;
 		for (int j = 0; j < nTableSize; j++) {
-			pTableY[j] = nCurY;
+			if (nCurY <= 0) {
+				pTableY[j] = 0;
+			} else if ((unsigned __int64)nCurY > nMaxValue) {
+				pTableY[j] = nMaxValue;
+			} else {
+				pTableY[j] = (uint32)nCurY;
+			}
 			nCurY += nIncrementY;
 		}
 	}
@@ -1085,20 +1201,30 @@ static int* CalculateTrapezoidYIntersectionTable(const CTrapezoid& trapezoid, in
 void* CBasicProcessing::PointSampleTrapezoid(CSize fullTargetSize, const CTrapezoid& fullTargetTrapezoid, CPoint fullTargetOffset, CSize clippedTargetSize, 
 	CSize sourceSize, const void* pPixels, int nChannels, COLORREF backColor) {
 	if (fullTargetSize.cx < 1 || fullTargetSize.cy < 1 ||
+		sourceSize.cx < 1 || sourceSize.cy < 1 ||
+		fullTargetTrapezoid.Height() <= 0 ||
 		(fullTargetTrapezoid.x1e - fullTargetTrapezoid.x1s) <= 0  ||
 		(fullTargetTrapezoid.x2e - fullTargetTrapezoid.x2s) <= 0  ||
 		clippedTargetSize.cx < 1 || clippedTargetSize.cy < 1 ||
-		fullTargetOffset.x < 0 || fullTargetOffset.x < 0 ||
+		fullTargetOffset.x < 0 || fullTargetOffset.y < 0 ||
 		clippedTargetSize.cx + fullTargetOffset.x > fullTargetSize.cx ||
 		clippedTargetSize.cy + fullTargetOffset.y > fullTargetSize.cy ||
 		pPixels == NULL || (nChannels != 3 && nChannels != 4)) {
 		return NULL;
 	}
 
-	uint8* pDIB = new(std::nothrow) uint8[clippedTargetSize.cx*4 * clippedTargetSize.cy];
+	size_t nPixels = 0;
+	if (!CalcElementCount(clippedTargetSize.cx, clippedTargetSize.cy, 4, nPixels)) {
+		return NULL;
+	}
+	uint8* pDIB = new(std::nothrow) uint8[nPixels * 4];
 	if (pDIB == NULL) return NULL;
 
-	int* pTableY = CalculateTrapezoidYIntersectionTable(fullTargetTrapezoid, clippedTargetSize.cy, sourceSize.cy, fullTargetSize.cy, fullTargetOffset.y);
+	uint32* pTableY = CalculateTrapezoidYIntersectionTable(fullTargetTrapezoid, clippedTargetSize.cy, sourceSize.cy, fullTargetSize.cy, fullTargetOffset.y);
+	if (pTableY == NULL) {
+		delete[] pDIB;
+		return NULL;
+	}
 
 	float fTx1 = (fullTargetTrapezoid.x1s - fullTargetTrapezoid.x2s)*0.5f;
 	float fTx2 = fTx1 + fullTargetTrapezoid.x1e - fullTargetTrapezoid.x1s;
@@ -1111,39 +1237,46 @@ void* CBasicProcessing::PointSampleTrapezoid(CSize fullTargetSize, const CTrapez
 	uint8* pDst = pDIB;
 	fTx1 = fTx1 + fullTargetOffset.y*fIncrementTx1;
 	fTx2 = fTx2 + fullTargetOffset.y*fIncrementTx2;
-	int nSourceSizeXFP16 = sourceSize.cx << 16;
+	double dSourceSizeXFP16 = (double)sourceSize.cx * 65536.0;
 	for (int j = 0; j < clippedTargetSize.cy; j++) {
-		pSrc = (uint8*)pPixels + nPaddedSourceWidth * (pTableY[j] >> 16);
-		int nIncrementX = (int)(nSourceSizeXFP16/(fTx2 - fTx1 + 1)) + 1;
-		int nStartX = (int)((fullTargetOffset.x - fTx1)*nIncrementX);
-		int nCurX = nStartX;
-		if (nChannels == 3) {
+		double dSpan = (double)(fTx2 - fTx1) + 1.0;
+		if (dSpan <= 1e-5) {
+			uint32* pDst32 = (uint32*)pDst;
 			for (int i = 0; i < clippedTargetSize.cx; i++) {
-				int sx = nCurX >> 16;
-				if (sx >= 0 && sx < sourceSize.cx) {
-					int s = sx*3;
-					int d = i*4;
-					pDst[d] = pSrc[s];
-					pDst[d+1] = pSrc[s+1];
-					pDst[d+2] = pSrc[s+2];
-					pDst[d+3] = 0xFF;
-				} else {
-					((uint32*)pDst)[i] = nBackColor;
-				}
-				nCurX += nIncrementX;
+				pDst32[i] = nBackColor;
 			}
 		} else {
-			for (int i = 0; i < clippedTargetSize.cx; i++) {
-				int sx = nCurX >> 16; 
-				if (sx >= 0 && sx < sourceSize.cx) {
-					((uint32*)pDst)[i] = ((uint32*)pSrc)[sx];
-				} else {
-					((uint32*)pDst)[i] = nBackColor;
+			pSrc = (const uint8*)pPixels + (size_t)nPaddedSourceWidth * (size_t)(pTableY[j] >> 16);
+			__int64 nIncrementX = (__int64)(dSourceSizeXFP16 / dSpan) + 1;
+			__int64 nCurX = (__int64)((fullTargetOffset.x - fTx1) * (double)nIncrementX);
+			if (nChannels == 3) {
+				for (int i = 0; i < clippedTargetSize.cx; i++) {
+					__int64 sx = nCurX >> 16;
+					if (sx >= 0 && sx < sourceSize.cx) {
+						size_t s = (size_t)sx * 3;
+						size_t d = (size_t)i * 4;
+						pDst[d] = pSrc[s];
+						pDst[d+1] = pSrc[s+1];
+						pDst[d+2] = pSrc[s+2];
+						pDst[d+3] = 0xFF;
+					} else {
+						((uint32*)pDst)[i] = nBackColor;
+					}
+					nCurX += nIncrementX;
 				}
-				nCurX += nIncrementX;
+			} else {
+				for (int i = 0; i < clippedTargetSize.cx; i++) {
+					__int64 sx = nCurX >> 16;
+					if (sx >= 0 && sx < sourceSize.cx) {
+						((uint32*)pDst)[i] = ((const uint32*)pSrc)[sx];
+					} else {
+						((uint32*)pDst)[i] = nBackColor;
+					}
+					nCurX += nIncrementX;
+				}
 			}
 		}
-		pDst += clippedTargetSize.cx*4;
+		pDst += (size_t)clippedTargetSize.cx * 4;
 		fTx1 += fIncrementTx1;
 		fTx2 += fIncrementTx2;
 	}
@@ -1249,10 +1382,10 @@ void* RotateHQ_Core(CPoint targetOffset, CSize targetSize, double dRotation, CSi
 
 	double dFirstX = -(sourceSize.cx - 1) * 0.5;
 	double dFirstY = -(sourceSize.cy - 1) * 0.5;
-	double dIncX1 = dFirstX + ((targetSize.cx == 1) ? 0 : 1);
+	double dIncX1 = dFirstX + 1.0;
 	double dIncY1 = dFirstY;
 	double dIncX2 = dFirstX;
-	double dIncY2 = dFirstY + ((targetSize.cy == 1) ? 0 : 1);
+	double dIncY2 = dFirstY + 1.0;
 	RotateInplace(dFirstX, dFirstY, -dRotation);
 	RotateInplace(dIncX1, dIncY1, -dRotation);
 	RotateInplace(dIncX2, dIncY2, -dRotation);
@@ -1268,7 +1401,10 @@ void* RotateHQ_Core(CPoint targetOffset, CSize targetSize, double dRotation, CSi
 	int32 nIncrementX2 = Helpers::RoundToInt(65536 * dIncX2);
 	int32 nIncrementY2 = Helpers::RoundToInt(65536 * dIncY2);
 
-	int16* pKernels = new int16[NUM_KERNELS_BICUBIC * 4];
+	int16* pKernels = new(std::nothrow) int16[NUM_KERNELS_BICUBIC * 4];
+	if (pKernels == NULL) {
+		return NULL;
+	}
 	CResizeFilter::GetBicubicFilterKernels(NUM_KERNELS_BICUBIC, pKernels);
 
 	uint32 nBackColor = (GetRValue(backColor) << 16) + (GetGValue(backColor) << 8) + GetBValue(backColor) + ALPHA_OPAQUE;
@@ -1286,15 +1422,15 @@ void* RotateHQ_Core(CPoint targetOffset, CSize targetSize, double dRotation, CSi
 			int32 nFracX = nCurX & 0xFFFF;
 			int32 nFracY = nCurY & 0xFFFF;
 			if (nCurRealX >= -1 && nCurRealX <= sourceSize.cx && nCurRealY >= -1 && nCurRealY <= sourceSize.cy) {
-				pSrc = (uint8*)pSourcePixels + nPaddedSourceWidth * nCurRealY + nCurRealX * nChannels;
+				pSrc = (const uint8*)pSourcePixels + (ptrdiff_t)nPaddedSourceWidth * (ptrdiff_t)nCurRealY + (ptrdiff_t)nCurRealX * nChannels;
 				if (nCurRealX > 0 && nCurRealX < sourceSize.cx - 2 && nCurRealY > 0 && nCurRealY < sourceSize.cy - 2) {
-					InterpolateBicubic(pSrc, pDst + i*4, pKernels, nFracX, nFracY, nPaddedSourceWidth, nChannels);
+					InterpolateBicubic(pSrc, pDst + (size_t)i * 4, pKernels, nFracX, nFracY, nPaddedSourceWidth, nChannels);
 				} else {
 					int nXFrom = (nCurRealX > 0) ? -1 : -nCurRealX;
 					int nXTo = (nCurRealX < sourceSize.cx - 2) ? 2 : sourceSize.cx - nCurRealX - 1;
 					int nYFrom = (nCurRealY > 0) ? -1 : -nCurRealY;
 					int nYTo = (nCurRealY < sourceSize.cy - 2) ? 2 : sourceSize.cy - nCurRealY - 1;
-					InterpolateBicubicBorder(pSrc, pDst + i*4, pKernels, nFracX, nFracY, nXFrom, nXTo, nYFrom, nYTo, nPaddedSourceWidth, nChannels, nBackColor);
+					InterpolateBicubicBorder(pSrc, pDst + (size_t)i * 4, pKernels, nFracX, nFracY, nXFrom, nXTo, nYFrom, nYTo, nPaddedSourceWidth, nChannels, nBackColor);
 				}
 			} else {
 				*((uint32*)pDst + i) = nBackColor;
@@ -1302,7 +1438,7 @@ void* RotateHQ_Core(CPoint targetOffset, CSize targetSize, double dRotation, CSi
 			nCurX += nIncrementX1;
 			nCurY += nIncrementY1;
 		}
-		pDst += targetSize.cx*4;
+		pDst += (size_t)targetSize.cx * 4;
 		nX += nIncrementX2;
 		nY += nIncrementY2;
 	}
@@ -1311,18 +1447,25 @@ void* RotateHQ_Core(CPoint targetOffset, CSize targetSize, double dRotation, CSi
 }
 
 void* CBasicProcessing::RotateHQ(CPoint targetOffset, CSize targetSize, double dRotation, CSize sourceSize, const void* pSourcePixels, int nChannels, COLORREF backColor) {
-	 if (pSourcePixels == NULL || (nChannels != 3 && nChannels != 4)) {
+	size_t nPixels = 0;
+	if (pSourcePixels == NULL || (nChannels != 3 && nChannels != 4) ||
+		sourceSize.cx <= 0 || sourceSize.cy <= 0 ||
+		!CalcElementCount(targetSize.cx, targetSize.cy, 4, nPixels)) {
 		return NULL;
 	}
 
-	uint8* pTargetPixels = new(std::nothrow) uint8[targetSize.cx * 4 * targetSize.cy];
+	uint8* pTargetPixels = new(std::nothrow) uint8[nPixels * 4];
 	if (pTargetPixels == NULL) return NULL;
 
 	CProcessingThreadPool& threadPool = CProcessingThreadPool::This();
 	CRequestRotate request(pSourcePixels, targetOffset, targetSize, dRotation, sourceSize, pTargetPixels, nChannels, backColor);
 	bool bSuccess = threadPool.Process(&request);
 
-	return bSuccess ? pTargetPixels : NULL;
+	if (!bSuccess) {
+		delete[] pTargetPixels;
+		return NULL;
+	}
+	return pTargetPixels;
 }
 
 /////////////////////////////////////////////////////////////////////////////////////////////
@@ -1402,6 +1545,9 @@ static void InterpolateBicubicY(const uint8* pSourcePixels, int nChannelsSource,
 
 void* TrapezoidHQ_Core(CPoint targetOffset, CSize targetSize, const CTrapezoid& trapezoid, CSize sourceSize, 
 										 const void* pSourcePixels, void* pTargetPixels, int nChannels, COLORREF backColor) {
+	if (trapezoid.Height() <= 0 || sourceSize.cx <= 0 || sourceSize.cy <= 0 || targetSize.cx <= 0 || targetSize.cy <= 0) {
+		return NULL;
+	}
 
 	float fTx1 = (float)trapezoid.x1s;
 	float fTx2 = (float)trapezoid.x1e;
@@ -1413,67 +1559,88 @@ void* TrapezoidHQ_Core(CPoint targetOffset, CSize targetSize, const CTrapezoid& 
 	uint8* pDst = (uint8*)pTargetPixels;
 	fTx1 = fTx1 + targetOffset.y*fIncrementTx1;
 	fTx2 = fTx2 + targetOffset.y*fIncrementTx2;
-	int nSourceSizeXFP16 = (sourceSize.cx - 1) << 16;
+	double dSourceSizeXFP16 = (double)(sourceSize.cx - 1) * 65536.0;
 
-	int* pTableY = CalculateTrapezoidYIntersectionTable(trapezoid, targetSize.cy, sourceSize.cy, trapezoid.Height() + 1, targetOffset.y);
-	uint16* pLine = new uint16[sourceSize.cx * 3];
-	
-	int16* pKernels = new int16[NUM_KERNELS_BICUBIC * 4];
+	uint32* pTableY = CalculateTrapezoidYIntersectionTable(trapezoid, targetSize.cy, sourceSize.cy, trapezoid.Height() + 1, targetOffset.y);
+	uint16* pLine = new(std::nothrow) uint16[(size_t)sourceSize.cx * 3];
+	int16* pKernels = new(std::nothrow) int16[NUM_KERNELS_BICUBIC * 4];
+	if (pTableY == NULL || pLine == NULL || pKernels == NULL) {
+		delete[] pTableY;
+		delete[] pLine;
+		delete[] pKernels;
+		return NULL;
+	}
 	CResizeFilter::GetBicubicFilterKernels(NUM_KERNELS_BICUBIC, pKernels);
 
 	for (int j = 0; j < targetSize.cy; j++) {
-		float fTxDiffInv = 1.0f/(fTx2 - fTx1);
-		int nIncrementX = (int)(nSourceSizeXFP16 * fTxDiffInv);
-		int nStartX = (int)(nSourceSizeXFP16 * (targetOffset.x - fTx1) * fTxDiffInv);
-		int nCurX = nStartX;
-		int nCurY = pTableY[j] >> 16;
-		int nCurYFrac = pTableY[j] & 0xFFFF;
-		InterpolateBicubicY((uint8*)pSourcePixels + nPaddedSourceWidth * nCurY, nChannels, nPaddedSourceWidth, pLine, sourceSize.cx,
-			pKernels, nCurY, nCurYFrac, trapezoid.Height() + 1);
-		for (int i = 0; i < targetSize.cx; i++) {
-			int nCurXInt = nCurX >> 16;
-			int nCurXFrac = nCurX & 0xFFFF;
-			if (nCurXInt >= -1 && nCurXInt <= sourceSize.cx) {
-				const uint16* pSourceLineStart = pLine + nCurXInt*3;
-				if (nCurXInt > 0 && nCurXInt < sourceSize.cx - 2) {
-					InterpolateBicubicX(pSourceLineStart, pDst + i*4, pKernels, nCurXFrac);
-				} else {
-					int nXFrom = (nCurXInt > 0) ? -1 : -nCurXInt;
-					int nXTo = (nCurXInt < sourceSize.cx - 2) ? 2 : sourceSize.cx - nCurXInt - 1;
-					InterpolateBicubicBorderX(pSourceLineStart, pDst + i*4, pKernels, nCurXFrac, nXFrom, nXTo, nBackColor);
-				}
-			} else {
-				*((uint32*)pDst + i) = nBackColor;
+		double dTxDiff = (double)fTx2 - (double)fTx1;
+		if (dTxDiff <= 1e-5) {
+			uint32* pDst32 = (uint32*)pDst;
+			for (int i = 0; i < targetSize.cx; i++) {
+				pDst32[i] = nBackColor;
 			}
+		} else {
+			double dTxDiffInv = 1.0 / dTxDiff;
+			__int64 nIncrementX = (__int64)(dSourceSizeXFP16 * dTxDiffInv);
+			__int64 nCurX = (__int64)(dSourceSizeXFP16 * (targetOffset.x - fTx1) * dTxDiffInv);
+			int nCurY = (int)(pTableY[j] >> 16);
+			int nCurYFrac = (int)(pTableY[j] & 0xFFFF);
+			InterpolateBicubicY((const uint8*)pSourcePixels + (size_t)nPaddedSourceWidth * (size_t)nCurY, nChannels, nPaddedSourceWidth, pLine, sourceSize.cx,
+				pKernels, nCurY, nCurYFrac, sourceSize.cy);
+			for (int i = 0; i < targetSize.cx; i++) {
+				__int64 nCurXInt = nCurX >> 16;
+				int nCurXFrac = (int)(nCurX & 0xFFFF);
+				if (nCurXInt >= -1 && nCurXInt <= sourceSize.cx) {
+					const uint16* pSourceLineStart = pLine + (ptrdiff_t)nCurXInt * 3;
+					if (nCurXInt > 0 && nCurXInt < sourceSize.cx - 2) {
+						InterpolateBicubicX(pSourceLineStart, pDst + (size_t)i * 4, pKernels, nCurXFrac);
+					} else {
+						int nXInt = (int)nCurXInt;
+						int nXFrom = (nXInt > 0) ? -1 : -nXInt;
+						int nXTo = (nXInt < sourceSize.cx - 2) ? 2 : sourceSize.cx - nXInt - 1;
+						InterpolateBicubicBorderX(pSourceLineStart, pDst + (size_t)i * 4, pKernels, nCurXFrac, nXFrom, nXTo, nBackColor);
+					}
+				} else {
+					*((uint32*)pDst + i) = nBackColor;
+				}
 
-			nCurX += nIncrementX;
+				nCurX += nIncrementX;
+			}
 		}
 
-		pDst += targetSize.cx*4;
+		pDst += (size_t)targetSize.cx * 4;
 		fTx1 += fIncrementTx1;
 		fTx2 += fIncrementTx2;
 	}
 
 	delete[] pTableY;
 	delete[] pLine;
+	delete[] pKernels;
 
 	return pTargetPixels;
 }
 
 void* CBasicProcessing::TrapezoidHQ(CPoint targetOffset, CSize targetSize, const CTrapezoid& trapezoid, CSize sourceSize, 
 									const void* pSourcePixels, int nChannels, COLORREF backColor) {
-	 if (pSourcePixels == NULL || (nChannels != 3 && nChannels != 4)) {
+	size_t nPixels = 0;
+	if (pSourcePixels == NULL || (nChannels != 3 && nChannels != 4) ||
+		sourceSize.cx <= 0 || sourceSize.cy <= 0 || trapezoid.Height() <= 0 ||
+		!CalcElementCount(targetSize.cx, targetSize.cy, 4, nPixels)) {
 		return NULL;
 	}
 
-	uint8* pTargetPixels = new(std::nothrow) uint8[targetSize.cx * 4 * targetSize.cy];
+	uint8* pTargetPixels = new(std::nothrow) uint8[nPixels * 4];
 	if (pTargetPixels == NULL) return NULL;
 
 	CProcessingThreadPool& threadPool = CProcessingThreadPool::This();
 	CRequestTrapezoid request(pSourcePixels, targetOffset, targetSize, trapezoid, sourceSize, pTargetPixels, nChannels, backColor);
 	bool bSuccess = threadPool.Process(&request);
 
-	return bSuccess ? pTargetPixels : NULL;
+	if (!bSuccess) {
+		delete[] pTargetPixels;
+		return NULL;
+	}
+	return pTargetPixels;
 }
 
 /////////////////////////////////////////////////////////////////////////////////////////////
@@ -1494,12 +1661,16 @@ void* CBasicProcessing::TrapezoidHQ(CPoint targetOffset, CSize targetSize, const
 // Returns the filtered image of size(nHeight, nTargetWidth)
 static uint8* ApplyFilter(int nSourceWidth, int nTargetWidth, int nHeight,
 						  int nSourceBytesPerPixel,
-						  int nStartX_FP, int nStartY, int nIncrementX_FP,
+						  uint32 nStartX_FP, int nStartY, uint32 nIncrementX_FP,
 						  const FilterKernelBlock& filter,
 						  int nFilterOffset,
 						  const uint8* pSource) {
 
-	uint8* pTarget = new(std::nothrow) uint8[nTargetWidth*4*nHeight];
+	size_t nPixels = 0;
+	if (filter.Indices == NULL || pSource == NULL || !CalcElementCount(nTargetWidth, nHeight, 4, nPixels)) {
+		return NULL;
+	}
+	uint8* pTarget = new(std::nothrow) uint8[nPixels * 4];
 	if (pTarget == NULL) return NULL;
 
 	// width of new image is (after rotation) : nHeight
@@ -1510,14 +1681,14 @@ static uint8* ApplyFilter(int nSourceWidth, int nTargetWidth, int nHeight,
 	uint8* pTargetPixelLine = NULL;
 	const int FP_05 = 255; // rounding correction because in filter 1.0 is 16383 but we shift by 14 what is a division by 16384
 	for (int j = 0; j < nHeight; j++) {
-		pSourcePixelLine = ((uint8*) pSource) + nPaddedSourceWidth * (j + nStartY);
-		pTargetPixelLine = pTarget + 4*j;
+		pSourcePixelLine = pSource + (size_t)nPaddedSourceWidth * (size_t)(j + nStartY);
+		pTargetPixelLine = pTarget + (size_t)4 * (size_t)j;
 		uint8* pTargetPixel = pTargetPixelLine;
 		uint32 nX = nStartX_FP;
 		for (int i = 0; i < nTargetWidth; i++) {
 			uint32 nXSourceInt = nX >> 16;
 			FilterKernel* pKernel = filter.Indices[i + nFilterOffset];
-			const uint8* pSourcePixel = pSourcePixelLine + nSourceBytesPerPixel*(nXSourceInt - pKernel->FilterOffset);
+			const uint8* pSourcePixel = pSourcePixelLine + (ptrdiff_t)nSourceBytesPerPixel * ((int)nXSourceInt - pKernel->FilterOffset);
 			int nPixelValue1 = 0;
 			int nPixelValue2 = 0;
 			int nPixelValue3 = 0;
@@ -1536,7 +1707,7 @@ static uint8* ApplyFilter(int nSourceWidth, int nTargetWidth, int nHeight,
 			*pTargetPixel++ = (uint8)max(0, min(255, nPixelValue3));
 			*pTargetPixel++ = 0xFF;
 			// rotate: go to next row in target - width of target is nHeight
-			pTargetPixel = pTargetPixel - 4 + nHeight*4;
+			pTargetPixel = pTargetPixel - 4 + (size_t)nHeight * 4;
 			nX += nIncrementX_FP;
 		}
 	}
@@ -1561,7 +1732,7 @@ static void ApplyFilter1C16bpp(int nSourceWidth, int nTargetWidth,
 							   const int16* pSource, int16* pTarget) {
 
 	for (int j = 0; j < nRunY; j++) {
-		const int16* pSourcePixelLine = pSource + nStartX + nSourceWidth * (j + nStartY);
+		const int16* pSourcePixelLine = pSource + nStartX + (size_t)nSourceWidth * (size_t)(j + nStartY);
 		int16* pTargetPixelLine = pTarget + j;
 		int16* pTargetPixel = pTargetPixelLine;
 		for (int i = 0; i < nRunX; i++) {
@@ -1587,18 +1758,25 @@ static void ApplyFilter1C16bpp(int nSourceWidth, int nTargetWidth,
 int16* GaussFilter16bpp1Channel_Core(CSize fullSize, CPoint offset, CSize rect, int nTargetWidth, double dRadius, 
 													  const int16* pSourcePixels, int16* pTargetPixels) {
 	CGaussFilter filterX(fullSize.cx, dRadius);
+	if (filterX.GetFilterKernels().Indices == NULL) {
+		return NULL;
+	}
 	ApplyFilter1C16bpp(fullSize.cx, nTargetWidth, offset.x, offset.y, rect.cx, rect.cy, filterX.GetFilterKernels(), pSourcePixels, pTargetPixels);
 	return pTargetPixels;
 }
 
 int16* CBasicProcessing::GaussFilter16bpp1Channel(CSize fullSize, CPoint offset, CSize rect, double dRadius, const int16* pPixels) {
-	if (pPixels == NULL) {
+	size_t nPixels = 0;
+	if (pPixels == NULL || fullSize.cx <= 0 || fullSize.cy <= 0 ||
+		offset.x < 0 || offset.y < 0 ||
+		offset.x + rect.cx > fullSize.cx || offset.y + rect.cy > fullSize.cy ||
+		!CalcElementCount(rect.cx, rect.cy, sizeof(int16), nPixels)) {
 		return NULL;
 	}
 
 	// Gauss filter x-direction
 	CProcessingThreadPool& threadPool = CProcessingThreadPool::This();
-	int16* pIntermediate = new(std::nothrow) int16[rect.cx * rect.cy];
+	int16* pIntermediate = new(std::nothrow) int16[nPixels];
 	if (pIntermediate == NULL) return NULL;
 	CRequestGauss requestX(pPixels, fullSize, offset, rect, dRadius, pIntermediate);
 	if (!threadPool.Process(&requestX)) {
@@ -1607,7 +1785,7 @@ int16* CBasicProcessing::GaussFilter16bpp1Channel(CSize fullSize, CPoint offset,
 	}
 
 	// Gauss filter y-direction
-	int16* pTargetPixels = new(std::nothrow) int16[rect.cx * rect.cy];
+	int16* pTargetPixels = new(std::nothrow) int16[nPixels];
 	if (pTargetPixels == NULL) {
 		delete[] pIntermediate;
 		return NULL;
@@ -1616,7 +1794,11 @@ int16* CBasicProcessing::GaussFilter16bpp1Channel(CSize fullSize, CPoint offset,
 	bool bSuccess = threadPool.Process(&requestY);
 	delete[] pIntermediate;
 
-	return bSuccess ? pTargetPixels : NULL;
+	if (!bSuccess) {
+		delete[] pTargetPixels;
+		return NULL;
+	}
+	return pTargetPixels;
 }
 
 /////////////////////////////////////////////////////////////////////////////////////////////
@@ -1631,7 +1813,12 @@ void* CBasicProcessing::SampleUp_HQ(CSize fullTargetSize, CPoint fullTargetOffse
 	// thus enabling to use the same loop on the rows for both resize directions.
 	// The image is correctly orientated again after two rotation/flip operations!
 
-	if (pPixels == NULL || fullTargetSize.cx < 2 || fullTargetSize.cy < 2 || clippedTargetSize.cx <= 0 || clippedTargetSize.cy <= 0) {
+	if (pPixels == NULL || fullTargetSize.cx < 2 || fullTargetSize.cy < 2 ||
+		sourceSize.cx <= 0 || sourceSize.cy <= 0 ||
+		clippedTargetSize.cx <= 0 || clippedTargetSize.cy <= 0 ||
+		fullTargetOffset.x < 0 || fullTargetOffset.y < 0 ||
+		fullTargetOffset.x + clippedTargetSize.cx > fullTargetSize.cx ||
+		fullTargetOffset.y + clippedTargetSize.cy > fullTargetSize.cy) {
 		return NULL;
 	}
 	int nTargetWidth = clippedTargetSize.cx;
@@ -1639,29 +1826,31 @@ void* CBasicProcessing::SampleUp_HQ(CSize fullTargetSize, CPoint fullTargetOffse
 	int nSourceWidth = sourceSize.cx;
 	int nSourceHeight = sourceSize.cy;
 
-	uint32 nIncrementX = (uint32)(65536*(uint32)(nSourceWidth - 1)/(fullTargetSize.cx - 1));
-	uint32 nIncrementY = (uint32)(65536*(uint32)(nSourceHeight - 1)/(fullTargetSize.cy - 1));
+	CResizeFilter filterX(nSourceWidth, fullTargetSize.cx, 0.0, Filter_Upsampling_Bicubic, FilterSIMDType_None);
+	const FilterKernelBlock& kernelsX = filterX.GetFilterKernels();
+	if (kernelsX.Indices == NULL) return NULL;
+
+	CResizeFilter filterY(nSourceHeight, fullTargetSize.cy, 0.0, Filter_Upsampling_Bicubic, FilterSIMDType_None);
+	const FilterKernelBlock& kernelsY = filterY.GetFilterKernels();
+	if (kernelsY.Indices == NULL) return NULL;
+
+	uint32 nIncrementX = (uint32)(65536*(uint32)(nSourceWidth - 1)/(uint32)(fullTargetSize.cx - 1));
+	uint32 nIncrementY = (uint32)(65536*(uint32)(nSourceHeight - 1)/(uint32)(fullTargetSize.cy - 1));
 
 	// Caution: This code assumes a upsampling filter kernel of length 4, with a filter offset of 1
-	int nFirstY = max(0, int((uint32)(nIncrementY*fullTargetOffset.y) >> 16) - 1);
-	int nLastY = min(sourceSize.cy - 1, int(((uint32)(nIncrementY*(fullTargetOffset.y + nTargetHeight - 1)) >> 16) + 2));
+	int nFirstY = max(0, int((nIncrementY * (uint32)fullTargetOffset.y) >> 16) - 1);
+	int nLastY = min(sourceSize.cy - 1, int(((nIncrementY * (uint32)(fullTargetOffset.y + nTargetHeight - 1)) >> 16) + 2));
 	int nTempTargetWidth = nLastY - nFirstY + 1;
 	int nTempTargetHeight = nTargetWidth;
 	int nFilterOffsetX = fullTargetOffset.x;
 	int nFilterOffsetY = fullTargetOffset.y;
-	int nStartX = nIncrementX*fullTargetOffset.x;
-	int nStartY = nIncrementY*fullTargetOffset.y - 65536*nFirstY;
-
-	CResizeFilter filterX(nSourceWidth, fullTargetSize.cx, 0.0, Filter_Upsampling_Bicubic, FilterSIMDType_None);
-	const FilterKernelBlock& kernelsX = filterX.GetFilterKernels();
+	uint32 nStartX = nIncrementX * (uint32)fullTargetOffset.x;
+	uint32 nStartY = nIncrementY * (uint32)fullTargetOffset.y - 65536u * (uint32)nFirstY;
 
 	uint8* pTemp = ApplyFilter(nSourceWidth, nTempTargetHeight, nTempTargetWidth,
 		nChannels, nStartX, nFirstY, nIncrementX,
 		kernelsX, nFilterOffsetX, (const uint8*)pPixels);
 	if (pTemp == NULL) return NULL;
-
-	CResizeFilter filterY(nSourceHeight, fullTargetSize.cy, 0.0, Filter_Upsampling_Bicubic, FilterSIMDType_None);
-	const FilterKernelBlock& kernelsY = filterY.GetFilterKernels();
 
 	uint8* pDIB = ApplyFilter(nTempTargetWidth, nTargetHeight, nTargetWidth,
 			4, nStartY, 0, nIncrementY,
@@ -1684,30 +1873,38 @@ void* CBasicProcessing::SampleDown_HQ(CSize fullTargetSize, CPoint fullTargetOff
 	// thus enabling to use the same loop on the rows for both resize directions.
 	// The image is correctly orientated again after two rotation/flip operations!
 
-	if (pPixels == NULL || clippedTargetSize.cx <= 0 || clippedTargetSize.cy <= 0) {
+	if (pPixels == NULL || fullTargetSize.cx <= 0 || fullTargetSize.cy <= 0 ||
+		sourceSize.cx <= 0 || sourceSize.cy <= 0 ||
+		clippedTargetSize.cx <= 0 || clippedTargetSize.cy <= 0 ||
+		fullTargetOffset.x < 0 || fullTargetOffset.y < 0 ||
+		fullTargetOffset.x + clippedTargetSize.cx > fullTargetSize.cx ||
+		fullTargetOffset.y + clippedTargetSize.cy > fullTargetSize.cy) {
 		return NULL;
 	}
 	CResizeFilter filterX(sourceSize.cx, fullTargetSize.cx, dSharpen, eFilter, FilterSIMDType_None);
 	const FilterKernelBlock& kernelsX = filterX.GetFilterKernels();
 	CResizeFilter filterY(sourceSize.cy, fullTargetSize.cy, dSharpen, eFilter, FilterSIMDType_None);
 	const FilterKernelBlock& kernelsY = filterY.GetFilterKernels();
+	if (kernelsX.Indices == NULL || kernelsY.Indices == NULL) {
+		return NULL;
+	}
 
-	uint32 nIncrementX = (uint32)(sourceSize.cx << 16)/fullTargetSize.cx + 1;
-	uint32 nIncrementY = (uint32)(sourceSize.cy << 16)/fullTargetSize.cy + 1;
+	uint32 nIncrementX = (((uint32)sourceSize.cx) << 16) / (uint32)fullTargetSize.cx + 1;
+	uint32 nIncrementY = (((uint32)sourceSize.cy) << 16) / (uint32)fullTargetSize.cy + 1;
 
-	int nIncOffsetX = (nIncrementX - 65536) >> 1;
-	int nIncOffsetY = (nIncrementY - 65536) >> 1;
-	int nFirstY = (uint32)(nIncOffsetY + nIncrementY*fullTargetOffset.y) >> 16;
+	uint32 nIncOffsetX = (nIncrementX - 65536u) >> 1;
+	uint32 nIncOffsetY = (nIncrementY - 65536u) >> 1;
+	int nFirstY = (int)((nIncOffsetY + nIncrementY * (uint32)fullTargetOffset.y) >> 16);
 	nFirstY = max(0, nFirstY - kernelsY.Indices[fullTargetOffset.y]->FilterOffset);
-	int nLastY  = (uint32)(nIncOffsetY + nIncrementY*(fullTargetOffset.y + clippedTargetSize.cy - 1)) >> 16;
+	int nLastY  = (int)((nIncOffsetY + nIncrementY * (uint32)(fullTargetOffset.y + clippedTargetSize.cy - 1)) >> 16);
 	FilterKernel* pLastYFilter = kernelsY.Indices[fullTargetOffset.y + clippedTargetSize.cy - 1];
 	nLastY  = min(sourceSize.cy - 1, nLastY - pLastYFilter->FilterOffset + pLastYFilter->FilterLen - 1);
 	int nTempTargetWidth = nLastY - nFirstY + 1;
 	int nTempTargetHeight = clippedTargetSize.cx;
 	int nFilterOffsetX = fullTargetOffset.x;
 	int nFilterOffsetY = fullTargetOffset.y;
-	int nStartX = nIncOffsetX + nIncrementX*fullTargetOffset.x;
-	int nStartY = nIncOffsetY + nIncrementY*fullTargetOffset.y - 65536*nFirstY;
+	uint32 nStartX = nIncOffsetX + nIncrementX * (uint32)fullTargetOffset.x;
+	uint32 nStartY = nIncOffsetY + nIncrementY * (uint32)fullTargetOffset.y - 65536u * (uint32)nFirstY;
 
 	uint8* pTemp = ApplyFilter(sourceSize.cx, nTempTargetHeight, nTempTargetWidth,
 		nChannels, nStartX, nFirstY, nIncrementX,
@@ -1776,8 +1973,8 @@ static void RotateBlock(const int16* pSrc, int16* pTgt, int nWidth, int nHeight,
 	int nIncTargetChannel = nPaddedHeight;
 	int nIncTargetLine = nIncTargetChannel * 3;
 	int nIncSource = nPaddedWidth * 3 - nBlockWidth * 3;
-	const int16* pSource = pSrc + nPaddedWidth * 3 * nYStart + nXStart * 3;
-	int16* pTarget = pTgt + nPaddedHeight * 3 * nXStart + nYStart;
+	const int16* pSource = pSrc + (size_t)nPaddedWidth * 3 * (size_t)nYStart + (size_t)nXStart * 3;
+	int16* pTarget = pTgt + (size_t)nPaddedHeight * 3 * (size_t)nXStart + nYStart;
 	int16* pStartYPtr = pTarget;
 	int nLoopX = Helpers::DoPadding(nBlockWidth, simdPixelsPerRegister) / simdPixelsPerRegister;
 	int nTargetIncrement = ((simdPixelsPerRegister - 1) * nIncTargetLine) + nIncTargetChannel;
@@ -1804,8 +2001,8 @@ static void RotateBlockToDIB(const int16* pSrc, uint8* pTgt, int nWidth, int nHe
 	int nPaddedWidth = Helpers::DoPadding(nWidth, simdPixelsPerRegister);
 	int nIncTargetLine = nHeight * 4;
 	int nIncSource = nPaddedWidth * 3 - nBlockWidth * 3;
-	const int16* pSource = pSrc + nPaddedWidth * 3 * nYStart + nXStart * 3;
-	uint8* pTarget = pTgt + nHeight * 4 * nXStart + nYStart * 4;
+	const int16* pSource = pSrc + (size_t)nPaddedWidth * 3 * (size_t)nYStart + (size_t)nXStart * 3;
+	uint8* pTarget = pTgt + (size_t)nHeight * 4 * (size_t)nXStart + (size_t)nYStart * 4;
 	uint8* pStartYPtr = pTarget;
 	int nLoopX = Helpers::DoPadding(nBlockWidth, simdPixelsPerRegister) / simdPixelsPerRegister;
 	int nTargetIncrement = simdPixelsPerRegister * nIncTargetLine - 2;
@@ -1859,7 +2056,11 @@ static void* RotateToDIB(const CXMMImage* pSourceImg, int simdPixelsPerRegister,
 
 	const int16* pSource = (const int16*) pSourceImg->AlignedPtr();
 	if (pTarget == NULL) {
-		pTarget = new(std::nothrow) uint8[pSourceImg->GetHeight() * 4 * Helpers::DoPadding(pSourceImg->GetWidth(), simdPixelsPerRegister)];
+		size_t nPixels = 0;
+		if (!CalcElementCount(pSourceImg->GetHeight(), Helpers::DoPadding(pSourceImg->GetWidth(), simdPixelsPerRegister), 4, nPixels)) {
+			return NULL;
+		}
+		pTarget = new(std::nothrow) uint8[nPixels * 4];
 		if (pTarget == NULL) return NULL;
 	}
 
@@ -1904,9 +2105,14 @@ static void* RotateToDIB(const CXMMImage* pSourceImg, int simdPixelsPerRegister,
 // where the /\ symbol denotes padding to lower 8 pixel boundary and \/ padding to the upper 8 pixel
 // boundary.
 static CXMMImage* ApplyFilter_SSE(int /*nSourceHeight*/, int nTargetHeight, int nWidth,
-	int nStartY_FP, int nStartX, int nIncrementY_FP,
+	uint32 nStartY_FP, int nStartX, uint32 nIncrementY_FP,
 	const XMMFilterKernelBlock& filter,
 	int nFilterOffset, const CXMMImage* pSourceImg) {
+
+	if (pSourceImg == NULL || pSourceImg->AlignedPtr() == NULL || filter.Indices == NULL ||
+		nTargetHeight <= 0 || nWidth <= 0 || nStartX < 0 || nFilterOffset < 0) {
+		return NULL;
+	}
 
 	int nStartXAligned = nStartX & ~7;
 	int nEndXAligned = (nStartX + nWidth + 7) & ~7;
@@ -1916,11 +2122,11 @@ static CXMMImage* ApplyFilter_SSE(int /*nSourceHeight*/, int nTargetHeight, int 
 		return NULL;
 	}
 
-	int nCurY = nStartY_FP;
-	int nChannelLenBytes = pSourceImg->GetPaddedWidth() * sizeof(short);
-	int nRowLenBytes = nChannelLenBytes * 3;
+	uint32 nCurY = nStartY_FP;
+	size_t nChannelLenBytes = (size_t)pSourceImg->GetPaddedWidth() * sizeof(short);
+	size_t nRowLenBytes = nChannelLenBytes * 3;
 	int nNumberOfBlocksX = (nEndXAligned - nStartXAligned) >> 3;
-	const uint8* pSourceStart = (const uint8*)pSourceImg->AlignedPtr() + nStartXAligned * sizeof(short);
+	const uint8* pSourceStart = (const uint8*)pSourceImg->AlignedPtr() + (size_t)nStartXAligned * sizeof(short);
 	XMMFilterKernel** pKernelIndexStart = filter.Indices;
 
 	DECLARE_ALIGNED_DQWORD(ONE_XMM, 16383 - 42); // 1.0 in fixed point notation, minus rounding correction
@@ -1937,13 +2143,13 @@ static CXMMImage* ApplyFilter_SSE(int /*nSourceHeight*/, int nTargetHeight, int 
 	__m128i* pDestination = (__m128i*)tempImage->AlignedPtr();
 
 	for (int y = 0; y < nTargetHeight; y++) {
-		uint32 nCurYInt = (uint32)nCurY >> 16; // integer part of Y
+		uint32 nCurYInt = nCurY >> 16; // integer part of Y
 		int filterIndex = y + nFilterOffset;
 		XMMFilterKernel* pKernel = pKernelIndexStart[filterIndex];
 		int filterLen = pKernel->FilterLen;
 		int filterOffset = pKernel->FilterOffset;
 		const __m128i* pFilterStart = (__m128i*)&(pKernel->Kernel);
-		const __m128i* pSourceRow = (const __m128i*)(pSourceStart + ((int)nCurYInt - filterOffset) * nRowLenBytes);
+		const __m128i* pSourceRow = (const __m128i*)(pSourceStart + (ptrdiff_t)((int)nCurYInt - filterOffset) * (ptrdiff_t)nRowLenBytes);
 
 		for (int x = 0; x < nNumberOfBlocksX; x++) {
 			const __m128i* pSource = pSourceRow;
@@ -2023,10 +2229,13 @@ static CXMMImage* ApplyFilter_SSE(int /*nSourceHeight*/, int nTargetHeight, int 
 // where the /\ symbol denotes padding to lower 8 pixel boundary and \/ padding to the upper 8 pixel
 // boundary.
 static CXMMImage* ApplyFilter_SSE(int /*nSourceHeight*/, int nTargetHeight, int nWidth,
-								  int nStartY_FP, int nStartX, int nIncrementY_FP,
+								  uint32 nStartY_FP, int nStartX, uint32 nIncrementY_FP,
 								  const XMMFilterKernelBlock& filter,
 								  int nFilterOffset, const CXMMImage* pSourceImg) {
-	
+	if (pSourceImg == NULL || pSourceImg->AlignedPtr() == NULL || filter.Indices == NULL ||
+		nTargetHeight <= 0 || nWidth <= 0 || nStartX < 0 || nFilterOffset < 0) {
+		return NULL;
+	}
 	int nStartXAligned = nStartX & ~7;
 	int nEndXAligned = (nStartX + nWidth + 7) & ~7;
 	CXMMImage* tempImage = new CXMMImage(nEndXAligned - nStartXAligned, nTargetHeight, 8);
@@ -2036,7 +2245,7 @@ static CXMMImage* ApplyFilter_SSE(int /*nSourceHeight*/, int nTargetHeight, int 
 	}
 	int16* pDest = (int16*) tempImage->AlignedPtr();
 
-	int nCurY = nStartY_FP;
+	uint32 nCurY = nStartY_FP;
 	int nChannelLenBytes = pSourceImg->GetPaddedWidth()*2;
 	int nRowLenBytes = nChannelLenBytes*3;
 	int nLoopY = 0;
@@ -2153,7 +2362,7 @@ FilterKernelLoop:
 }
 
 CXMMImage* ApplyFilter_AVX(int /*nSourceHeight*/, int /*nTargetHeight*/, int /*nWidth*/,
-	int /*nStartY_FP*/, int /*nStartX*/, int /*nIncrementY_FP*/,
+	uint32 /*nStartY_FP*/, int /*nStartX*/, uint32 /*nIncrementY_FP*/,
 	const AVXFilterKernelBlock& /*filter*/,
 	int /*nFilterOffset*/, const CXMMImage* /*pSourceImg*/) {
 
@@ -2170,7 +2379,7 @@ CXMMImage* ApplyFilter_AVX(int /*nSourceHeight*/, int /*nTargetHeight*/, int /*n
 #ifdef _WIN64
 // Not used in 64 bit - uses always SSE version for 64 bit
 static CXMMImage* ApplyFilter_MMX(int /*nSourceHeight*/, int /*nTargetHeight*/, int /*nWidth*/,
-	int /*nStartY_FP*/, int /*nStartX*/, int /*nIncrementY_FP*/,
+	uint32 /*nStartY_FP*/, int /*nStartX*/, uint32 /*nIncrementY_FP*/,
 	const XMMFilterKernelBlock& /*filter*/,
 	int /*nFilterOffset*/, const CXMMImage* /*pSourceImg*/) {
 	return NULL;
@@ -2178,10 +2387,13 @@ static CXMMImage* ApplyFilter_MMX(int /*nSourceHeight*/, int /*nTargetHeight*/, 
 #else
 // Apply filter in y direction in MMX
 static CXMMImage* ApplyFilter_MMX(int /*nSourceHeight*/, int nTargetHeight, int nWidth,
-								  int nStartY_FP, int nStartX, int nIncrementY_FP,
+								  uint32 nStartY_FP, int nStartX, uint32 nIncrementY_FP,
 								  const XMMFilterKernelBlock& filter,
 								  int nFilterOffset, const CXMMImage* pSourceImg) {
-
+	if (pSourceImg == NULL || pSourceImg->AlignedPtr() == NULL || filter.Indices == NULL ||
+		nTargetHeight <= 0 || nWidth <= 0 || nStartX < 0 || nFilterOffset < 0) {
+		return NULL;
+	}
 	int nStartXAligned = nStartX & ~7;
 	int nEndXAligned = (nStartX + nWidth + 7) & ~7;
 	CXMMImage* tempImage = new CXMMImage(nEndXAligned - nStartXAligned, nTargetHeight, 8);
@@ -2191,7 +2403,7 @@ static CXMMImage* ApplyFilter_MMX(int /*nSourceHeight*/, int nTargetHeight, int 
 	}
 	int16* pDest = (int16*) tempImage->AlignedPtr();
 
-	int nCurY = nStartY_FP;
+	uint32 nCurY = nStartY_FP;
 	int nChannelLenBytes = pSourceImg->GetPaddedWidth()*2;
 	int nRowLenBytes = nChannelLenBytes*3;
 	int nLoopY = 0;
@@ -2336,26 +2548,29 @@ void* SampleDown_HQ_MMX_SSE_Core(CSize fullTargetSize, CPoint fullTargetOffset, 
 	const XMMFilterKernelBlock& kernelsY = filterY.Kernels();
 	CAutoXMMFilter filterX(sourceSize.cx, fullTargetSize.cx, dSharpen, eFilter);
 	const XMMFilterKernelBlock& kernelsX = filterX.Kernels();
+	if (kernelsY.Indices == NULL || kernelsX.Indices == NULL) {
+		return NULL;
+	}
 
-	uint32 nIncrementX = (uint32)(sourceSize.cx << 16)/fullTargetSize.cx + 1;
-	uint32 nIncrementY = (uint32)(sourceSize.cy << 16)/fullTargetSize.cy + 1;
+	uint32 nIncrementX = (((uint32)sourceSize.cx) << 16) / (uint32)fullTargetSize.cx + 1;
+	uint32 nIncrementY = (((uint32)sourceSize.cy) << 16) / (uint32)fullTargetSize.cy + 1;
 
-	int nIncOffsetX = (nIncrementX - 65536) >> 1;
-	int nIncOffsetY = (nIncrementY - 65536) >> 1;
-	int nFirstX = (uint32)(nIncOffsetX + nIncrementX*fullTargetOffset.x) >> 16;
+	uint32 nIncOffsetX = (nIncrementX - 65536u) >> 1;
+	uint32 nIncOffsetY = (nIncrementY - 65536u) >> 1;
+	int nFirstX = (int)((nIncOffsetX + nIncrementX * (uint32)fullTargetOffset.x) >> 16);
 	nFirstX = max(0, nFirstX - kernelsX.Indices[fullTargetOffset.x]->FilterOffset);
-	int nLastX  = (uint32)(nIncOffsetX + nIncrementX*(fullTargetOffset.x + clippedTargetSize.cx - 1)) >> 16;
+	int nLastX  = (int)((nIncOffsetX + nIncrementX * (uint32)(fullTargetOffset.x + clippedTargetSize.cx - 1)) >> 16);
 	XMMFilterKernel* pLastXFilter = kernelsX.Indices[fullTargetOffset.x + clippedTargetSize.cx - 1];
 	nLastX  = min(sourceSize.cx - 1, nLastX - pLastXFilter->FilterOffset + pLastXFilter->FilterLen - 1);
-	int nFirstY = (uint32)(nIncOffsetY + nIncrementY*fullTargetOffset.y) >> 16;
+	int nFirstY = (int)((nIncOffsetY + nIncrementY * (uint32)fullTargetOffset.y) >> 16);
 	nFirstY = max(0, nFirstY - kernelsY.Indices[fullTargetOffset.y]->FilterOffset);
-	int nLastY  = (uint32)(nIncOffsetY + nIncrementY*(fullTargetOffset.y + clippedTargetSize.cy - 1)) >> 16;
+	int nLastY  = (int)((nIncOffsetY + nIncrementY * (uint32)(fullTargetOffset.y + clippedTargetSize.cy - 1)) >> 16);
 	XMMFilterKernel* pLastYFilter = kernelsY.Indices[fullTargetOffset.y + clippedTargetSize.cy - 1];
 	nLastY  = min(sourceSize.cy - 1, nLastY - pLastYFilter->FilterOffset + pLastYFilter->FilterLen - 1);
 	int nFilterOffsetX = fullTargetOffset.x;
 	int nFilterOffsetY = fullTargetOffset.y;
-	int nStartX = nIncOffsetX + nIncrementX*fullTargetOffset.x - 65536*nFirstX;
-	int nStartY = nIncOffsetY + nIncrementY*fullTargetOffset.y - 65536*nFirstY;
+	uint32 nStartX = nIncOffsetX + nIncrementX * (uint32)fullTargetOffset.x - 65536u * (uint32)nFirstX;
+	uint32 nStartY = nIncOffsetY + nIncrementY * (uint32)fullTargetOffset.y - 65536u * (uint32)nFirstY;
 
 	// Resize Y
 	double t1 = Helpers::GetExactTickCount();
@@ -2403,26 +2618,29 @@ void* SampleDown_HQ_AVX_Core(CSize fullTargetSize, CPoint fullTargetOffset, CSiz
 	const AVXFilterKernelBlock& kernelsY = filterY.Kernels();
 	CAutoAVXFilter filterX(sourceSize.cx, fullTargetSize.cx, dSharpen, eFilter);
 	const AVXFilterKernelBlock& kernelsX = filterX.Kernels();
+	if (kernelsY.Indices == NULL || kernelsX.Indices == NULL) {
+		return NULL;
+	}
 
-	uint32 nIncrementX = (uint32)(sourceSize.cx << 16) / fullTargetSize.cx + 1;
-	uint32 nIncrementY = (uint32)(sourceSize.cy << 16) / fullTargetSize.cy + 1;
+	uint32 nIncrementX = (((uint32)sourceSize.cx) << 16) / (uint32)fullTargetSize.cx + 1;
+	uint32 nIncrementY = (((uint32)sourceSize.cy) << 16) / (uint32)fullTargetSize.cy + 1;
 
-	int nIncOffsetX = (nIncrementX - 65536) >> 1;
-	int nIncOffsetY = (nIncrementY - 65536) >> 1;
-	int nFirstX = (uint32)(nIncOffsetX + nIncrementX*fullTargetOffset.x) >> 16;
+	uint32 nIncOffsetX = (nIncrementX - 65536u) >> 1;
+	uint32 nIncOffsetY = (nIncrementY - 65536u) >> 1;
+	int nFirstX = (int)((nIncOffsetX + nIncrementX * (uint32)fullTargetOffset.x) >> 16);
 	nFirstX = max(0, nFirstX - kernelsX.Indices[fullTargetOffset.x]->FilterOffset);
-	int nLastX = (uint32)(nIncOffsetX + nIncrementX*(fullTargetOffset.x + clippedTargetSize.cx - 1)) >> 16;
+	int nLastX = (int)((nIncOffsetX + nIncrementX * (uint32)(fullTargetOffset.x + clippedTargetSize.cx - 1)) >> 16);
 	AVXFilterKernel* pLastXFilter = kernelsX.Indices[fullTargetOffset.x + clippedTargetSize.cx - 1];
 	nLastX = min(sourceSize.cx - 1, nLastX - pLastXFilter->FilterOffset + pLastXFilter->FilterLen - 1);
-	int nFirstY = (uint32)(nIncOffsetY + nIncrementY*fullTargetOffset.y) >> 16;
+	int nFirstY = (int)((nIncOffsetY + nIncrementY * (uint32)fullTargetOffset.y) >> 16);
 	nFirstY = max(0, nFirstY - kernelsY.Indices[fullTargetOffset.y]->FilterOffset);
-	int nLastY = (uint32)(nIncOffsetY + nIncrementY*(fullTargetOffset.y + clippedTargetSize.cy - 1)) >> 16;
+	int nLastY = (int)((nIncOffsetY + nIncrementY * (uint32)(fullTargetOffset.y + clippedTargetSize.cy - 1)) >> 16);
 	AVXFilterKernel* pLastYFilter = kernelsY.Indices[fullTargetOffset.y + clippedTargetSize.cy - 1];
 	nLastY = min(sourceSize.cy - 1, nLastY - pLastYFilter->FilterOffset + pLastYFilter->FilterLen - 1);
 	int nFilterOffsetX = fullTargetOffset.x;
 	int nFilterOffsetY = fullTargetOffset.y;
-	int nStartX = nIncOffsetX + nIncrementX*fullTargetOffset.x - 65536 * nFirstX;
-	int nStartY = nIncOffsetY + nIncrementY*fullTargetOffset.y - 65536 * nFirstY;
+	uint32 nStartX = nIncOffsetX + nIncrementX * (uint32)fullTargetOffset.x - 65536u * (uint32)nFirstX;
+	uint32 nStartY = nIncOffsetY + nIncrementY * (uint32)fullTargetOffset.y - 65536u * (uint32)nFirstY;
 
 	// Resize Y
 	double t1 = Helpers::GetExactTickCount();
@@ -2467,23 +2685,26 @@ void* SampleUp_HQ_MMX_SSE_Core(CSize fullTargetSize, CPoint fullTargetOffset, CS
 	int nSourceWidth = sourceSize.cx;
 	int nSourceHeight = sourceSize.cy;
 
-	uint32 nIncrementX = (uint32)(65536*(uint32)(nSourceWidth - 1)/(fullTargetSize.cx - 1));
-	uint32 nIncrementY = (uint32)(65536*(uint32)(nSourceHeight - 1)/(fullTargetSize.cy - 1));
-
-	int nFirstX = max(0, int((uint32)(nIncrementX*fullTargetOffset.x) >> 16) - 1);
-	int nLastX = min(sourceSize.cx - 1, int(((uint32)(nIncrementX*(fullTargetOffset.x + nTargetWidth - 1)) >> 16) + 2));
-	int nFirstY = max(0, int((uint32)(nIncrementY*fullTargetOffset.y) >> 16) - 1);
-	int nLastY = min(sourceSize.cy - 1, int(((uint32)(nIncrementY*(fullTargetOffset.y + nTargetHeight - 1)) >> 16) + 2));
-	int nFilterOffsetX = fullTargetOffset.x;
-	int nFilterOffsetY = fullTargetOffset.y;
-	int nStartX = nIncrementX*fullTargetOffset.x - 65536*nFirstX;
-	int nStartY = nIncrementY*fullTargetOffset.y - 65536*nFirstY;
-
 	CAutoXMMFilter filterY(nSourceHeight, fullTargetSize.cy, 0.0, Filter_Upsampling_Bicubic);
 	const XMMFilterKernelBlock& kernelsY = filterY.Kernels();
 
 	CAutoXMMFilter filterX(nSourceWidth, fullTargetSize.cx, 0.0, Filter_Upsampling_Bicubic);
 	const XMMFilterKernelBlock& kernelsX = filterX.Kernels();
+	if (kernelsY.Indices == NULL || kernelsX.Indices == NULL) {
+		return NULL;
+	}
+
+	uint32 nIncrementX = (uint32)(65536*(uint32)(nSourceWidth - 1)/(uint32)(fullTargetSize.cx - 1));
+	uint32 nIncrementY = (uint32)(65536*(uint32)(nSourceHeight - 1)/(uint32)(fullTargetSize.cy - 1));
+
+	int nFirstX = max(0, int((nIncrementX * (uint32)fullTargetOffset.x) >> 16) - 1);
+	int nLastX = min(sourceSize.cx - 1, int(((nIncrementX * (uint32)(fullTargetOffset.x + nTargetWidth - 1)) >> 16) + 2));
+	int nFirstY = max(0, int((nIncrementY * (uint32)fullTargetOffset.y) >> 16) - 1);
+	int nLastY = min(sourceSize.cy - 1, int(((nIncrementY * (uint32)(fullTargetOffset.y + nTargetHeight - 1)) >> 16) + 2));
+	int nFilterOffsetX = fullTargetOffset.x;
+	int nFilterOffsetY = fullTargetOffset.y;
+	uint32 nStartX = nIncrementX * (uint32)fullTargetOffset.x - 65536u * (uint32)nFirstX;
+	uint32 nStartY = nIncrementY * (uint32)fullTargetOffset.y - 65536u * (uint32)nFirstY;
 
 	// Resize Y
 	CXMMImage* pImage1 = new CXMMImage(nSourceWidth, nSourceHeight, nFirstX, nLastX, nFirstY, nLastY, pPixels, nChannels, 8);
@@ -2516,23 +2737,26 @@ void* SampleUp_HQ_AVX_Core(CSize fullTargetSize, CPoint fullTargetOffset, CSize 
 	int nSourceWidth = sourceSize.cx;
 	int nSourceHeight = sourceSize.cy;
 
-	uint32 nIncrementX = (uint32)(65536 * (uint32)(nSourceWidth - 1) / (fullTargetSize.cx - 1));
-	uint32 nIncrementY = (uint32)(65536 * (uint32)(nSourceHeight - 1) / (fullTargetSize.cy - 1));
-
-	int nFirstX = max(0, int((uint32)(nIncrementX*fullTargetOffset.x) >> 16) - 1);
-	int nLastX = min(sourceSize.cx - 1, int(((uint32)(nIncrementX*(fullTargetOffset.x + nTargetWidth - 1)) >> 16) + 2));
-	int nFirstY = max(0, int((uint32)(nIncrementY*fullTargetOffset.y) >> 16) - 1);
-	int nLastY = min(sourceSize.cy - 1, int(((uint32)(nIncrementY*(fullTargetOffset.y + nTargetHeight - 1)) >> 16) + 2));
-	int nFilterOffsetX = fullTargetOffset.x;
-	int nFilterOffsetY = fullTargetOffset.y;
-	int nStartX = nIncrementX*fullTargetOffset.x - 65536 * nFirstX;
-	int nStartY = nIncrementY*fullTargetOffset.y - 65536 * nFirstY;
-
 	CAutoAVXFilter filterY(nSourceHeight, fullTargetSize.cy, 0.0, Filter_Upsampling_Bicubic);
 	const AVXFilterKernelBlock& kernelsY = filterY.Kernels();
 
 	CAutoAVXFilter filterX(nSourceWidth, fullTargetSize.cx, 0.0, Filter_Upsampling_Bicubic);
 	const AVXFilterKernelBlock& kernelsX = filterX.Kernels();
+	if (kernelsY.Indices == NULL || kernelsX.Indices == NULL) {
+		return NULL;
+	}
+
+	uint32 nIncrementX = (uint32)(65536 * (uint32)(nSourceWidth - 1) / (uint32)(fullTargetSize.cx - 1));
+	uint32 nIncrementY = (uint32)(65536 * (uint32)(nSourceHeight - 1) / (uint32)(fullTargetSize.cy - 1));
+
+	int nFirstX = max(0, int((nIncrementX * (uint32)fullTargetOffset.x) >> 16) - 1);
+	int nLastX = min(sourceSize.cx - 1, int(((nIncrementX * (uint32)(fullTargetOffset.x + nTargetWidth - 1)) >> 16) + 2));
+	int nFirstY = max(0, int((nIncrementY * (uint32)fullTargetOffset.y) >> 16) - 1);
+	int nLastY = min(sourceSize.cy - 1, int(((nIncrementY * (uint32)(fullTargetOffset.y + nTargetHeight - 1)) >> 16) + 2));
+	int nFilterOffsetX = fullTargetOffset.x;
+	int nFilterOffsetY = fullTargetOffset.y;
+	uint32 nStartX = nIncrementX * (uint32)fullTargetOffset.x - 65536u * (uint32)nFirstX;
+	uint32 nStartY = nIncrementY * (uint32)fullTargetOffset.y - 65536u * (uint32)nFirstY;
 
 	// Resize Y
 	CXMMImage* pImage1 = new CXMMImage(nSourceWidth, nSourceHeight, nFirstX, nLastX, nFirstY, nLastY, pPixels, nChannels, 16);
@@ -2558,11 +2782,20 @@ void* SampleUp_HQ_AVX_Core(CSize fullTargetSize, CPoint fullTargetOffset, CSize 
 void* CBasicProcessing::SampleDown_HQ_SIMD(CSize fullTargetSize, CPoint fullTargetOffset, CSize clippedTargetSize,
 	CSize sourceSize, const void* pPixels, int nChannels, double dSharpen,
 	EFilterType eFilter, SIMDArchitecture simd) {
-	if (pPixels == NULL || clippedTargetSize.cx <= 0 || clippedTargetSize.cy <= 0) {
+	if (pPixels == NULL || fullTargetSize.cx <= 0 || fullTargetSize.cy <= 0 ||
+		sourceSize.cx <= 0 || sourceSize.cy <= 0 ||
+		clippedTargetSize.cx <= 0 || clippedTargetSize.cy <= 0 ||
+		fullTargetOffset.x < 0 || fullTargetOffset.y < 0 ||
+		fullTargetOffset.x + clippedTargetSize.cx > fullTargetSize.cx ||
+		fullTargetOffset.y + clippedTargetSize.cy > fullTargetSize.cy) {
 		return NULL;
 	}
 	int padding = (simd == AVX2) ? 16 : 8;
-	uint8* pTarget = new(std::nothrow) uint8[clippedTargetSize.cx * 4 * Helpers::DoPadding(clippedTargetSize.cy, padding)];
+	size_t nPixels = 0;
+	if (!CalcElementCount(clippedTargetSize.cx, Helpers::DoPadding(clippedTargetSize.cy, padding), 4, nPixels)) {
+		return NULL;
+	}
+	uint8* pTarget = new(std::nothrow) uint8[nPixels * 4];
 	if (pTarget == NULL) return NULL;
 	CProcessingThreadPool& threadPool = CProcessingThreadPool::This();
 	CRequestUpDownSampling request(pPixels, sourceSize,
@@ -2579,11 +2812,20 @@ void* CBasicProcessing::SampleDown_HQ_SIMD(CSize fullTargetSize, CPoint fullTarg
 
 void* CBasicProcessing::SampleUp_HQ_SIMD(CSize fullTargetSize, CPoint fullTargetOffset, CSize clippedTargetSize,
 	CSize sourceSize, const void* pPixels, int nChannels, SIMDArchitecture simd) {
-	if (pPixels == NULL || fullTargetSize.cx < 2 || fullTargetSize.cy < 2 || clippedTargetSize.cx <= 0 || clippedTargetSize.cy <= 0) {
+	if (pPixels == NULL || fullTargetSize.cx < 2 || fullTargetSize.cy < 2 ||
+		sourceSize.cx <= 0 || sourceSize.cy <= 0 ||
+		clippedTargetSize.cx <= 0 || clippedTargetSize.cy <= 0 ||
+		fullTargetOffset.x < 0 || fullTargetOffset.y < 0 ||
+		fullTargetOffset.x + clippedTargetSize.cx > fullTargetSize.cx ||
+		fullTargetOffset.y + clippedTargetSize.cy > fullTargetSize.cy) {
 		return NULL;
 	}
 	int padding = (simd == AVX2) ? 16 : 8;
-	uint8* pTarget = new(std::nothrow) uint8[clippedTargetSize.cx * 4 * Helpers::DoPadding(clippedTargetSize.cy, padding)];
+	size_t nPixels = 0;
+	if (!CalcElementCount(clippedTargetSize.cx, Helpers::DoPadding(clippedTargetSize.cy, padding), 4, nPixels)) {
+		return NULL;
+	}
+	uint8* pTarget = new(std::nothrow) uint8[nPixels * 4];
 	if (pTarget == NULL) return NULL;
 	CProcessingThreadPool& threadPool = CProcessingThreadPool::This();
 	CRequestUpDownSampling request(pPixels, sourceSize,
@@ -2642,13 +2884,13 @@ void* UnsharpMask_Core(CSize fullSize, CPoint offset, CSize rect, double dAmount
 	int nAmount = (int)(dAmount * (1 << 12) + 0.5);
 
 	for (int j = 0; j < rect.cy; j++) {
-		int nStartOffsetGray = offset.x + (offset.y + j) * fullSize.cx;
+		size_t nStartOffsetGray = (size_t)offset.x + (size_t)(offset.y + j) * (size_t)fullSize.cx;
 		const int16* pGrayPtr = pGrayImage + nStartOffsetGray;
 		const int16* pSmoothPtr = pSmoothedGrayImage + nStartOffsetGray;
 
-		int nStartOffsetDIB = offset.x * nChannels + (offset.y + j)* nDIBLineLen;
+		size_t nStartOffsetDIB = (size_t)offset.x * (size_t)nChannels + (size_t)(offset.y + j) * (size_t)nDIBLineLen;
 		uint8* pTargetPixelLine = (uint8*)pTargetPixels + nStartOffsetDIB;
-		uint8* pSourcePixelLine = (uint8*)pSourcePixels + nStartOffsetDIB;
+		const uint8* pSourcePixelLine = (const uint8*)pSourcePixels + nStartOffsetDIB;
 
 		for (int i = 0; i < rect.cx; i++) {
 			int nDiff = pThresholdLUT[(*pGrayPtr++ - *pSmoothPtr++) >> 4]; // Note: LUT contains 2^11 entries, subtraction of two 14 bit values can be 15 bit
@@ -2675,7 +2917,11 @@ void* UnsharpMask_Core(CSize fullSize, CPoint offset, CSize rect, double dAmount
 
 void* CBasicProcessing::UnsharpMask(CSize fullSize, CPoint offset, CSize rect, double dAmount, double dThreshold, 
 									const int16* pGrayImage, const int16* pSmoothedGrayImage, const void* pSourcePixels, void* pTargetPixels, int nChannels) {
-	if (pSourcePixels == NULL || pTargetPixels == NULL || pGrayImage == NULL || pSmoothedGrayImage == NULL) {
+	if (pSourcePixels == NULL || pTargetPixels == NULL || pGrayImage == NULL || pSmoothedGrayImage == NULL ||
+		fullSize.cx <= 0 || fullSize.cy <= 0 || rect.cx <= 0 || rect.cy <= 0 ||
+		offset.x < 0 || offset.y < 0 ||
+		offset.x + rect.cx > fullSize.cx || offset.y + rect.cy > fullSize.cy ||
+		(nChannels != 3 && nChannels != 4)) {
 		return NULL;
 	}
 	int16* pThresholdLUT;

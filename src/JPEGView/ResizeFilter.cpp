@@ -241,10 +241,14 @@ void CResizeFilter::GetBicubicFilterKernels(int nNumKernels, int16* pKernels) {
 //////////////////////////////////////////////////////////////////////////////////////
 
 void CResizeFilter::CalculateFilterKernels() {
-	CalculateFilterParams(m_eFilter);
+	if (m_nSourceSize <= 0 || m_nTargetSize <= 0 ||
+		(m_nTargetSize > m_nSourceSize && m_eFilter != Filter_Upsampling_Bicubic) || 
+		m_nSourceSize > 65535 || m_nTargetSize > 65535) {
+		return;
+	}
 
-	if ((m_nTargetSize > m_nSourceSize && m_eFilter != Filter_Upsampling_Bicubic) || 
-		m_nTargetSize == 0 || m_nSourceSize > 65535 || m_nTargetSize > 65535) {
+	CalculateFilterParams(m_eFilter);
+	if (m_nFilterLen <= 0) {
 		return;
 	}
 
@@ -255,15 +259,15 @@ void CResizeFilter::CalculateFilterKernels() {
 	uint32 nX;
 	if (m_eFilter == Filter_Upsampling_Bicubic) {
 		if (m_nSourceSize == 1 || m_nTargetSize == 1) {
-			nIncrementX = (uint32)(m_nSourceSize << 16)/m_nTargetSize;
+			nIncrementX = (((uint32)m_nSourceSize) << 16) / (uint32)m_nTargetSize;
 		} else {
-			nIncrementX = (uint32)((m_nSourceSize - 1) << 16)/(m_nTargetSize - 1);
+			nIncrementX = (((uint32)(m_nSourceSize - 1)) << 16) / (uint32)(m_nTargetSize - 1);
 		}
-		nIncrementX = max(1, nIncrementX);
+		nIncrementX = max(1u, nIncrementX);
 		nX = 0;
 	} else {
-		nIncrementX = (uint32)(m_nSourceSize << 16)/m_nTargetSize + 1;
-		nX = (nIncrementX - 65536) >> 1;
+		nIncrementX = (((uint32)m_nSourceSize) << 16) / (uint32)m_nTargetSize + 1;
+		nX = (nIncrementX - 65536u) >> 1;
 	}
 
 	int nBorderKernelsPerPixel = (int)(max(1.0f, 65536.0f/nIncrementX) + 0.999999f);
@@ -324,7 +328,7 @@ void CResizeFilter::CalculateFilterKernels() {
 
 void CResizeFilter::CalculateXMMFilterKernels() {
 	CalculateFilterKernels();
-	if (m_nTargetSize == 0) {
+	if (m_kernels.Indices == NULL || m_kernels.NumKernels == 0) {
 		return;
 	}
 
@@ -369,7 +373,7 @@ void CResizeFilter::CalculateXMMFilterKernels() {
 
 void CResizeFilter::CalculateAVXFilterKernels() {
 	CalculateFilterKernels();
-	if (m_nTargetSize == 0) {
+	if (m_kernels.Indices == NULL || m_kernels.NumKernels == 0) {
 		return;
 	}
 
@@ -572,6 +576,9 @@ CGaussFilter::~CGaussFilter(void) {
 }
 
 void CGaussFilter::CalculateKernels() {
+	if (m_nSourceSize <= 0) {
+		return;
+	}
 	FilterKernel kernel = CalculateKernel(m_dRadius);
 	int nBorderKernels = kernel.FilterLen / 2;
 	m_kernels.NumKernels = 1 + 2 * nBorderKernels;
@@ -608,12 +615,20 @@ void CGaussFilter::CalculateKernels() {
 		m_kernels.Kernels[j] = kernel;
 		m_kernels.Kernels[j].FilterLen = nCutFilterLen;
 		// Filter offset remains as in kernel
-		memset(&(m_kernels.Kernels[j].Kernel[nCutFilterLen]), 0, sizeof(int16) * (i + 1));
+		memset(&(m_kernels.Kernels[j].Kernel[nCutFilterLen]), 0, sizeof(int16) * (MAX_FILTER_LEN - nCutFilterLen));
 		NormalizeFilter(m_kernels.Kernels[j].Kernel, nCutFilterLen);
 	}
 }
 
 FilterKernel CGaussFilter::CalculateKernel(double dRadius) {
+	if (dRadius <= 1e-4) {
+		FilterKernel identity = {};
+		identity.FilterLen = 1;
+		identity.FilterOffset = 0;
+		identity.Kernel[0] = FP_ONE;
+		return identity;
+	}
+
 	// Gauss filter is symmetric, calculate the central element in kernel[0] and one half of the filter
 	const int cnNumElems = 1 + ((MAX_FILTER_LEN - 1) >> 1);
 	double kernel[cnNumElems];
@@ -635,9 +650,9 @@ FilterKernel CGaussFilter::CalculateKernel(double dRadius) {
 			nFilterLen++;
 		}
 	}
-	nFilterLen = 1 + (nFilterLen - 1) * 2; // will be an odd number, as always for symmetric filter kernels
+	nFilterLen = max(1, 1 + (nFilterLen - 1) * 2); // will be an odd number, as always for symmetric filter kernels
 
-	FilterKernel filterKernel;
+	FilterKernel filterKernel = {};
 	filterKernel.FilterLen = nFilterLen;
 	filterKernel.FilterOffset = (nFilterLen - 1) >> 1; // center filter
 	int j = 0;
