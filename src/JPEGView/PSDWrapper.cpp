@@ -565,10 +565,10 @@ void PsdReader::DecodePsdImageData(const char* pBuffer,
     }
 }
 
-void PsdReader::ComposePsdPixels(const PsdHeader& header,
-                                 void* pPixelData,
-                                 size_t nRowSize,
-                                 void* transform)
+uint8* PsdReader::ComposePsdPixels(const PsdHeader& header,
+                                   void* pPixelData,
+                                   size_t nRowSize,
+                                   void* transform)
 {
     ICCProfileTransform::DoTransform(transform, pPixelData, pPixelData,
                                      header.nWidth, header.nHeight,
@@ -576,20 +576,22 @@ void PsdReader::ComposePsdPixels(const PsdHeader& header,
 
     if (header.nChannels == 4)
     {
-        // Multiply alpha value into each AABBGGRR pixel
-        uint32* pImage32 = (uint32*)pPixelData;
-        // Blend K channel for CMYK images, alpha channel for RGBA images
-        COLORREF backgroundColor =
-            (header.nColorMode == MODE_CMYK)
-                ? 0
-                : CSettingsProvider::This().ColorTransparency();
-        size_t nTotalPixels = (size_t)header.nWidth * (size_t)header.nHeight;
-        for (size_t i = 0; i < nTotalPixels; i++)
+        if (header.nColorMode == MODE_CMYK)
         {
-            pImage32[i] =
-                Helpers::AlphaBlendBackground(pImage32[i], backgroundColor);
+            uint32* pImage32 = (uint32*)pPixelData;
+            size_t nTotalPixels =
+                (size_t)header.nWidth * (size_t)header.nHeight;
+            for (size_t i = 0; i < nTotalPixels; i++)
+            {
+                pImage32[i] = Helpers::AlphaBlendBackground(pImage32[i], 0);
+            }
+            return NULL;
         }
+        return CJPEGImage::ExtractStraightAlphaAndBlend(
+            pPixelData, header.nWidth, header.nHeight,
+            CSettingsProvider::This().ColorTransparency());
     }
+    return NULL;
 }
 
 CJPEGImage* PsdReader::ReadImage(LPCWSTR strFileName, bool& bOutOfMemory)
@@ -646,11 +648,13 @@ CJPEGImage* PsdReader::ReadImage(LPCWSTR strFileName, bool& bOutOfMemory)
         DecodePsdImageData(pBuffer, nImageDataSize, nCompressionMethod, header,
                            (unsigned char*)pPixelData, nPixelDataSize,
                            nRowSize);
-        ComposePsdPixels(header, pPixelData, nRowSize, transform);
+        uint8* pStraightBGRA =
+            ComposePsdPixels(header, pPixelData, nRowSize, transform);
 
         Image = new CJPEGImage(header.nWidth, header.nHeight, pPixelData,
                                resources.pEXIFData, header.nChannels, 0, IF_PSD,
                                false, 0, 1, 0);
+        Image->SetOrigStraightBGRA(pStraightBGRA);
     }
     catch (...)
     {

@@ -3,6 +3,19 @@
 
 #include <turbojpeg.h>
 
+struct JpegEncodeOptions
+{
+    int quality = 75;  // 1..100
+    TJSAMP chromoSubsampling = TJSAMP_420;
+    bool progressive = false;
+    bool optimizeHuffman = false;
+    bool arithmetic = false;
+    bool fastDCT = false;
+    int densityUnits = 0;  // 0=none, 1=dpi, 2=dpcm
+    int xDensity = 1;
+    int yDensity = 1;
+};
+
 class TurboJpeg
 {
 public:
@@ -43,6 +56,13 @@ public:
         int xDensity = 1,      // JFIF horizontal density
         int yDensity = 1,      // JFIF vertical density
         TJSAMP chromoSubsampling = TJSAMP_420);  // chroma subsampling
+
+    static void* Compress(const void* buffer,
+                          int width,
+                          int height,
+                          int& len,
+                          bool& outOfMemory,
+                          const JpegEncodeOptions& options);
 
     // Free buffer allocated by Compress
     static void Free(void* buffer);

@@ -260,23 +260,21 @@ static bool DecodeTgaRle(FILE* pFile,
     return true;
 }
 
-static void FinalizeTgaAlpha(const TgaHeader& header,
-                             COLORREF backgroundColor,
-                             byte* pImageData)
+static uint8* FinalizeTgaAlpha(const TgaHeader& header,
+                               COLORREF backgroundColor,
+                               byte* pImageData)
 {
     if (header.targetChannels != 4)
     {
-        return;
+        return NULL;
     }
     uint32* pImage32 = (uint32*)pImageData;
     size_t numPixels = (size_t)header.width * (size_t)header.height;
     if (IsAlphaChannelValid(header.width, header.height, pImage32))
     {
         COLORREF opaqueBg = backgroundColor | ALPHA_OPAQUE;
-        for (size_t i = 0; i < numPixels; i++)
-        {
-            pImage32[i] = Helpers::AlphaBlendBackground(pImage32[i], opaqueBg);
-        }
+        return CJPEGImage::ExtractStraightAlphaAndBlend(
+            pImageData, header.width, header.height, opaqueBg);
     }
     else
     {
@@ -285,6 +283,7 @@ static void FinalizeTgaAlpha(const TgaHeader& header,
         {
             pImage32[i] |= ALPHA_OPAQUE;
         }
+        return NULL;
     }
 }
 
@@ -346,8 +345,12 @@ CJPEGImage* CReaderTGA::ReadTgaImage(LPCWSTR strFileName,
                                          header.targetStride, pImageData);
     }
 
-    FinalizeTgaAlpha(header, backgroundColor, pImageData);
+    uint8* pStraightBGRA =
+        FinalizeTgaAlpha(header, backgroundColor, pImageData);
 
-    return new CJPEGImage(header.width, header.height, pImageData, NULL,
-                          header.targetChannels, 0, IF_TGA, false, 0, 1, 0);
+    CJPEGImage* pImg =
+        new CJPEGImage(header.width, header.height, pImageData, NULL,
+                       header.targetChannels, 0, IF_TGA, false, 0, 1, 0);
+    pImg->SetOrigStraightBGRA(pStraightBGRA);
+    return pImg;
 }

@@ -256,8 +256,57 @@ static CJPEGImage* ConvertGDIPlusBitmapToJPEGImage(Gdiplus::Bitmap* pBitmap,
     Gdiplus::Bitmap* pBmTarget = NULL;
     Gdiplus::Graphics* pBmGraphics = NULL;
     Gdiplus::Bitmap* pBitmapToUse;
+    uint8* pStraightBGRA = NULL;
     if (bHasAlphaChannel)
     {
+        // Preserve straight-alpha BGRA before compositing onto background
+        {
+            Gdiplus::Rect srcRect(0, 0, pBitmap->GetWidth(),
+                                  pBitmap->GetHeight());
+            Gdiplus::BitmapData srcData;
+            if (pBitmap->LockBits(&srcRect, Gdiplus::ImageLockModeRead,
+                                  PixelFormat32bppARGB,
+                                  &srcData) == Gdiplus::Ok)
+            {
+                bool bAnyTransparent = false;
+                for (INT y = 0; y < srcRect.Height && !bAnyTransparent; ++y)
+                {
+                    const uint8* pRow = (const uint8*)srcData.Scan0 +
+                                        (ptrdiff_t)y * srcData.Stride;
+                    for (INT x = 0; x < srcRect.Width; ++x)
+                    {
+                        if (pRow[x * 4 + 3] < 255u)
+                        {
+                            bAnyTransparent = true;
+                            break;
+                        }
+                    }
+                }
+                if (bAnyTransparent)
+                {
+                    size_t nPixels =
+                        (size_t)srcRect.Width * (size_t)srcRect.Height;
+                    if (nPixels <= SIZE_MAX / 4u)
+                    {
+                        pStraightBGRA = new (std::nothrow) uint8[nPixels * 4u];
+                        if (pStraightBGRA != NULL)
+                        {
+                            for (INT y = 0; y < srcRect.Height; ++y)
+                            {
+                                const uint8* pRow =
+                                    (const uint8*)srcData.Scan0 +
+                                    (ptrdiff_t)y * srcData.Stride;
+                                memcpy(
+                                    pStraightBGRA +
+                                        (size_t)y * (size_t)srcRect.Width * 4u,
+                                    pRow, (size_t)srcRect.Width * 4u);
+                            }
+                        }
+                    }
+                }
+                pBitmap->UnlockBits(&srcData);
+            }
+        }
         pBmTarget = new Gdiplus::Bitmap(
             pBitmap->GetWidth(), pBitmap->GetHeight(), PixelFormat32bppRGB);
         pBmGraphics = new Gdiplus::Graphics(pBmTarget);
@@ -272,6 +321,7 @@ static CJPEGImage* ConvertGDIPlusBitmapToJPEGImage(Gdiplus::Bitmap* pBitmap,
         if (pBmGraphics->GetLastStatus() == Gdiplus::OutOfMemory)
         {
             isOutOfMemory = true;
+            delete[] pStraightBGRA;
             delete pBmGraphics;
             delete pBmTarget;
             return NULL;
@@ -297,6 +347,11 @@ static CJPEGImage* ConvertGDIPlusBitmapToJPEGImage(Gdiplus::Bitmap* pBitmap,
                 bmRect.Width, bmRect.Height, pDIB, pEXIFData, 4, nJPEGHash,
                 eImageFormat, eImageFormat == IF_GIF && nFrameCount > 1,
                 nFrameIndex, nFrameCount, nFrameTimeMs);
+            if (pStraightBGRA != NULL)
+            {
+                pJPEGImage->SetOrigStraightBGRA(pStraightBGRA);
+                pStraightBGRA = NULL;
+            }
             int nGdiBpp = (int)Gdiplus::GetPixelFormatSize(pixelFormat);
             if (nGdiBpp > 0)
             {
@@ -335,6 +390,7 @@ static CJPEGImage* ConvertGDIPlusBitmapToJPEGImage(Gdiplus::Bitmap* pBitmap,
         isOutOfMemory = true;
     }
 
+    delete[] pStraightBGRA;
     if (pBmGraphics != NULL && pBmTarget != NULL)
     {
         delete pBmGraphics;
@@ -1012,16 +1068,13 @@ static void ApplyJFIFDensity(CJPEGImage* pImage,
     }
 }
 
-static void BlendAlphaWithBackground(void* pPixelData, int nWidth, int nHeight)
+static uint8* ExtractAndBlendAlphaWithBackground(void* pPixelData,
+                                                 int nWidth,
+                                                 int nHeight)
 {
-    // Multiply alpha value into each AABBGGRR pixel
-    uint32* pImage32 = (uint32*)pPixelData;
     COLORREF bgColor = CSettingsProvider::This().ColorTransparency();
-    size_t nTotalPixels = (size_t)nWidth * (size_t)nHeight;
-    for (size_t i = 0; i < nTotalPixels; i++)
-    {
-        pImage32[i] = Helpers::AlphaBlendBackground(pImage32[i], bgColor);
-    }
+    return CJPEGImage::ExtractStraightAlphaAndBlend(pPixelData, nWidth, nHeight,
+                                                    bgColor);
 }
 
 void CImageLoadThread::DecodeJPEGWithTurboJpeg(CRequest* request,
@@ -1241,7 +1294,8 @@ void CImageLoadThread::ProcessReadWEBPRequest(CRequest* request)
                 request->FrameIndex);
             if (pPixelData && nBPP == 4)
             {
-                BlendAlphaWithBackground(pPixelData, nWidth, nHeight);
+                uint8* pStraightBGRA = ExtractAndBlendAlphaWithBackground(
+                    pPixelData, nWidth, nHeight);
 
                 if (bHasAnimation)
                 {
@@ -1252,6 +1306,7 @@ void CImageLoadThread::ProcessReadWEBPRequest(CRequest* request)
                 request->Image = new CJPEGImage(
                     nWidth, nHeight, pPixelData, pEXIFData, nBPP, 0, IF_WEBP,
                     bHasAnimation, nClampedFrame, nFrameCount, nFrameTimeMs);
+                request->Image->SetOrigStraightBGRA(pStraightBGRA);
                 free(pEXIFData);
             }
             else
@@ -1301,12 +1356,14 @@ void CImageLoadThread::DecodePNGImage(CRequest* request,
         {
             m_sLastPngFileName = request->FileName;
         }
-        BlendAlphaWithBackground(pPixelData, nWidth, nHeight);
+        uint8* pStraightBGRA =
+            ExtractAndBlendAlphaWithBackground(pPixelData, nWidth, nHeight);
         int nClampedFrame =
             max(0, min(max(1, nFrameCount) - 1, request->FrameIndex));
         request->Image = new CJPEGImage(
             nWidth, nHeight, pPixelData, pEXIFData, 4, 0, IF_PNG, bHasAnimation,
             nClampedFrame, nFrameCount, nFrameTimeMs);
+        request->Image->SetOrigStraightBGRA(pStraightBGRA);
     }
     else
     {
@@ -1423,13 +1480,15 @@ void CImageLoadThread::ProcessReadJXLRequest(CRequest* request)
                 {
                     m_sLastJxlFileName = sFileName;
                 }
-                BlendAlphaWithBackground(pPixelData, nWidth, nHeight);
+                uint8* pStraightBGRA = ExtractAndBlendAlphaWithBackground(
+                    pPixelData, nWidth, nHeight);
 
                 int nClampedFrame =
                     max(0, min(max(1, nFrameCount) - 1, request->FrameIndex));
                 request->Image = new CJPEGImage(
                     nWidth, nHeight, pPixelData, pEXIFData, 4, 0, IF_JXL,
                     bHasAnimation, nClampedFrame, nFrameCount, nFrameTimeMs);
+                request->Image->SetOrigStraightBGRA(pStraightBGRA);
                 free(pEXIFData);
             }
             else
@@ -1520,12 +1579,14 @@ void CImageLoadThread::ProcessReadAVIFRequest(CRequest* request)
                 {
                     m_sLastAvifFileName = sFileName;
                 }
-                BlendAlphaWithBackground(pPixelData, nWidth, nHeight);
+                uint8* pStraightBGRA = ExtractAndBlendAlphaWithBackground(
+                    pPixelData, nWidth, nHeight);
 
                 request->Image =
                     new CJPEGImage(nWidth, nHeight, pPixelData, pEXIFData, 4, 0,
                                    IF_AVIF, bHasAnimation, request->FrameIndex,
                                    nFrameCount, nFrameTimeMs);
+                request->Image->SetOrigStraightBGRA(pStraightBGRA);
                 free(pEXIFData);
                 bSuccess = true;
             }
@@ -1597,11 +1658,13 @@ void CImageLoadThread::ProcessReadHEIFRequest(CRequest* request)
                 request->OutOfMemory, request->FrameIndex, pBuffer, nFileSize);
             if (pPixelData != NULL)
             {
-                BlendAlphaWithBackground(pPixelData, nWidth, nHeight);
+                uint8* pStraightBGRA = ExtractAndBlendAlphaWithBackground(
+                    pPixelData, nWidth, nHeight);
 
                 request->Image = new CJPEGImage(
                     nWidth, nHeight, pPixelData, pEXIFData, nBPP, 0, IF_HEIF,
                     false, request->FrameIndex, nFrameCount, nFrameTimeMs);
+                request->Image->SetOrigStraightBGRA(pStraightBGRA);
                 free(pEXIFData);
             }
         }
@@ -1674,13 +1737,16 @@ void CImageLoadThread::ProcessReadQOIRequest(CRequest* request)
                                                           pBuffer, nFileSize);
             if (pPixelData != NULL)
             {
+                uint8* pStraightBGRA = NULL;
                 if (nBPP == 4)
                 {
-                    BlendAlphaWithBackground(pPixelData, nWidth, nHeight);
+                    pStraightBGRA = ExtractAndBlendAlphaWithBackground(
+                        pPixelData, nWidth, nHeight);
                 }
                 request->Image =
                     new CJPEGImage(nWidth, nHeight, pPixelData, NULL, nBPP, 0,
                                    IF_QOI, false, 0, 1, 0);
+                request->Image->SetOrigStraightBGRA(pStraightBGRA);
             }
         }
     }
@@ -1738,13 +1804,18 @@ void CImageLoadThread::ProcessReadSVGRequest(CRequest* request)
                 pBuffer, nFileSize, bgColor, request->OutOfMemory);
             if (pSvgDoc != NULL)
             {
-                pPixelData = pSvgDoc->RenderFull(request->OutOfMemory);
+                pPixelData = pSvgDoc->RenderFullWithAlpha(request->OutOfMemory);
                 if (pPixelData != NULL)
                 {
+                    uint8* pStraightBGRA =
+                        CJPEGImage::ExtractStraightAlphaAndBlend(
+                            pPixelData, pSvgDoc->OrigWidth(),
+                            pSvgDoc->OrigHeight(), bgColor);
                     CJPEGImage* pImage = new CJPEGImage(
                         pSvgDoc->OrigWidth(), pSvgDoc->OrigHeight(), pPixelData,
                         NULL, 4, 0, IF_SVG, false, 0, 1, 0);
                     pPixelData = NULL;
+                    pImage->SetOrigStraightBGRA(pStraightBGRA);
                     pImage->SetSvgDocument(pSvgDoc);
                     pSvgDoc = NULL;
                     request->Image = pImage;
@@ -1807,9 +1878,16 @@ void CImageLoadThread::ProcessReadJP2Request(CRequest* request)
                                      request->OutOfMemory, pBuffer, nFileSize);
             if (pPixelData != NULL)
             {
+                uint8* pStraightBGRA = NULL;
+                if (nBPP == 4)
+                {
+                    pStraightBGRA = ExtractAndBlendAlphaWithBackground(
+                        pPixelData, nWidth, nHeight);
+                }
                 request->Image =
                     new CJPEGImage(nWidth, nHeight, pPixelData, NULL, nBPP, 0,
                                    IF_JP2, false, 0, 1, 0);
+                request->Image->SetOrigStraightBGRA(pStraightBGRA);
                 pPixelData = NULL;
             }
         }

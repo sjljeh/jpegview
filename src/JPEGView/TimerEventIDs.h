@@ -10,4 +10,5 @@
     7  // animation start timer for navigation panel
 #define IPPANEL_TIMER_EVENT_ID \
     8  // to show image processing panel in window mode
-#define ANIMATION_TIMER_EVENT_ID 9  // GIF animation timer ID
+#define ANIMATION_TIMER_EVENT_ID 9         // GIF animation timer ID
+#define EXPORT_ESTIMATE_TIMER_EVENT_ID 10  // Export Wizard debounce timer ID

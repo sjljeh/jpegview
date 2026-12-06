@@ -422,23 +422,6 @@ static bool ParseIcoDirectory(const uint8* pFileData,
     return true;
 }
 
-static void BlendBgraWithBackground(uint8* pPixels,
-                                    uint32 width,
-                                    uint32 height,
-                                    COLORREF backgroundColor)
-{
-    size_t totalPixels = (size_t)width * (size_t)height;
-    for (size_t i = 0u; i < totalPixels; i++)
-    {
-        uint8* px = pPixels + i * 4u;
-        uint32 pixel = 0u;
-        memcpy(&pixel, px, sizeof(pixel));
-        pixel =
-            Helpers::AlphaBlendBackground(pixel, backgroundColor) | 0xFF000000u;
-        memcpy(px, &pixel, sizeof(pixel));
-    }
-}
-
 static void PNGCBAPI IcoPngReadCallback(png_structp pngPtr,
                                         png_bytep outBuffer,
                                         size_t sizeBytes)
@@ -539,8 +522,10 @@ static uint8* DecodePngEntry(const uint8* pPayload,
                              COLORREF backgroundColor,
                              int& outWidth,
                              int& outHeight,
+                             uint8*& outStraightBGRA,
                              bool& bOutOfMemory)
 {
+    outStraightBGRA = NULL;
     IcoPngDecodeState state = {};
     state.view.data = pPayload;
     state.view.size = nPayloadSize;
@@ -602,8 +587,8 @@ static uint8* DecodePngEntry(const uint8* pPayload,
         ICCProfileTransform::DeleteTransform(pTransform);
     }
 
-    BlendBgraWithBackground(state.pPixels, state.width, state.height,
-                            backgroundColor);
+    outStraightBGRA = CJPEGImage::ExtractStraightAlphaAndBlend(
+        state.pPixels, (int)state.width, (int)state.height, backgroundColor);
 
     outWidth = (int)state.width;
     outHeight = (int)state.height;
@@ -752,8 +737,10 @@ static uint8* DecodeDibEntry(const uint8* pPayload,
                              COLORREF backgroundColor,
                              int& outWidth,
                              int& outHeight,
+                             uint8*& outStraightBGRA,
                              bool& bOutOfMemory)
 {
+    outStraightBGRA = NULL;
     IcoDibInfo info = {};
     if (!ParseDibHeader(pPayload, nPayloadSize, entry.dirHeight, info))
     {
@@ -794,8 +781,8 @@ static uint8* DecodeDibEntry(const uint8* pPayload,
 
     if (info.bitCount == 32u && bHasNonZeroAlpha)
     {
-        BlendBgraWithBackground(pPixels, info.width, info.height,
-                                backgroundColor);
+        outStraightBGRA = CJPEGImage::ExtractStraightAlphaAndBlend(
+            pPixels, (int)info.width, (int)info.height, backgroundColor);
     }
     else if (info.hasAndMask)
     {
@@ -905,20 +892,22 @@ CJPEGImage* CReaderICO::ReadIcoImage(LPCWSTR strFileName,
     int nWidth = 0;
     int nHeight = 0;
     uint8* pPixels = NULL;
+    uint8* pStraightBGRA = NULL;
     if (entry.isPng)
     {
         pPixels = DecodePngEntry(pPayload, nPayloadSize, backgroundColor,
-                                 nWidth, nHeight, bOutOfMemory);
+                                 nWidth, nHeight, pStraightBGRA, bOutOfMemory);
     }
     else
     {
-        pPixels =
-            DecodeDibEntry(pPayload, nPayloadSize, entry, idType,
-                           backgroundColor, nWidth, nHeight, bOutOfMemory);
+        pPixels = DecodeDibEntry(pPayload, nPayloadSize, entry, idType,
+                                 backgroundColor, nWidth, nHeight,
+                                 pStraightBGRA, bOutOfMemory);
     }
 
     if (pPixels == NULL)
     {
+        delete[] pStraightBGRA;
         return NULL;
     }
 
@@ -927,9 +916,11 @@ CJPEGImage* CReaderICO::ReadIcoImage(LPCWSTR strFileName,
                    nActualFrame, nFrameCount, 0);
     if (pImage == NULL)
     {
+        delete[] pStraightBGRA;
         delete[] pPixels;
         bOutOfMemory = true;
         return NULL;
     }
+    pImage->SetOrigStraightBGRA(pStraightBGRA);
     return pImage;
 }

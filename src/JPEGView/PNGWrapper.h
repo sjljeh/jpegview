@@ -1,6 +1,21 @@
 
 #pragma once
 
+#include <cstddef>
+#include <cstdint>
+#include <vector>
+
+struct PngEncodeOptions
+{
+    int compressionLevel = 6;  // 0..9 (zlib compression level)
+    int filterMask = -1;       // -1 = PNG_ALL_FILTERS, or PNG_FILTER_* bitmask
+    int zlibStrategy = 0;  // 0=Default, 1=Filtered, 2=Huffman, 3=RLE, 4=Fixed
+    bool interlaced = false;  // true = Adam7 interlacing
+    size_t strideBytes = 0;   // 0 = default (4-byte padded 3ch, width*4 4ch)
+    const uint8_t* exifData = NULL;  // raw TIFF EXIF bytes (no APP1/Exif\0\0)
+    size_t exifSize = 0;
+};
+
 class PngReader
 {
 public:
@@ -25,6 +40,15 @@ public:
 
     // Get EXIF Block
     static void* GetEXIFBlock(void* buffer, size_t sizebytes);
+
+    // Encodes a top-down 24bpp BGR (nChannels == 3) or 32bpp BGRA
+    // (nChannels == 4) pixel buffer into a PNG byte stream via libpng.
+    static bool EncodeImage(const void* pPixels,
+                            int width,
+                            int height,
+                            int nChannels,
+                            const PngEncodeOptions& options,
+                            std::vector<uint8_t>& outEncoded);
 
 private:
     struct png_cache;

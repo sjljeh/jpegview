@@ -283,7 +283,8 @@ BEGIN
         BEGIN
             MENUITEM "_empty_",                     IDM_ABOUT
         END
-        MENUITEM "Save processed image...\t0x5de", IDM_SAVE
+        MENUITEM "Export processed image (Quick)...\t0x5de", IDM_SAVE
+        MENUITEM "Export processed image (Wizard)...\t0x5df", IDM_EXPORT_WIZARD
         MENUITEM "Reload image",                IDM_RELOAD
         MENUITEM "Open containing folder in Explorer", IDM_EXPLORE
         MENUITEM "Print image...",              IDM_PRINT

@@ -20,4 +20,8 @@
 // reference image load has finished. LPARAM is the request ID.
 #define WM_QUALITY_COMPARE_COMPLETED (WM_APP + 25)
 
+// Posted to main dialog when an async Export Wizard size / SSIMULACRA2
+// estimation job has finished. LPARAM is the request ID.
+#define WM_EXPORT_ESTIMATE_COMPLETED (WM_APP + 26)
+
 #define KEY_MAGIC 2978465

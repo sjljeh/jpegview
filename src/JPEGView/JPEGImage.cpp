@@ -139,6 +139,7 @@ CJPEGImage::CJPEGImage(int nWidth,
     : m_rotationParams{0}, m_fColorCorrectionFactorsNull{0}
 {
     InitOriginalPixels(nWidth, nHeight, pPixels, nChannels);
+    m_pOrigStraightBGRA = NULL;
     m_nBitsPerPixel = (nChannels == 1) ? 8 : (nChannels * 8);
     InitEXIFData(pEXIFData, eImageFormat);
 
@@ -312,6 +313,22 @@ void CJPEGImage::ApplyEXIFOrientationMirroring()
     {
         delete[] (uint8*)m_pOrigPixels;
         m_pOrigPixels = pMirrored;
+        if (m_pOrigStraightBGRA != NULL)
+        {
+            void* pMirroredAlpha = CBasicProcessing::Mirror32bpp(
+                m_nOrigWidth, m_nOrigHeight, m_pOrigStraightBGRA,
+                bHorizontally);
+            if (pMirroredAlpha != NULL)
+            {
+                delete[] m_pOrigStraightBGRA;
+                m_pOrigStraightBGRA = (uint8*)pMirroredAlpha;
+            }
+            else
+            {
+                delete[] m_pOrigStraightBGRA;
+                m_pOrigStraightBGRA = NULL;
+            }
+        }
     }
 }
 
@@ -319,6 +336,8 @@ CJPEGImage::~CJPEGImage(void)
 {
     delete[] (uint8*)m_pOrigPixels;
     m_pOrigPixels = NULL;
+    delete[] m_pOrigStraightBGRA;
+    m_pOrigStraightBGRA = NULL;
     delete[] (uint8*)m_pDIBPixels;
     m_pDIBPixels = NULL;
     delete[] (uint8*)m_pDIBPixelsLUTProcessed;
@@ -364,6 +383,252 @@ void CJPEGImage::SetSvgDocument(CSvgDocument* pSvgDoc)
         delete m_pSvgDoc;
         m_pSvgDoc = pSvgDoc;
         m_bLastDIBWasVector = false;
+    }
+}
+
+void CJPEGImage::SetOrigStraightBGRA(uint8* pStraightBGRA)
+{
+    if (m_pOrigStraightBGRA != pStraightBGRA)
+    {
+        delete[] m_pOrigStraightBGRA;
+        m_pOrigStraightBGRA = pStraightBGRA;
+    }
+}
+
+uint8* CJPEGImage::ExtractStraightAlphaAndBlend(void* pPixelData,
+                                                int nWidth,
+                                                int nHeight,
+                                                COLORREF bgColor)
+{
+    if (pPixelData == NULL || nWidth <= 0 || nHeight <= 0)
+    {
+        return NULL;
+    }
+    size_t nTotalPixels = (size_t)nWidth * (size_t)nHeight;
+    if (nTotalPixels > SIZE_MAX / 4u)
+    {
+        return NULL;
+    }
+    uint8* pBytes = (uint8*)pPixelData;
+    bool bHasTransparency = false;
+    for (size_t i = 0; i < nTotalPixels; ++i)
+    {
+        if (pBytes[i * 4u + 3u] < 255u)
+        {
+            bHasTransparency = true;
+            break;
+        }
+    }
+    if (!bHasTransparency)
+    {
+        return NULL;
+    }
+    uint8* pStraightCopy = new (std::nothrow) uint8[nTotalPixels * 4u];
+    if (pStraightCopy != NULL)
+    {
+        memcpy(pStraightCopy, pBytes, nTotalPixels * 4u);
+    }
+    for (size_t i = 0; i < nTotalPixels; ++i)
+    {
+        uint32 px = 0;
+        memcpy(&px, pBytes + i * 4u, sizeof(uint32));
+        px = Helpers::AlphaBlendBackground(px, bgColor) | 0xFF000000u;
+        memcpy(pBytes + i * 4u, &px, sizeof(uint32));
+    }
+    return pStraightCopy;
+}
+
+uint8* CJPEGImage::ResizeStraightBGRA(const uint8* pSrc,
+                                      CSize srcSize,
+                                      CSize dstSize)
+{
+    if (pSrc == NULL || srcSize.cx <= 0 || srcSize.cy <= 0 || dstSize.cx <= 0 ||
+        dstSize.cy <= 0)
+    {
+        return NULL;
+    }
+    size_t dstPixels = (size_t)dstSize.cx * (size_t)dstSize.cy;
+    if (dstPixels > SIZE_MAX / 4u)
+    {
+        return NULL;
+    }
+    uint8* pDst = new (std::nothrow) uint8[dstPixels * 4u];
+    if (pDst == NULL)
+    {
+        return NULL;
+    }
+    if (srcSize == dstSize)
+    {
+        memcpy(pDst, pSrc, dstPixels * 4u);
+        return pDst;
+    }
+
+    const double scaleX = (double)srcSize.cx / (double)dstSize.cx;
+    const double scaleY = (double)srcSize.cy / (double)dstSize.cy;
+    const bool bDownscale = (scaleX > 1.0 || scaleY > 1.0);
+
+    for (int y = 0; y < dstSize.cy; ++y)
+    {
+        uint8* pDstRow = pDst + (size_t)y * (size_t)dstSize.cx * 4u;
+        if (bDownscale)
+        {
+            double y0 = (double)y * scaleY;
+            double y1 = (double)(y + 1) * scaleY;
+            int iy0 = max(0, (int)floor(y0));
+            int iy1 = min(srcSize.cy - 1, (int)ceil(y1) - 1);
+            if (iy1 < iy0)
+            {
+                iy1 = iy0;
+            }
+            for (int x = 0; x < dstSize.cx; ++x)
+            {
+                double x0 = (double)x * scaleX;
+                double x1 = (double)(x + 1) * scaleX;
+                int ix0 = max(0, (int)floor(x0));
+                int ix1 = min(srcSize.cx - 1, (int)ceil(x1) - 1);
+                if (ix1 < ix0)
+                {
+                    ix1 = ix0;
+                }
+                double sumB = 0.0, sumG = 0.0, sumR = 0.0, sumA = 0.0;
+                double sumW = 0.0;
+                for (int sy = iy0; sy <= iy1; ++sy)
+                {
+                    double wy = min(y1, (double)(sy + 1)) - max(y0, (double)sy);
+                    if (wy <= 0.0)
+                    {
+                        wy = 1.0;
+                    }
+                    const uint8* pSrcRow =
+                        pSrc + (size_t)sy * (size_t)srcSize.cx * 4u;
+                    for (int sx = ix0; sx <= ix1; ++sx)
+                    {
+                        double wx =
+                            min(x1, (double)(sx + 1)) - max(x0, (double)sx);
+                        if (wx <= 0.0)
+                        {
+                            wx = 1.0;
+                        }
+                        double w = wx * wy;
+                        const uint8* px = pSrcRow + (size_t)sx * 4u;
+                        double a = (double)px[3] / 255.0;
+                        sumB += (double)px[0] * a * w;
+                        sumG += (double)px[1] * a * w;
+                        sumR += (double)px[2] * a * w;
+                        sumA += a * w;
+                        sumW += w;
+                    }
+                }
+                uint8* dstPx = pDstRow + (size_t)x * 4u;
+                double outA = (sumW > 0.0) ? (sumA / sumW) : 0.0;
+                int aByte = (int)(outA * 255.0 + 0.5);
+                if (aByte <= 0)
+                {
+                    dstPx[0] = dstPx[1] = dstPx[2] = dstPx[3] = 0;
+                }
+                else
+                {
+                    if (aByte > 255)
+                    {
+                        aByte = 255;
+                    }
+                    double invA = (sumA > 1e-9) ? (1.0 / sumA) : 0.0;
+                    int bVal = (int)(sumB * invA + 0.5);
+                    int gVal = (int)(sumG * invA + 0.5);
+                    int rVal = (int)(sumR * invA + 0.5);
+                    dstPx[0] = (uint8)max(0, min(255, bVal));
+                    dstPx[1] = (uint8)max(0, min(255, gVal));
+                    dstPx[2] = (uint8)max(0, min(255, rVal));
+                    dstPx[3] = (uint8)aByte;
+                }
+            }
+        }
+        else
+        {
+            double fy = ((double)y + 0.5) * scaleY - 0.5;
+            int iy0 = (int)floor(fy);
+            double dy = fy - (double)iy0;
+            int iy1 = iy0 + 1;
+            iy0 = max(0, min(srcSize.cy - 1, iy0));
+            iy1 = max(0, min(srcSize.cy - 1, iy1));
+            const uint8* pRow0 = pSrc + (size_t)iy0 * (size_t)srcSize.cx * 4u;
+            const uint8* pRow1 = pSrc + (size_t)iy1 * (size_t)srcSize.cx * 4u;
+            for (int x = 0; x < dstSize.cx; ++x)
+            {
+                double fx = ((double)x + 0.5) * scaleX - 0.5;
+                int ix0 = (int)floor(fx);
+                double dx = fx - (double)ix0;
+                int ix1 = ix0 + 1;
+                ix0 = max(0, min(srcSize.cx - 1, ix0));
+                ix1 = max(0, min(srcSize.cx - 1, ix1));
+
+                const uint8* p00 = pRow0 + (size_t)ix0 * 4u;
+                const uint8* p10 = pRow0 + (size_t)ix1 * 4u;
+                const uint8* p01 = pRow1 + (size_t)ix0 * 4u;
+                const uint8* p11 = pRow1 + (size_t)ix1 * 4u;
+
+                double w00 = (1.0 - dx) * (1.0 - dy);
+                double w10 = dx * (1.0 - dy);
+                double w01 = (1.0 - dx) * dy;
+                double w11 = dx * dy;
+
+                double a00 = (double)p00[3] / 255.0;
+                double a10 = (double)p10[3] / 255.0;
+                double a01 = (double)p01[3] / 255.0;
+                double a11 = (double)p11[3] / 255.0;
+
+                double outA = w00 * a00 + w10 * a10 + w01 * a01 + w11 * a11;
+                uint8* dstPx = pDstRow + (size_t)x * 4u;
+                int aByte = (int)(outA * 255.0 + 0.5);
+                if (aByte <= 0)
+                {
+                    dstPx[0] = dstPx[1] = dstPx[2] = dstPx[3] = 0;
+                }
+                else
+                {
+                    if (aByte > 255)
+                    {
+                        aByte = 255;
+                    }
+                    double invA = (outA > 1e-9) ? (1.0 / outA) : 0.0;
+                    double b = (w00 * a00 * p00[0] + w10 * a10 * p10[0] +
+                                w01 * a01 * p01[0] + w11 * a11 * p11[0]) *
+                               invA;
+                    double g = (w00 * a00 * p00[1] + w10 * a10 * p10[1] +
+                                w01 * a01 * p01[1] + w11 * a11 * p11[1]) *
+                               invA;
+                    double r = (w00 * a00 * p00[2] + w10 * a10 * p10[2] +
+                                w01 * a01 * p01[2] + w11 * a11 * p11[2]) *
+                               invA;
+                    dstPx[0] = (uint8)max(0, min(255, (int)(b + 0.5)));
+                    dstPx[1] = (uint8)max(0, min(255, (int)(g + 0.5)));
+                    dstPx[2] = (uint8)max(0, min(255, (int)(r + 0.5)));
+                    dstPx[3] = (uint8)aByte;
+                }
+            }
+        }
+    }
+    return pDst;
+}
+
+void CJPEGImage::CompositeStraightBGRA(const uint8* pSrcBGRA,
+                                       int nWidth,
+                                       int nHeight,
+                                       COLORREF bgColor,
+                                       void* pDstDIB32)
+{
+    if (pSrcBGRA == NULL || pDstDIB32 == NULL || nWidth <= 0 || nHeight <= 0)
+    {
+        return;
+    }
+    uint8* pDst = (uint8*)pDstDIB32;
+    size_t nTotalPixels = (size_t)nWidth * (size_t)nHeight;
+    for (size_t i = 0; i < nTotalPixels; ++i)
+    {
+        uint32 px = 0;
+        memcpy(&px, pSrcBGRA + i * 4u, sizeof(uint32));
+        px = Helpers::AlphaBlendBackground(px, bgColor) | 0xFF000000u;
+        memcpy(pDst + i * 4u, &px, sizeof(uint32));
     }
 }
 
@@ -599,6 +864,45 @@ bool CJPEGImage::ApplyUnsharpMaskToOriginalPixels(
 
     if (bSuccess)
     {
+        if (m_pOrigStraightBGRA != NULL)
+        {
+            size_t nPixels = (size_t)m_nOrigWidth * (size_t)m_nOrigHeight;
+            uint8* pSavedAlpha = new (std::nothrow) uint8[nPixels];
+            if (pSavedAlpha != NULL)
+            {
+                for (size_t i = 0; i < nPixels; ++i)
+                {
+                    pSavedAlpha[i] = m_pOrigStraightBGRA[i * 4u + 3u];
+                }
+                int16* pGrayA =
+                    CBasicProcessing::Create1Channel16bppGrayscaleImage(
+                        m_nOrigWidth, m_nOrigHeight, m_pOrigStraightBGRA, 4);
+                if (pGrayA != NULL)
+                {
+                    int16* pSmoothA =
+                        CBasicProcessing::GaussFilter16bpp1Channel(
+                            CSize(m_nOrigWidth, m_nOrigHeight), CPoint(0, 0),
+                            CSize(m_nOrigWidth, m_nOrigHeight),
+                            unsharpMaskParams.Radius, pGrayA);
+                    if (pSmoothA != NULL)
+                    {
+                        CBasicProcessing::UnsharpMask(
+                            CSize(m_nOrigWidth, m_nOrigHeight), CPoint(0, 0),
+                            CSize(m_nOrigWidth, m_nOrigHeight),
+                            unsharpMaskParams.Amount,
+                            unsharpMaskParams.Threshold, pGrayA, pSmoothA,
+                            m_pOrigStraightBGRA, m_pOrigStraightBGRA, 4);
+                        delete[] pSmoothA;
+                    }
+                    delete[] pGrayA;
+                }
+                for (size_t i = 0; i < nPixels; ++i)
+                {
+                    m_pOrigStraightBGRA[i * 4u + 3u] = pSavedAlpha[i];
+                }
+                delete[] pSavedAlpha;
+            }
+        }
         delete m_pSvgDoc;
         m_pSvgDoc = NULL;
         MarkAsDestructivelyProcessed();
@@ -632,6 +936,8 @@ bool CJPEGImage::RotateOriginalPixels(double dRotation,
     m_nOrigHeight = newSize.cy;
     m_nOriginalChannels = 4;
     m_pOrigPixels = pRotatedPixels;
+    delete[] m_pOrigStraightBGRA;
+    m_pOrigStraightBGRA = NULL;
     delete m_pSvgDoc;
     m_pSvgDoc = NULL;
     MarkAsDestructivelyProcessed();
@@ -699,6 +1005,8 @@ bool CJPEGImage::TrapezoidOriginalPixels(const CTrapezoid& trapezoid,
     m_nOrigHeight = newSize.cy;
     m_nOriginalChannels = 4;
     m_pOrigPixels = pTransformedPixels;
+    delete[] m_pOrigStraightBGRA;
+    m_pOrigStraightBGRA = NULL;
     delete m_pSvgDoc;
     m_pSvgDoc = NULL;
     MarkAsDestructivelyProcessed();
@@ -739,12 +1047,37 @@ bool CJPEGImage::ResizeOriginalPixels(EResizeFilter filter, CSize newSize)
         void* pVectorPixels = m_pSvgDoc->RenderScaled(newSize);
         if (pVectorPixels != NULL)
         {
+            void* pVectorAlpha = m_pSvgDoc->RenderScaledWithAlpha(newSize);
             m_pSvgDoc->ApplyResize(newSize);
             delete[] (uint8*)m_pOrigPixels;
             m_nOrigWidth = newSize.cx;
             m_nOrigHeight = newSize.cy;
             m_nOriginalChannels = 4;
             m_pOrigPixels = pVectorPixels;
+            delete[] m_pOrigStraightBGRA;
+            m_pOrigStraightBGRA = NULL;
+            if (pVectorAlpha != NULL)
+            {
+                bool bHasTrans = false;
+                size_t nPx = (size_t)newSize.cx * (size_t)newSize.cy;
+                uint8* pAlphaBytes = (uint8*)pVectorAlpha;
+                for (size_t i = 0; i < nPx; ++i)
+                {
+                    if (pAlphaBytes[i * 4u + 3u] < 255u)
+                    {
+                        bHasTrans = true;
+                        break;
+                    }
+                }
+                if (bHasTrans)
+                {
+                    m_pOrigStraightBGRA = pAlphaBytes;
+                }
+                else
+                {
+                    delete[] pAlphaBytes;
+                }
+            }
             MarkAsDestructivelyProcessed();
             m_bIsProcessedNoParamDB = true;
             return true;
@@ -805,11 +1138,20 @@ bool CJPEGImage::ResizeOriginalPixels(EResizeFilter filter, CSize newSize)
         channels = 4;
     }
 
+    int oldOrigWidth = m_nOrigWidth;
+    int oldOrigHeight = m_nOrigHeight;
     delete[] (uint8*)m_pOrigPixels;
     m_nOrigWidth = newWidth;
     m_nOrigHeight = newHeight;
     m_nOriginalChannels = 4;
     m_pOrigPixels = pResizedPixels;
+    if (m_pOrigStraightBGRA != NULL)
+    {
+        uint8* pResizedAlpha = ResizeStraightBGRA(
+            m_pOrigStraightBGRA, CSize(oldOrigWidth, oldOrigHeight), newSize);
+        delete[] m_pOrigStraightBGRA;
+        m_pOrigStraightBGRA = pResizedAlpha;
+    }
     if (m_pSvgDoc != NULL)
     {
         m_pSvgDoc->ApplyResize(newSize);
@@ -1186,6 +1528,13 @@ bool CJPEGImage::Rotate(int nRotation)
     }
     delete[] (uint8*)m_pOrigPixels;
     m_pOrigPixels = pNewOriginalPixels;
+    if (m_pOrigStraightBGRA != NULL)
+    {
+        void* pRotAlpha = CBasicProcessing::Rotate32bpp(
+            m_nOrigWidth, m_nOrigHeight, m_pOrigStraightBGRA, nRotation);
+        delete[] m_pOrigStraightBGRA;
+        m_pOrigStraightBGRA = (uint8*)pRotAlpha;
+    }
     if (nRotation != 180)
     {
         // swap width and height
@@ -1222,6 +1571,13 @@ bool CJPEGImage::Mirror(bool bHorizontally)
     }
     delete[] (uint8*)m_pOrigPixels;
     m_pOrigPixels = pNewOriginalPixels;
+    if (m_pOrigStraightBGRA != NULL)
+    {
+        void* pMirAlpha = CBasicProcessing::Mirror32bpp(
+            m_nOrigWidth, m_nOrigHeight, m_pOrigStraightBGRA, bHorizontally);
+        delete[] m_pOrigStraightBGRA;
+        m_pOrigStraightBGRA = (uint8*)pMirAlpha;
+    }
     if (m_pSvgDoc != NULL)
     {
         m_pSvgDoc->ApplyMirror(bHorizontally);
@@ -1250,6 +1606,13 @@ bool CJPEGImage::Crop(CRect cropRect)
     }
     delete[] (uint8*)m_pOrigPixels;
     m_pOrigPixels = pNewOriginalPixels;
+    if (m_pOrigStraightBGRA != NULL)
+    {
+        void* pCropAlpha = CBasicProcessing::Crop32bpp(
+            m_nOrigWidth, m_nOrigHeight, m_pOrigStraightBGRA, cropRect);
+        delete[] m_pOrigStraightBGRA;
+        m_pOrigStraightBGRA = (uint8*)pCropAlpha;
+    }
     m_nOrigWidth = cropRect.Width();
     m_nOrigHeight = cropRect.Height();
     if (m_pSvgDoc != NULL)

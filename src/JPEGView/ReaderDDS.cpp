@@ -2475,16 +2475,66 @@ static uint32 BlendPremultipliedPixel(uint32 pixel, COLORREF backgroundColor)
            ((uint32)ClampByte((int)g) << 8) | (uint32)ClampByte((int)b);
 }
 
-static void FinalizeDdsAlpha(const DdsHeaderInfo& info,
-                             COLORREF backgroundColor,
-                             uint8* pDst)
+static uint8* FinalizeDdsAlpha(const DdsHeaderInfo& info,
+                               COLORREF backgroundColor,
+                               uint8* pDst)
 {
     if (!info.bHasAlpha)
     {
-        return;
+        return NULL;
     }
 
     size_t numPixels = (size_t)info.width * (size_t)info.height;
+    bool bHasTransparency = false;
+    for (size_t i = 0; i < numPixels; i++)
+    {
+        if (pDst[i * 4u + 3u] < 255u)
+        {
+            bHasTransparency = true;
+            break;
+        }
+    }
+
+    uint8* pStraightBGRA = NULL;
+    if (bHasTransparency && numPixels <= SIZE_MAX / 4u)
+    {
+        pStraightBGRA = new (std::nothrow) uint8[numPixels * 4u];
+        if (pStraightBGRA != NULL)
+        {
+            if (info.bPremultiplied)
+            {
+                for (size_t i = 0; i < numPixels; i++)
+                {
+                    const uint8* s = pDst + i * 4u;
+                    uint8* d = pStraightBGRA + i * 4u;
+                    uint32 a = s[3];
+                    if (a == 0u)
+                    {
+                        d[0] = d[1] = d[2] = d[3] = 0u;
+                    }
+                    else if (a == 255u)
+                    {
+                        d[0] = s[0];
+                        d[1] = s[1];
+                        d[2] = s[2];
+                        d[3] = 255u;
+                    }
+                    else
+                    {
+                        d[0] = ClampByte((int)((s[0] * 255u + (a >> 1)) / a));
+                        d[1] = ClampByte((int)((s[1] * 255u + (a >> 1)) / a));
+                        d[2] = ClampByte((int)((s[2] * 255u + (a >> 1)) / a));
+                        d[3] = (uint8)a;
+                    }
+                }
+            }
+            else
+            {
+                memcpy(pStraightBGRA, pDst, numPixels * 4u);
+            }
+        }
+    }
+
     for (size_t i = 0; i < numPixels; i++)
     {
         uint32 pixel = 0u;
@@ -2499,6 +2549,7 @@ static void FinalizeDdsAlpha(const DdsHeaderInfo& info,
         }
         memcpy(pDst + i * 4, &pixel, sizeof(pixel));
     }
+    return pStraightBGRA;
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -2609,9 +2660,11 @@ CJPEGImage* CReaderDDS::ReadDdsImage(LPCWSTR strFileName,
         return NULL;
     }
 
-    FinalizeDdsAlpha(info, backgroundColor, pOutPixels);
+    uint8* pStraightBGRA = FinalizeDdsAlpha(info, backgroundColor, pOutPixels);
 
-    return new CJPEGImage((int)info.width, (int)info.height, pOutPixels, NULL,
-                          4, 0, IF_DDS, false, clampedFrame,
-                          (int)info.frameCount, 0);
+    CJPEGImage* pImg =
+        new CJPEGImage((int)info.width, (int)info.height, pOutPixels, NULL, 4,
+                       0, IF_DDS, false, clampedFrame, (int)info.frameCount, 0);
+    pImg->SetOrigStraightBGRA(pStraightBGRA);
+    return pImg;
 }

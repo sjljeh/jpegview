@@ -50,6 +50,7 @@
 #include "NavigationPanel.h"
 #include "AnimationPanelCtl.h"
 #include "QualityComparePanelCtl.h"
+#include "ExportWizardPanelCtl.h"
 #include "KeyMap.h"
 #include "JPEGLosslessTransform.h"
 #include "JXLHEIFLosslessTransform.h"
@@ -357,6 +358,7 @@ CMainDlg::CMainDlg(bool bForceFullScreen)
     m_pNavPanelCtl = NULL;
     m_pAnimPanelCtl = NULL;
     m_pQualityComparePanelCtl = NULL;
+    m_pExportWizardPanelCtl = NULL;
     m_lastDIBScreenRect = CRect(0, 0, 0, 0);
     m_pCropCtl = new CCropCtl(this);
     m_pKeyMap = new CKeyMap();  // routine to load the keymap, it's not as
@@ -484,6 +486,10 @@ LRESULT CMainDlg::OnInitDialog(UINT /*uMsg*/,
     // Create SSIMULACRA2 quality comparison HUD panel
     m_pQualityComparePanelCtl = new CQualityComparePanelCtl(this);
     m_pPanelMgr->AddPanelController(m_pQualityComparePanelCtl);
+
+    // Create GDI Export Wizard modal panel
+    m_pExportWizardPanelCtl = new CExportWizardPanelCtl(this);
+    m_pPanelMgr->AddPanelController(m_pExportWizardPanelCtl);
 
     // Create window button panel (on top, right)
     m_pWndButtonPanelCtl =
@@ -1152,6 +1158,18 @@ LRESULT CMainDlg::OnQualityCompareCompleted(UINT /*uMsg*/,
     return 0;
 }
 
+LRESULT CMainDlg::OnExportEstimateCompleted(UINT /*uMsg*/,
+                                            WPARAM /*wParam*/,
+                                            LPARAM lParam,
+                                            BOOL& /*bHandled*/)
+{
+    if (m_pExportWizardPanelCtl != NULL)
+    {
+        m_pExportWizardPanelCtl->OnEstimateCompleted((int)lParam);
+    }
+    return 0;
+}
+
 LRESULT CMainDlg::OnClose(UINT /*uMsg*/,
                           WPARAM /*wParam*/,
                           LPARAM /*lParam*/,
@@ -1206,7 +1224,8 @@ LRESULT CMainDlg::OnLButtonDown(UINT /*uMsg*/,
             }
             bool bZoomMode = (bShift || m_bZoomModeOnLeftMouse) && !bCtrl &&
                              !bTransformPanelShown && !bHandleByCropping &&
-                             !m_pUnsharpMaskPanelCtl->IsVisible();
+                             !m_pUnsharpMaskPanelCtl->IsVisible() &&
+                             !m_pExportWizardPanelCtl->IsVisible();
             if (bZoomMode)
             {
                 m_bZoomMode = true;
@@ -1531,7 +1550,8 @@ LRESULT CMainDlg::OnMouseWheel(UINT /*uMsg*/,
             GotoImage(POS_Previous);
         }
     }
-    else if (m_dZoom > 0 && !m_pUnsharpMaskPanelCtl->IsVisible())
+    else if (m_dZoom > 0 && !m_pUnsharpMaskPanelCtl->IsVisible() &&
+             !m_pExportWizardPanelCtl->IsVisible())
     {
         PerformZoom(CSettingsProvider::This().MouseWheelZoomSpeed() *
                         double(nDelta) / WHEEL_DELTA,
@@ -2027,9 +2047,9 @@ void CMainDlg::PopulateContextMenuImageStates(HMENU hMenuTrackPopup,
     if (m_pCurrentImage == NULL)
     {
         static const UINT kGrayCmdIds[] = {
-            IDM_SAVE,          IDM_RELOAD,        IDM_PRINT,
-            IDM_COPY,          IDM_COPY_FULL,     IDM_COPY_PATH,
-            IDM_SAVE_PARAM_DB, IDM_CLEAR_PARAM_DB};
+            IDM_SAVE,      IDM_EXPORT_WIZARD, IDM_RELOAD,
+            IDM_PRINT,     IDM_COPY,          IDM_COPY_FULL,
+            IDM_COPY_PATH, IDM_SAVE_PARAM_DB, IDM_CLEAR_PARAM_DB};
         for (size_t i = 0; i < sizeof(kGrayCmdIds) / sizeof(kGrayCmdIds[0]);
              i++)
         {
@@ -2081,9 +2101,9 @@ void CMainDlg::PopulateContextMenuMovieModeStates(HMENU hMenuTrackPopup)
     if (m_bMovieMode)
     {
         static const UINT kMovieGrayIds[] = {
-            IDM_SAVE,          IDM_RELOAD,          IDM_PRINT,
-            IDM_BATCH_COPY,    IDM_SAVE_PARAMETERS, IDM_SAVE_PARAM_DB,
-            IDM_CLEAR_PARAM_DB};
+            IDM_SAVE,          IDM_EXPORT_WIZARD, IDM_RELOAD,
+            IDM_PRINT,         IDM_BATCH_COPY,    IDM_SAVE_PARAMETERS,
+            IDM_SAVE_PARAM_DB, IDM_CLEAR_PARAM_DB};
         for (size_t i = 0; i < sizeof(kMovieGrayIds) / sizeof(kMovieGrayIds[0]);
              i++)
         {
@@ -3169,6 +3189,14 @@ bool CMainDlg::ExecuteFileOperationCommand(int nCommand)
         case IDM_SAVE_SCREEN:
         case IDM_SAVE_ALLOW_NO_PROMPT:
             SaveCurrentImage(nCommand);
+            return true;
+        case IDM_EXPORT_WIZARD:
+            if (!m_bMovieMode && m_pCurrentImage != NULL &&
+                m_pExportWizardPanelCtl != NULL)
+            {
+                StopAnimation();
+                m_pExportWizardPanelCtl->SetVisible(true);
+            }
             return true;
         case IDM_RELOAD:
             ReloadImage(false);

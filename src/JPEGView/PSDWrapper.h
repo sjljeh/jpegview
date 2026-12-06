@@ -66,8 +66,8 @@ private:
                                    unsigned char* pPixelData,
                                    size_t nPixelDataSize,
                                    size_t nRowSize);
-    static void ComposePsdPixels(const PsdHeader& header,
-                                 void* pPixelData,
-                                 size_t nRowSize,
-                                 void* transform);
+    static uint8* ComposePsdPixels(const PsdHeader& header,
+                                   void* pPixelData,
+                                   size_t nRowSize,
+                                   void* transform);
 };

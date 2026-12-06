@@ -33,6 +33,7 @@ class CUserCommand;
 class CPrintImage;
 class CHelpDlg;
 class CPaintMemDCMgr;
+class CExportWizardPanelCtl;
 struct CRectF;
 
 // The main dialog is a full screen modal dialog with no border and no window
@@ -98,6 +99,7 @@ public:
     MESSAGE_HANDLER(WM_CLOSE, OnClose)
     MESSAGE_HANDLER(WM_LOAD_FILE_ASYNCH, OnLoadFileAsynch)
     MESSAGE_HANDLER(WM_QUALITY_COMPARE_COMPLETED, OnQualityCompareCompleted)
+    MESSAGE_HANDLER(WM_EXPORT_ESTIMATE_COMPLETED, OnExportEstimateCompleted)
     MESSAGE_HANDLER(WM_COPYDATA, OnAnotherInstanceStarted)
     COMMAND_ID_HANDLER(IDOK, OnOK)
     COMMAND_ID_HANDLER(IDCANCEL, OnCancel)
@@ -239,6 +241,10 @@ public:
                              LPARAM lParam,
                              BOOL& /*bHandled*/);
     LRESULT OnQualityCompareCompleted(UINT /*uMsg*/,
+                                      WPARAM /*wParam*/,
+                                      LPARAM lParam,
+                                      BOOL& /*bHandled*/);
+    LRESULT OnExportEstimateCompleted(UINT /*uMsg*/,
                                       WPARAM /*wParam*/,
                                       LPARAM lParam,
                                       BOOL& /*bHandled*/);
@@ -491,6 +497,14 @@ public:
     bool ScreenToImage(float& fX, float& fY);
     bool ImageToScreen(float& fX, float& fY);
     void ExecuteCommand(int nCommand);
+    CString GetSaveDirectory() const
+    {
+        return m_sSaveDirectory;
+    }
+    void SetSaveDirectory(LPCWSTR sDir)
+    {
+        m_sSaveDirectory = (sDir != NULL) ? sDir : L"";
+    }
     bool PrepareForModalPanel();  // returns if navigation panel was enabled,
                                   // turns it off
     int TrackPopupMenu(CPoint pos, HMENU hMenu);
@@ -632,6 +646,7 @@ private:
     CNavigationPanelCtl* m_pNavPanelCtl;
     CAnimationPanelCtl* m_pAnimPanelCtl;
     CQualityComparePanelCtl* m_pQualityComparePanelCtl;
+    CExportWizardPanelCtl* m_pExportWizardPanelCtl;
     CRect m_lastDIBScreenRect;
     CEXIFDisplayCtl* m_pEXIFDisplayCtl;
     CWndButtonPanelCtl* m_pWndButtonPanelCtl;

@@ -392,19 +392,6 @@ static void ApplyIccProfileIfEnabled(const opj_image_t* pImage,
     }
 }
 
-static void BlendAlphaChannel(uint8* pPixels, uint32_t outW, uint32_t outH)
-{
-    COLORREF bgColor = CSettingsProvider::This().ColorTransparency();
-    size_t nTotalPixels = (size_t)outW * (size_t)outH;
-    for (size_t i = 0; i < nTotalPixels; ++i)
-    {
-        uint32 nPixel = 0;
-        std::memcpy(&nPixel, pPixels + i * 4, sizeof(uint32));
-        nPixel = Helpers::AlphaBlendBackground(nPixel, bgColor);
-        std::memcpy(pPixels + i * 4, &nPixel, sizeof(uint32));
-    }
-}
-
 }  // namespace
 
 void* Jp2Reader::ReadImage(int& width,
@@ -598,11 +585,6 @@ void* Jp2Reader::ReadImage(int& width,
 
     ApplyIccProfileIfEnabled(pImage, pPixelData, outW, outH, nOutChannels,
                              nPaddedStride);
-
-    if (nOutChannels == 4)
-    {
-        BlendAlphaChannel(pPixelData, outW, outH);
-    }
 
     opj_image_destroy(pImage);
 

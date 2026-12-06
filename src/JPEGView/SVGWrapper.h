@@ -24,10 +24,12 @@ public:
     // Renders the full logical image (OrigWidth() x OrigHeight()) into a new
     // top-down 32bpp BGRA pixel buffer (allocated with new[]).
     void* RenderFull(bool& outOfMemory);
+    void* RenderFullWithAlpha(bool& outOfMemory);
 
     // Renders the full logical image scaled cleanly to targetSize into a new
     // top-down 32bpp BGRA pixel buffer (allocated with new[]).
     void* RenderScaled(CSize targetSize);
+    void* RenderScaledWithAlpha(CSize targetSize);
 
     // Renders a clipped sub-rectangle of the logical image scaled to
     // fullTargetSize into a new top-down 32bpp BGRA pixel buffer (allocated
@@ -37,6 +39,10 @@ public:
                        CSize clippingSize,
                        CPoint targetOffset,
                        double dRotation = 0.0);
+    void* RenderRegionWithAlpha(CSize fullTargetSize,
+                                CSize clippingSize,
+                                CPoint targetOffset,
+                                double dRotation = 0.0);
 
     // Updates the vector-space transform to stay in sync with CJPEGImage
     // operations on original pixels.

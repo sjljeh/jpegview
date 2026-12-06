@@ -288,6 +288,159 @@ void* WebpReaderWriter::Compress(const void* source,
     return pOutput;
 }
 
+bool WebpReaderWriter::EncodeImage(const void* buffer,
+                                   int width,
+                                   int height,
+                                   int nChannels,
+                                   size_t strideBytes,
+                                   const WebpEncodeOptions& options,
+                                   std::vector<uint8_t>& outEncoded)
+{
+    outEncoded.clear();
+    if (buffer == NULL || width <= 0 || height <= 0 ||
+        (nChannels != 3 && nChannels != 4))
+    {
+        return false;
+    }
+    if (width > WEBP_MAX_DIMENSION || height > WEBP_MAX_DIMENSION)
+    {
+        return false;
+    }
+    size_t minStride = (size_t)width * (size_t)nChannels;
+    if (strideBytes == 0)
+    {
+        strideBytes = (nChannels == 3)
+                          ? (size_t)Helpers::DoPadding(width * 3, 4)
+                          : minStride;
+    }
+    if (strideBytes < minStride)
+    {
+        return false;
+    }
+
+    WebPPreset preset = WEBP_PRESET_DEFAULT;
+    switch (options.preset)
+    {
+        case 1:
+            preset = WEBP_PRESET_PICTURE;
+            break;
+        case 2:
+            preset = WEBP_PRESET_PHOTO;
+            break;
+        case 3:
+            preset = WEBP_PRESET_DRAWING;
+            break;
+        case 4:
+            preset = WEBP_PRESET_ICON;
+            break;
+        case 5:
+            preset = WEBP_PRESET_TEXT;
+            break;
+        default:
+            preset = WEBP_PRESET_DEFAULT;
+            break;
+    }
+
+    int quality = max(0, min(100, options.quality));
+    int method = max(0, min(6, options.method));
+
+    WebPConfig config;
+    if (!WebPConfigPreset(&config, preset, (float)quality))
+    {
+        return false;
+    }
+
+    if (options.mode == 1)
+    {
+        // Lossless
+        config.lossless = 1;
+        config.quality = (float)quality;
+        config.method = method;
+        config.near_lossless = 100;
+        config.exact = options.exact ? 1 : 0;
+    }
+    else if (options.mode == 2)
+    {
+        // Near-lossless
+        config.lossless = 1;
+        config.quality = (float)quality;
+        config.method = method;
+        config.near_lossless = max(0, min(100, options.nearLossless));
+        config.exact = options.exact ? 1 : 0;
+    }
+    else
+    {
+        // Lossy
+        config.lossless = 0;
+        config.quality = (float)quality;
+        config.method = method;
+        config.alpha_quality = max(0, min(100, options.alphaQuality));
+        config.sns_strength = max(0, min(100, options.snsStrength));
+        config.filter_strength = max(0, min(100, options.filterStrength));
+        config.autofilter = options.autofilter ? 1 : 0;
+        config.pass = max(1, min(10, options.passes));
+        config.use_sharp_yuv = options.sharpYUV ? 1 : 0;
+        config.exact = options.exact ? 1 : 0;
+    }
+    config.thread_level = 1;
+
+    if (!WebPValidateConfig(&config))
+    {
+        return false;
+    }
+
+    WebPPicture pic;
+    if (!WebPPictureInit(&pic))
+    {
+        return false;
+    }
+    pic.width = width;
+    pic.height = height;
+    pic.use_argb = (config.lossless != 0 || nChannels == 4) ? 1 : 0;
+
+    int imported = 0;
+    if (nChannels == 4)
+    {
+        imported = WebPPictureImportBGRA(&pic, (const uint8_t*)buffer,
+                                         (int)strideBytes);
+    }
+    else
+    {
+        imported = WebPPictureImportBGR(&pic, (const uint8_t*)buffer,
+                                        (int)strideBytes);
+    }
+    if (!imported)
+    {
+        WebPPictureFree(&pic);
+        return false;
+    }
+
+    WebPMemoryWriter writer;
+    WebPMemoryWriterInit(&writer);
+    pic.writer = WebPMemoryWrite;
+    pic.custom_ptr = &writer;
+
+    int ok = WebPEncode(&config, &pic);
+    WebPPictureFree(&pic);
+
+    bool bSuccess = false;
+    if (ok && writer.mem != NULL && writer.size > 0)
+    {
+        try
+        {
+            outEncoded.assign(writer.mem, writer.mem + writer.size);
+            bSuccess = true;
+        }
+        catch (...)
+        {
+            outEncoded.clear();
+            bSuccess = false;
+        }
+    }
+    WebPMemoryWriterClear(&writer);
+    return bSuccess;
+}
+
 void WebpReaderWriter::FreeMemory(void* pointer)
 {
     WebPFree(pointer);

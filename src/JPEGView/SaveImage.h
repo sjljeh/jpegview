@@ -1,20 +1,18 @@
 #pragma once
 
+#include "ExportOptions.h"
 #include "ProcessParams.h"
+#include <cstdint>
+#include <vector>
 
 class CJPEGImage;
 
-// Class that enables to save a processed image to a one of the supported file
-// formats
+// Class that enables to save / export a processed image to one of the supported
+// file formats.
 class CSaveImage
 {
 public:
-    // Save processed image to file. Returns if saving was successful or not.
-    // The file format is derived from the file ending of the specified file
-    // name. If bFullSize is true, the image in its original size is processed
-    // and saved. If bFullSize is false, the image section as shown in the
-    // window is saved. Processing parameters and flags are ignored when
-    // bFullSize is false, the image is not reprocessed in this case.
+    // Save processed image to file using legacy Quick Export parameters.
     static bool SaveImage(LPCWSTR sFileName,
                           CJPEGImage* pImage,
                           const CImageProcessingParams& procParams,
@@ -25,12 +23,39 @@ public:
                           bool bUseLosslessJXL = false);
 
     // Saves processed image in current window size as displayed on screen.
-    // Creates no parameter DB entry for the saved image. The file format is
-    // derived from the file ending of the specified file name.
     static bool SaveImage(LPCWSTR sFileName,
                           CJPEGImage* pImage,
                           bool bUseLosslessWEBP,
                           bool bUseLosslessJXL = false);
+
+    // Save processed image to file using full CExportOptions.
+    static bool SaveImage(LPCWSTR sFileName,
+                          CJPEGImage* pImage,
+                          const CImageProcessingParams& procParams,
+                          EProcessingFlags eFlags,
+                          const CExportOptions& options);
+
+    // Prepares an immutable pixel + metadata snapshot from pImage according to
+    // the generic export options (scope, resize, processing, alpha).
+    static bool PrepareExportImage(CJPEGImage* pImage,
+                                   const CImageProcessingParams& procParams,
+                                   EProcessingFlags eFlags,
+                                   const CExportOptions& options,
+                                   CPreparedExportImage& outPrepared);
+
+    // Encodes a prepared export image into an in-memory file buffer according
+    // to options. Completely thread-safe (does not touch CJPEGImage).
+    static bool EncodePreparedToBuffer(const CPreparedExportImage& prepared,
+                                       const CExportOptions& options,
+                                       std::vector<uint8_t>& outEncoded);
+
+    // Writes an already-encoded image buffer atomically to disk and optionally
+    // creates a ParameterDB entry.
+    static bool WriteEncodedToFile(LPCWSTR sFileName,
+                                   const std::vector<uint8_t>& encoded,
+                                   const CPreparedExportImage& prepared,
+                                   EProcessingFlags eFlags,
+                                   const CExportOptions& options);
 
 private:
     CSaveImage(void);

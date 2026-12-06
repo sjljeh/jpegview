@@ -323,7 +323,8 @@ void* RasterizeDocumentToBGRA(const lunasvg::Document& doc,
                               int height,
                               const Affine2D& matrix,
                               COLORREF bgColor,
-                              bool& outOfMemory)
+                              bool& outOfMemory,
+                              bool bPreserveAlpha = false)
 {
     outOfMemory = false;
     if (width <= 0 || height <= 0 ||
@@ -357,8 +358,10 @@ void* RasterizeDocumentToBGRA(const lunasvg::Document& doc,
     const uint32_t bgB = (uint32_t)GetBValue(bgColor);
     // lunasvg::Bitmap::clear takes 0xRRGGBBAA; opaque alpha keeps the surface
     // non-zero even for pure black and composites SVG artwork directly onto
-    // the background color.
-    const uint32_t lunaBgColor = (bgR << 24) | (bgG << 16) | (bgB << 8) | 0xFFu;
+    // the background color. When preserving alpha, clear to fully transparent.
+    const uint32_t lunaBgColor =
+        bPreserveAlpha ? 0x00000000u
+                       : ((bgR << 24) | (bgG << 16) | (bgB << 8) | 0xFFu);
 
     lunasvg::Bitmap bitmap(pPixelData, width, height, width * 4);
     if (bitmap.isNull())
@@ -375,25 +378,53 @@ void* RasterizeDocumentToBGRA(const lunasvg::Document& doc,
     doc.render(bitmap, lunaMatrix);
 
     // On little-endian Windows, lunasvg's ARGB32_Premultiplied uint32_t pixels
-    // are already stored in memory as [B, G, R, A]. Finalize any translucent
-    // pixels onto bgColor with opaque alpha for JPEGView's 32bpp DIB layout.
-    for (size_t i = 0; i < pixelCount; i++)
+    // are already stored in memory as [B, G, R, A].
+    if (bPreserveAlpha)
     {
-        unsigned char* pPx = pPixelData + i * 4u;
-        uint32_t a = pPx[3];
-        if (a < 255u)
+        // Un-premultiply into straight BGRA.
+        for (size_t i = 0; i < pixelCount; i++)
         {
-            uint32_t b = pPx[0];
-            uint32_t g = pPx[1];
-            uint32_t r = pPx[2];
-            uint32_t invA = 255u - a;
-            pPx[0] =
-                (unsigned char)MinUInt32(255u, b + (bgB * invA + 127u) / 255u);
-            pPx[1] =
-                (unsigned char)MinUInt32(255u, g + (bgG * invA + 127u) / 255u);
-            pPx[2] =
-                (unsigned char)MinUInt32(255u, r + (bgR * invA + 127u) / 255u);
-            pPx[3] = 0xFFu;
+            unsigned char* pPx = pPixelData + i * 4u;
+            uint32_t a = pPx[3];
+            if (a == 0u)
+            {
+                pPx[0] = 0u;
+                pPx[1] = 0u;
+                pPx[2] = 0u;
+            }
+            else if (a < 255u)
+            {
+                pPx[0] = (unsigned char)MinUInt32(
+                    255u, ((uint32_t)pPx[0] * 255u + (a >> 1)) / a);
+                pPx[1] = (unsigned char)MinUInt32(
+                    255u, ((uint32_t)pPx[1] * 255u + (a >> 1)) / a);
+                pPx[2] = (unsigned char)MinUInt32(
+                    255u, ((uint32_t)pPx[2] * 255u + (a >> 1)) / a);
+            }
+        }
+    }
+    else
+    {
+        // Finalize any translucent pixels onto bgColor with opaque alpha for
+        // JPEGView's 32bpp DIB layout.
+        for (size_t i = 0; i < pixelCount; i++)
+        {
+            unsigned char* pPx = pPixelData + i * 4u;
+            uint32_t a = pPx[3];
+            if (a < 255u)
+            {
+                uint32_t b = pPx[0];
+                uint32_t g = pPx[1];
+                uint32_t r = pPx[2];
+                uint32_t invA = 255u - a;
+                pPx[0] = (unsigned char)MinUInt32(
+                    255u, b + (bgB * invA + 127u) / 255u);
+                pPx[1] = (unsigned char)MinUInt32(
+                    255u, g + (bgG * invA + 127u) / 255u);
+                pPx[2] = (unsigned char)MinUInt32(
+                    255u, r + (bgR * invA + 127u) / 255u);
+                pPx[3] = 0xFFu;
+            }
         }
     }
 
@@ -548,6 +579,20 @@ void* CSvgDocument::RenderFull(bool& outOfMemory)
     return pPixels;
 }
 
+void* CSvgDocument::RenderFullWithAlpha(bool& outOfMemory)
+{
+    outOfMemory = false;
+    if (m_pImpl == NULL || !m_pImpl->doc || m_pImpl->origWidth <= 0 ||
+        m_pImpl->origHeight <= 0)
+    {
+        return NULL;
+    }
+
+    return RasterizeDocumentToBGRA(*m_pImpl->doc, m_pImpl->origWidth,
+                                   m_pImpl->origHeight, m_pImpl->docToLogical,
+                                   m_pImpl->bgColor, outOfMemory, true);
+}
+
 void* CSvgDocument::RenderScaled(CSize targetSize)
 {
     if (m_pImpl == NULL || !m_pImpl->doc || m_pImpl->origWidth <= 0 ||
@@ -563,7 +608,67 @@ void* CSvgDocument::RenderScaled(CSize targetSize)
 
     bool bOutOfMemory = false;
     return RasterizeDocumentToBGRA(*m_pImpl->doc, targetSize.cx, targetSize.cy,
-                                   total, m_pImpl->bgColor, bOutOfMemory);
+                                   total, m_pImpl->bgColor, bOutOfMemory,
+                                   false);
+}
+
+void* CSvgDocument::RenderScaledWithAlpha(CSize targetSize)
+{
+    if (m_pImpl == NULL || !m_pImpl->doc || m_pImpl->origWidth <= 0 ||
+        m_pImpl->origHeight <= 0 || targetSize.cx <= 0 || targetSize.cy <= 0)
+    {
+        return NULL;
+    }
+
+    double scaleX = (double)targetSize.cx / (double)m_pImpl->origWidth;
+    double scaleY = (double)targetSize.cy / (double)m_pImpl->origHeight;
+    Affine2D view = MakeAffine(scaleX, 0.0, 0.0, scaleY, 0.0, 0.0);
+    Affine2D total = ComposeAffine(view, m_pImpl->docToLogical);
+
+    bool bOutOfMemory = false;
+    return RasterizeDocumentToBGRA(*m_pImpl->doc, targetSize.cx, targetSize.cy,
+                                   total, m_pImpl->bgColor, bOutOfMemory, true);
+}
+
+void* CSvgDocument::RenderRegionWithAlpha(CSize fullTargetSize,
+                                          CSize clippingSize,
+                                          CPoint targetOffset,
+                                          double dRotation)
+{
+    if (m_pImpl == NULL || !m_pImpl->doc || m_pImpl->origWidth <= 0 ||
+        m_pImpl->origHeight <= 0 || fullTargetSize.cx <= 0 ||
+        fullTargetSize.cy <= 0 || clippingSize.cx <= 0 || clippingSize.cy <= 0)
+    {
+        return NULL;
+    }
+
+    double scaleX = (double)fullTargetSize.cx / (double)m_pImpl->origWidth;
+    double scaleY = (double)fullTargetSize.cy / (double)m_pImpl->origHeight;
+
+    Affine2D view;
+    if (fabs(dRotation) <= 1e-6)
+    {
+        view = MakeAffine(scaleX, 0.0, 0.0, scaleY, -(double)targetOffset.x,
+                          -(double)targetOffset.y);
+    }
+    else
+    {
+        double cx = (double)fullTargetSize.cx * 0.5;
+        double cy = (double)fullTargetSize.cy * 0.5;
+        double cosA = cos(dRotation);
+        double sinA = sin(dRotation);
+        Affine2D toCenter = MakeAffine(scaleX, 0.0, 0.0, scaleY, -cx, -cy);
+        Affine2D rot =
+            MakeAffine(cosA, sinA, -sinA, cosA, cx - (double)targetOffset.x,
+                       cy - (double)targetOffset.y);
+        view = ComposeAffine(rot, toCenter);
+    }
+
+    Affine2D total = ComposeAffine(view, m_pImpl->docToLogical);
+    bool bOutOfMemory = false;
+    return RasterizeDocumentToBGRA(*m_pImpl->doc, clippingSize.cx,
+                                   clippingSize.cy, total, m_pImpl->bgColor,
+                                   bOutOfMemory, true);
 }
 
 void* CSvgDocument::RenderRegion(CSize fullTargetSize,

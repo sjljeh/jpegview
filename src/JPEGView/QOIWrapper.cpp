@@ -93,13 +93,41 @@ void* QoiReaderWriter::ReadImage(int& width,
     return (void*)pPixelData;
 }
 
+static unsigned char SrgbByteToLinear(unsigned char v)
+{
+    double s = (double)v / 255.0;
+    double lin = (s <= 0.04045) ? (s / 12.92) : pow((s + 0.055) / 1.055, 2.4);
+    int out = (int)(lin * 255.0 + 0.5);
+    if (out < 0)
+    {
+        out = 0;
+    }
+    else if (out > 255)
+    {
+        out = 255;
+    }
+    return (unsigned char)out;
+}
+
 void* QoiReaderWriter::Compress(const void* source,
                                 int width,
                                 int height,
                                 int& len)
 {
+    return Compress(source, width, height, 3, 0, false, len);
+}
+
+void* QoiReaderWriter::Compress(const void* source,
+                                int width,
+                                int height,
+                                int nChannels,
+                                size_t strideBytes,
+                                bool linearColorspace,
+                                int& len)
+{
     len = 0;
     if (source == NULL || width <= 0 || height <= 0 ||
+        (nChannels != 3 && nChannels != 4) ||
         (unsigned int)width > MAX_IMAGE_DIMENSION ||
         (unsigned int)height > MAX_IMAGE_DIMENSION ||
         (size_t)width * (size_t)height >= QOI_PIXELS_MAX)
@@ -107,28 +135,58 @@ void* QoiReaderWriter::Compress(const void* source,
         return NULL;
     }
 
-    int nchannels = 3;
     void* pOutput = NULL;
 
     qoi_desc desc;
     desc.width = (unsigned int)width;
     desc.height = (unsigned int)height;
-    desc.channels = (unsigned char)nchannels;
-    desc.colorspace = QOI_SRGB;
-    size_t input_stride = (size_t)width * (size_t)nchannels;
-    size_t padded_stride = (size_t)Helpers::DoPadding(width * nchannels, 4);
-    size_t size = input_stride * (size_t)height;
+    desc.channels = (unsigned char)nChannels;
+    desc.colorspace = linearColorspace ? QOI_LINEAR : QOI_SRGB;
+
+    size_t rowBytes = (size_t)width * (size_t)nChannels;
+    size_t srcStride = strideBytes;
+    if (srcStride == 0)
+    {
+        srcStride = (nChannels == 3)
+                        ? (size_t)Helpers::DoPadding(width * nChannels, 4)
+                        : rowBytes;
+    }
+    if (srcStride < rowBytes)
+    {
+        return NULL;
+    }
+
+    size_t size = rowBytes * (size_t)height;
     unsigned char* pPixelData = new (std::nothrow) unsigned char[size];
     const unsigned char* pSourcePixels = (const unsigned char*)source;
     if (pPixelData != NULL)
     {
-        // Copy from BGR to RGB
-        for (size_t i = 0; i < size; i += (size_t)nchannels)
+        // Copy from BGR(A) to RGB(A)
+        for (int y = 0; y < height; ++y)
         {
-            size_t j = (i / input_stride) * padded_stride + (i % input_stride);
-            pPixelData[i] = pSourcePixels[j + 2];
-            pPixelData[i + 1] = pSourcePixels[j + 1];
-            pPixelData[i + 2] = pSourcePixels[j];
+            const unsigned char* pSrcRow =
+                pSourcePixels + (size_t)y * srcStride;
+            unsigned char* pDstRow = pPixelData + (size_t)y * rowBytes;
+            for (int x = 0; x < width; ++x)
+            {
+                size_t off = (size_t)x * (size_t)nChannels;
+                unsigned char r = pSrcRow[off + 2];
+                unsigned char g = pSrcRow[off + 1];
+                unsigned char b = pSrcRow[off];
+                if (linearColorspace)
+                {
+                    r = SrgbByteToLinear(r);
+                    g = SrgbByteToLinear(g);
+                    b = SrgbByteToLinear(b);
+                }
+                pDstRow[off] = r;
+                pDstRow[off + 1] = g;
+                pDstRow[off + 2] = b;
+                if (nChannels == 4)
+                {
+                    pDstRow[off + 3] = pSrcRow[off + 3];
+                }
+            }
         }
         pOutput = qoi_encode(pPixelData, &desc, &len);
         delete[] pPixelData;

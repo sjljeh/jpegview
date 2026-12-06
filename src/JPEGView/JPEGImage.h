@@ -253,11 +253,50 @@ public:
     // Attaches a retained vector SVG document for crisp resolution-independent
     // rendering on zoom/pan/resize. Ownership transfers to CJPEGImage.
     void SetSvgDocument(CSvgDocument* pSvgDoc);
+    CSvgDocument* GetSvgDocument() const
+    {
+        return m_pSvgDoc;
+    }
     bool IsVectorImage() const
     {
         return m_pSvgDoc != NULL;
     }
     int MaxVirtualDimension() const;
+
+    // Straight (un-premultiplied) 32bpp BGRA original pixels preserved when the
+    // loaded image contains transparency (at least one pixel with alpha < 255).
+    // NULL for fully opaque images.
+    bool HasAlpha() const
+    {
+        return m_pOrigStraightBGRA != NULL;
+    }
+    const uint8* OrigStraightBGRA() const
+    {
+        return m_pOrigStraightBGRA;
+    }
+    void SetOrigStraightBGRA(uint8* pStraightBGRA);
+
+    // Scans a 32bpp straight-BGRA buffer for transparency. If any pixel has
+    // alpha < 255, returns a newly allocated copy of the straight-BGRA buffer
+    // and composites pPixelData in-place onto bgColor. If fully opaque, sets
+    // alpha to 0xFF and returns NULL.
+    static uint8* ExtractStraightAlphaAndBlend(void* pPixelData,
+                                               int nWidth,
+                                               int nHeight,
+                                               COLORREF bgColor);
+
+    // Premultiplied bilinear/area resampling of a 32bpp straight-BGRA buffer.
+    static uint8* ResizeStraightBGRA(const uint8* pSrc,
+                                     CSize srcSize,
+                                     CSize dstSize);
+
+    // Composites a 32bpp straight-BGRA buffer onto bgColor into a 32bpp BGRX
+    // DIB buffer.
+    static void CompositeStraightBGRA(const uint8* pSrcBGRA,
+                                      int nWidth,
+                                      int nHeight,
+                                      COLORREF bgColor,
+                                      void* pDstDIB32);
 
     // Original image size at the time the CJPEGImage was constructed.
     // Operations on the original pixels will not change this size!
@@ -279,6 +318,14 @@ public:
     int DIBHeight() const
     {
         return m_ClippingSize.cy;
+    }
+    CSize GetLastFullTargetSize() const
+    {
+        return m_FullTargetSize;
+    }
+    CPoint GetLastTargetOffset() const
+    {
+        return m_TargetOffset;
     }
 
     // Convert DIB coordinates into original image coordinates and vice versa
@@ -744,6 +791,7 @@ private:
     // data because this is non-destructive The data is not modified in all
     // other cases
     void* m_pOrigPixels;
+    uint8* m_pOrigStraightBGRA;
     void* m_pEXIFData;
     CRawMetadata* m_pRawMetadata;
     CSvgDocument* m_pSvgDoc;

@@ -3,6 +3,7 @@
 #include "PNGWrapper.h"
 
 #include "png.h"
+#include <zlib.h>
 #include "MaxImageDef.h"
 #include "ICCProfileTransform.h"
 #include "SettingsProvider.h"
@@ -678,4 +679,210 @@ void* PngReader::GetEXIFBlock(void* buffer, size_t sizebytes)
         offset += (size_t)chunksize + 12;
     }
     return NULL;
+}
+
+struct PngWriteState
+{
+    std::vector<uint8_t>* pOut;
+    bool bOom;
+};
+
+static void PNGCBAPI PngWriteDataCallback(png_structp png_ptr,
+                                          png_bytep data,
+                                          size_t length)
+{
+    PngWriteState* pState = (PngWriteState*)png_get_io_ptr(png_ptr);
+    if (pState == NULL || pState->pOut == NULL)
+    {
+        png_error(png_ptr, "NULL PNG write state");
+        return;
+    }
+    try
+    {
+        size_t oldSize = pState->pOut->size();
+        pState->pOut->resize(oldSize + length);
+        if (length > 0)
+        {
+            memcpy(pState->pOut->data() + oldSize, data, length);
+        }
+    }
+    catch (...)
+    {
+        pState->bOom = true;
+        png_error(png_ptr, "Out of memory during PNG encode");
+    }
+}
+
+static void PNGCBAPI PngFlushDataCallback(png_structp /*png_ptr*/)
+{
+}
+
+static void PNGCBAPI PngEncodeWarningCallback(png_structp /*png_ptr*/,
+                                              png_const_charp /*msg*/)
+{
+}
+
+struct PngEncodeContext
+{
+    png_structp png_ptr;
+    png_infop info_ptr;
+    png_bytepp rows;
+    PngWriteState writeState;
+};
+
+static bool RunLibpngEncode(PngEncodeContext* ctx,
+                            const uint8_t* pPixels,
+                            int width,
+                            int height,
+                            int nChannels,
+                            size_t strideBytes,
+                            const PngEncodeOptions& options)
+{
+    // All locals in RunLibpngEncode are POD types; no C++ object destructors
+    // cross setjmp/longjmp.
+#pragma warning(push)
+#pragma warning(disable : 4611)
+    if (setjmp(png_jmpbuf(ctx->png_ptr)))
+#pragma warning(pop)
+    {
+        return false;
+    }
+
+    png_set_write_fn(ctx->png_ptr, &ctx->writeState, PngWriteDataCallback,
+                     PngFlushDataCallback);
+
+    int compLevel = options.compressionLevel;
+    if (compLevel < 0)
+    {
+        compLevel = 0;
+    }
+    else if (compLevel > 9)
+    {
+        compLevel = 9;
+    }
+    png_set_compression_level(ctx->png_ptr, compLevel);
+
+    int zStrategy = Z_DEFAULT_STRATEGY;
+    switch (options.zlibStrategy)
+    {
+        case 1:
+            zStrategy = Z_FILTERED;
+            break;
+        case 2:
+            zStrategy = Z_HUFFMAN_ONLY;
+            break;
+        case 3:
+            zStrategy = Z_RLE;
+            break;
+        case 4:
+            zStrategy = Z_FIXED;
+            break;
+        default:
+            zStrategy = Z_DEFAULT_STRATEGY;
+            break;
+    }
+    png_set_compression_strategy(ctx->png_ptr, zStrategy);
+
+    int filterMask =
+        (options.filterMask < 0) ? PNG_ALL_FILTERS : options.filterMask;
+    png_set_filter(ctx->png_ptr, PNG_FILTER_TYPE_BASE, filterMask);
+
+    int colorType = (nChannels == 4) ? PNG_COLOR_TYPE_RGBA : PNG_COLOR_TYPE_RGB;
+    int interlaceType =
+        options.interlaced ? PNG_INTERLACE_ADAM7 : PNG_INTERLACE_NONE;
+
+    png_set_IHDR(ctx->png_ptr, ctx->info_ptr, (png_uint_32)width,
+                 (png_uint_32)height, 8, colorType, interlaceType,
+                 PNG_COMPRESSION_TYPE_DEFAULT, PNG_FILTER_TYPE_DEFAULT);
+
+#ifdef PNG_eXIf_SUPPORTED
+    if (options.exifData != NULL && options.exifSize >= 8 &&
+        options.exifSize <= PNG_UINT_31_MAX)
+    {
+        png_set_eXIf_1(ctx->png_ptr, ctx->info_ptr,
+                       (png_uint_32)options.exifSize,
+                       const_cast<png_bytep>(options.exifData));
+    }
+#endif
+
+    png_write_info(ctx->png_ptr, ctx->info_ptr);
+    png_set_bgr(ctx->png_ptr);
+
+    for (int y = 0; y < height; ++y)
+    {
+        ctx->rows[y] = const_cast<png_bytep>(pPixels + (size_t)y * strideBytes);
+    }
+
+    png_write_image(ctx->png_ptr, ctx->rows);
+    png_write_end(ctx->png_ptr, ctx->info_ptr);
+    return true;
+}
+
+bool PngReader::EncodeImage(const void* pPixels,
+                            int width,
+                            int height,
+                            int nChannels,
+                            const PngEncodeOptions& options,
+                            std::vector<uint8_t>& outEncoded)
+{
+    outEncoded.clear();
+    if (pPixels == NULL || width <= 0 || height <= 0 ||
+        (nChannels != 3 && nChannels != 4))
+    {
+        return false;
+    }
+    if ((unsigned int)width > MAX_IMAGE_DIMENSION ||
+        (unsigned int)height > MAX_IMAGE_DIMENSION ||
+        (double)width * (double)height > MAX_IMAGE_PIXELS)
+    {
+        return false;
+    }
+
+    size_t rowBytes = (size_t)width * (size_t)nChannels;
+    size_t strideBytes = options.strideBytes;
+    if (strideBytes == 0)
+    {
+        strideBytes =
+            (nChannels == 3) ? ((rowBytes + 3u) & ~(size_t)3u) : rowBytes;
+    }
+    if (strideBytes < rowBytes)
+    {
+        return false;
+    }
+
+    PngEncodeContext ctx = {};
+    ctx.writeState.pOut = &outEncoded;
+    ctx.writeState.bOom = false;
+
+    ctx.png_ptr = png_create_write_struct(PNG_LIBPNG_VER_STRING, NULL, NULL,
+                                          PngEncodeWarningCallback);
+    if (ctx.png_ptr == NULL)
+    {
+        return false;
+    }
+    ctx.info_ptr = png_create_info_struct(ctx.png_ptr);
+    if (ctx.info_ptr == NULL)
+    {
+        png_destroy_write_struct(&ctx.png_ptr, NULL);
+        return false;
+    }
+    ctx.rows = new (std::nothrow) png_bytep[(size_t)height];
+    if (ctx.rows == NULL)
+    {
+        png_destroy_write_struct(&ctx.png_ptr, &ctx.info_ptr);
+        return false;
+    }
+
+    bool bOk = RunLibpngEncode(&ctx, (const uint8_t*)pPixels, width, height,
+                               nChannels, strideBytes, options);
+
+    delete[] ctx.rows;
+    png_destroy_write_struct(&ctx.png_ptr, &ctx.info_ptr);
+
+    if (!bOk || ctx.writeState.bOom || outEncoded.empty())
+    {
+        outEncoded.clear();
+        return false;
+    }
+    return true;
 }

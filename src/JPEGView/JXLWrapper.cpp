@@ -608,8 +608,13 @@ static bool ConfigureJxlEncoderFrame(JxlEncoder* enc,
                                      int nQuality,
                                      int nEffort,
                                      bool bLossless,
+                                     const JxlEncodeOptions& options,
                                      JxlEncoderFrameSettings*& outFrameSettings)
 {
+    if (nEffort >= 10)
+    {
+        JxlEncoderAllowExpertOptions(enc);
+    }
     outFrameSettings = JxlEncoderFrameSettingsCreate(enc, nullptr);
     if (outFrameSettings == NULL)
     {
@@ -639,12 +644,51 @@ static bool ConfigureJxlEncoderFrame(JxlEncoder* enc,
         {
             return false;
         }
+        if (options.modularMode == 0 || options.modularMode == 1)
+        {
+            JxlEncoderFrameSettingsSetOption(outFrameSettings,
+                                             JXL_ENC_FRAME_SETTING_MODULAR,
+                                             (int64_t)options.modularMode);
+        }
     }
     if (JXL_ENC_SUCCESS !=
         JxlEncoderFrameSettingsSetOption(
             outFrameSettings, JXL_ENC_FRAME_SETTING_EFFORT, (int64_t)nEffort))
     {
         return false;
+    }
+    if (options.decodingSpeed >= 0 && options.decodingSpeed <= 4)
+    {
+        JxlEncoderFrameSettingsSetOption(outFrameSettings,
+                                         JXL_ENC_FRAME_SETTING_DECODING_SPEED,
+                                         (int64_t)options.decodingSpeed);
+    }
+    if (options.progressiveAC)
+    {
+        JxlEncoderFrameSettingsSetOption(
+            outFrameSettings, JXL_ENC_FRAME_SETTING_PROGRESSIVE_AC, 1);
+    }
+    if (options.epf >= 0 && options.epf <= 3)
+    {
+        JxlEncoderFrameSettingsSetOption(
+            outFrameSettings, JXL_ENC_FRAME_SETTING_EPF, (int64_t)options.epf);
+    }
+    if (options.gaborish == 0 || options.gaborish == 1)
+    {
+        JxlEncoderFrameSettingsSetOption(outFrameSettings,
+                                         JXL_ENC_FRAME_SETTING_GABORISH,
+                                         (int64_t)options.gaborish);
+    }
+    if (options.brotliEffort >= 0 && options.brotliEffort <= 11)
+    {
+        JxlEncoderFrameSettingsSetOption(outFrameSettings,
+                                         JXL_ENC_FRAME_SETTING_BROTLI_EFFORT,
+                                         (int64_t)options.brotliEffort);
+    }
+    if (options.keepInvisible)
+    {
+        JxlEncoderFrameSettingsSetOption(
+            outFrameSettings, JXL_ENC_FRAME_SETTING_KEEP_INVISIBLE, 1);
     }
     return true;
 }
@@ -850,7 +894,7 @@ bool JxlReader::EncodeImage(const void* pPixels,
 
     JxlEncoderFrameSettings* frameSettings = NULL;
     if (!ConfigureJxlEncoderFrame(enc.get(), nQuality, nEffort, bLossless,
-                                  frameSettings))
+                                  options, frameSettings))
     {
         return false;
     }
@@ -889,4 +933,17 @@ bool JxlReader::EncodeImage(const void* pPixels,
 
     JxlEncoderCloseInput(enc.get());
     return DrainJxlEncoderOutput(enc.get(), outEncoded);
+}
+
+float JxlReader::DistanceFromQuality(int quality)
+{
+    if (quality >= 100)
+    {
+        return 0.0f;
+    }
+    if (quality < 0)
+    {
+        quality = 0;
+    }
+    return JxlEncoderDistanceFromQuality((float)quality);
 }

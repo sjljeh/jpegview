@@ -1,6 +1,26 @@
 
 #pragma once
 
+#include <cstddef>
+#include <cstdint>
+#include <vector>
+
+struct WebpEncodeOptions
+{
+    int mode = 0;           // 0 = lossy, 1 = lossless, 2 = near-lossless
+    int quality = 85;       // 0..100
+    int nearLossless = 60;  // 0..100 (only used when mode == 2)
+    int method = 4;         // 0..6 (compression effort)
+    int preset = 0;  // 0=Default,1=Picture,2=Photo,3=Drawing,4=Icon,5=Text
+    int alphaQuality = 100;   // 0..100 (lossy mode with alpha)
+    int snsStrength = 50;     // 0..100
+    int filterStrength = 60;  // 0..100
+    bool autofilter = false;
+    int passes = 1;  // 1..10
+    bool sharpYUV = false;
+    bool exact = false;  // preserve RGB under alpha == 0
+};
+
 class WebpReaderWriter
 {
 public:
@@ -30,6 +50,15 @@ public:
         size_t& len,  // returns length of compressed data
         int quality,  // image quality as a percentage (ignored if lossless)
         bool lossless);  // use lossless compression if true
+
+    // Full-featured WebP encoder supporting 3ch BGR and 4ch BGRA + WebPConfig.
+    static bool EncodeImage(const void* buffer,
+                            int width,
+                            int height,
+                            int nChannels,
+                            size_t strideBytes,
+                            const WebpEncodeOptions& options,
+                            std::vector<uint8_t>& outEncoded);
 
     static void FreeMemory(void* pointer);
 

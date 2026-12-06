@@ -143,9 +143,10 @@
 #define IDM_MINIMIZE		1010		// :KeyMap: minimize window
 #define IDM_OPEN			1100		// :KeyMap: open file
 #define IDM_EXPLORE			1101		// :KeyMap: open and select file in Explorer
-#define IDM_SAVE			1500		// :KeyMap: save to file in original size, don't allow overwrite without prompt
+#define IDM_SAVE			1500		// :KeyMap: export processed image (quick) in original size, don't allow overwrite without prompt
 #define IDM_SAVE_SCREEN		1501		// :KeyMap: save to file in screen size
-#define IDM_SAVE_ALLOW_NO_PROMPT	1502		// :KeyMap: save to file in original size, allow overwrite without prompt when option 'OverwriteOriginalFileWithoutSaveDialog=true' is enabled in INI
+#define IDM_SAVE_ALLOW_NO_PROMPT	1502		// :KeyMap: export processed image (quick) in original size, allow overwrite without prompt when option 'OverwriteOriginalFileWithoutSaveDialog=true' is enabled in INI
+#define IDM_EXPORT_WIZARD	1503		// :KeyMap: open Export processed image (Wizard) panel with generic and codec-specific options
 #define IDM_RELOAD			1600		// :KeyMap: reload image
 #define IDM_PRINT			1700		// :KeyMap: print image
 #define IDM_COPY			2000		// :KeyMap: copy image to clipboard in screen size
@@ -342,17 +343,17 @@
 // in the main menu
 // these position must be changed if menu items are inserted
 #define SUBMENU_POS_OPENWITH 3
-#define SUBMENU_POS_MODDATE 9
-#define SUBMENU_POS_WALLPAPER 10
-#define SUBMENU_POS_NAVIGATION 23
-#define SUBMENU_POS_DISPLAY_ORDER 24
-#define SUBMENU_POS_MOVIE 25
-#define SUBMENU_POS_TRANSFORM 27
-#define SUBMENU_POS_TRANSFORM_LOSSLESS 28
-#define SUBMENU_POS_ZOOM 36
-#define SUBMENU_POS_AUTOZOOMMODE 37
-#define SUBMENU_POS_SETTINGS 39
-#define SUBMENU_POS_USER_COMMANDS 41
+#define SUBMENU_POS_MODDATE 10
+#define SUBMENU_POS_WALLPAPER 11
+#define SUBMENU_POS_NAVIGATION 24
+#define SUBMENU_POS_DISPLAY_ORDER 25
+#define SUBMENU_POS_MOVIE 26
+#define SUBMENU_POS_TRANSFORM 28
+#define SUBMENU_POS_TRANSFORM_LOSSLESS 29
+#define SUBMENU_POS_ZOOM 37
+#define SUBMENU_POS_AUTOZOOMMODE 38
+#define SUBMENU_POS_SETTINGS 40
+#define SUBMENU_POS_USER_COMMANDS 42
 
 // in the crop menu
 #define SUBMENU_POS_CROPMODE 3

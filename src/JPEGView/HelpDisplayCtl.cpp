@@ -170,7 +170,11 @@ void CHelpDisplayCtl::GenerateHelpDisplay()
             L"Open folder containing image and select in Windows Explorer"));
     m_pHelpDisplay->AddLine(
         _KeyDesc(IDM_SAVE_ALLOW_NO_PROMPT),
-        CNLS::GetString(L"Save processed image to JPEG file (original size)"));
+        CNLS::GetString(L"Export processed image (Quick) (original size)"));
+    m_pHelpDisplay->AddLine(
+        _KeyDesc(IDM_EXPORT_WIZARD),
+        CNLS::GetString(L"Export processed image (Wizard) (codec options & "
+                        L"SSIMULACRA2 estimator)"));
     m_pHelpDisplay->AddLine(
         _KeyDesc(IDM_SAVE_SCREEN),
         CNLS::GetString(L"Save processed image to JPEG file (screen size)"));

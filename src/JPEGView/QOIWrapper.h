@@ -21,5 +21,13 @@ public:
         int height,  // height of image in pixels.
         int& len);   // returns length of compressed data
 
+    static void* Compress(const void* buffer,
+                          int width,
+                          int height,
+                          int nChannels,
+                          size_t strideBytes,
+                          bool linearColorspace,
+                          int& len);
+
     static void FreeMemory(void* pointer);
 };

@@ -489,6 +489,22 @@ void* TurboJpeg::Compress(const void* source,
                           int yDensity,
                           TJSAMP chromoSubsampling)
 {
+    JpegEncodeOptions opts;
+    opts.quality = quality;
+    opts.chromoSubsampling = chromoSubsampling;
+    opts.densityUnits = densityUnits;
+    opts.xDensity = xDensity;
+    opts.yDensity = yDensity;
+    return Compress(source, width, height, len, outOfMemory, opts);
+}
+
+void* TurboJpeg::Compress(const void* source,
+                          int width,
+                          int height,
+                          int& len,
+                          bool& outOfMemory,
+                          const JpegEncodeOptions& options)
+{
     outOfMemory = false;
     len = 0;
     if (source == NULL || width <= 0 || height <= 0)
@@ -504,19 +520,21 @@ void* TurboJpeg::Compress(const void* source,
     unsigned char* pJPEGCompressed = NULL;
     size_t nCompressedLen = 0;
     TJSAMP eSubsamp = TJSAMP_420;
-    switch (chromoSubsampling)
+    switch (options.chromoSubsampling)
     {
         case TJSAMP_444:
         case TJSAMP_422:
         case TJSAMP_420:
         case TJSAMP_440:
         case TJSAMP_411:
-            eSubsamp = chromoSubsampling;
+        case TJSAMP_GRAY:
+            eSubsamp = options.chromoSubsampling;
             break;
         default:
             eSubsamp = TJSAMP_420;
             break;
     }
+    int quality = options.quality;
     if (quality < 1)
     {
         quality = 1;
@@ -527,17 +545,27 @@ void* TurboJpeg::Compress(const void* source,
     }
     tj3Set(hEncoder, TJPARAM_SUBSAMP, eSubsamp);
     tj3Set(hEncoder, TJPARAM_QUALITY, quality);
-    if (densityUnits >= 0 && densityUnits <= 2)
+    tj3Set(hEncoder, TJPARAM_PROGRESSIVE, options.progressive ? 1 : 0);
+    if (options.arithmetic)
     {
-        tj3Set(hEncoder, TJPARAM_DENSITYUNITS, densityUnits);
+        tj3Set(hEncoder, TJPARAM_ARITHMETIC, 1);
     }
-    if (xDensity >= 1 && xDensity <= 65535)
+    else
     {
-        tj3Set(hEncoder, TJPARAM_XDENSITY, xDensity);
+        tj3Set(hEncoder, TJPARAM_OPTIMIZE, options.optimizeHuffman ? 1 : 0);
     }
-    if (yDensity >= 1 && yDensity <= 65535)
+    tj3Set(hEncoder, TJPARAM_FASTDCT, options.fastDCT ? 1 : 0);
+    if (options.densityUnits >= 0 && options.densityUnits <= 2)
     {
-        tj3Set(hEncoder, TJPARAM_YDENSITY, yDensity);
+        tj3Set(hEncoder, TJPARAM_DENSITYUNITS, options.densityUnits);
+    }
+    if (options.xDensity >= 1 && options.xDensity <= 65535)
+    {
+        tj3Set(hEncoder, TJPARAM_XDENSITY, options.xDensity);
+    }
+    if (options.yDensity >= 1 && options.yDensity <= 65535)
+    {
+        tj3Set(hEncoder, TJPARAM_YDENSITY, options.yDensity);
     }
     int nResult =
         tj3Compress8(hEncoder, (unsigned char*)source, width, TJPAD(width * 3),

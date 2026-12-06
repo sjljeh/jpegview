@@ -7,10 +7,17 @@
 
 struct JxlEncodeOptions
 {
-    int quality = 90;           // 0..100 (100 implies mathematically lossless)
-    int effort = 7;             // 1..10 (libjxl effort level, default 7)
-    bool lossless = false;      // force mathematically lossless encoding
-    bool flipVertical = false;  // true for bottom-up DIB, false for top-down
+    int quality = 90;            // 0..100 (100 implies mathematically lossless)
+    int effort = 7;              // 1..10 (libjxl effort level, default 7)
+    bool lossless = false;       // force mathematically lossless encoding
+    int decodingSpeed = 0;       // 0..4 (0=slowest/best density, 4=fastest)
+    int modularMode = -1;        // -1=auto, 0=VarDCT, 1=Modular
+    bool progressiveAC = false;  // progressive AC encoding
+    int epf = -1;                // -1=auto, 0..3 edge-preserving filter
+    int gaborish = -1;           // -1=auto, 0=off, 1=on
+    int brotliEffort = 9;        // 0..11 metadata box compression effort
+    bool keepInvisible = false;  // preserve RGB under alpha == 0
+    bool flipVertical = false;   // true for bottom-up DIB, false for top-down
     size_t strideBytes =
         0;  // 0 = default (4-byte padded for 3ch, width*4 for 4ch)
     const uint8_t* exifData =
@@ -48,6 +55,9 @@ public:
                             int nChannels,
                             const JxlEncodeOptions& options,
                             std::vector<uint8_t>& outEncoded);
+
+    // Maps quality (0..100) to libjxl Butteraugli distance.
+    static float DistanceFromQuality(int quality);
 
 private:
     struct jxl_cache;
