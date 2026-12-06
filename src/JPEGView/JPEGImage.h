@@ -943,10 +943,10 @@ private:
             bCanTakeOwnershipOfSourceDIB, bNotUsed);
     }
 
-    CorrectionState EvaluateCorrectionState(
-        const CImageProcessingParams& imageProcParams,
-        EProcessingFlags eProcFlags,
-        bool bGeometryChanged) const;
+    void EvaluateCorrectionState(const CImageProcessingParams& imageProcParams,
+                                 EProcessingFlags eProcFlags,
+                                 bool bGeometryChanged,
+                                 CorrectionState& state) const;
     static bool NeedsLUTReapply(const CorrectionState& state);
     static bool CanReuseCachedTargetDIB(const CorrectionState& state,
                                         const void* pCachedTargetDIB);

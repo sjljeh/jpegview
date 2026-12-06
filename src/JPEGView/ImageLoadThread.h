@@ -47,7 +47,8 @@ public:
                   int nFrameIndex,
                   const CProcessParams& processParams,
                   HWND targetWnd,
-                  HANDLE eventFinished);
+                  HANDLE eventFinished,
+                  bool bClearNoProcAfterLoad = false);
 
     // Get loaded image, CImageData::Image is null if not (yet) available - use
     // handle returned by AsyncLoad(). Call after having received the

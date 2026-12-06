@@ -643,7 +643,8 @@ private:
                      bool bAdjustWindowToImage);
     void ZoomToSelection();
     double GetZoomFactorForFitToScreen(bool bFillWithCrop, bool bAllowEnlarge);
-    CProcessParams CreateProcessParams(bool bNoProcessingAfterLoad);
+    void CreateProcessParams(bool bNoProcessingAfterLoad,
+                             CProcessParams& outParams);
     void ResetParamsToDefault();
     void StartSlideShowTimer(int nMilliSeconds);
     void StopSlideShowTimer(void);

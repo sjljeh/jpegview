@@ -34,12 +34,14 @@ CTiltCorrectionPanelCtl::CTiltCorrectionPanelCtl(CMainDlg* pMainDlg,
     m_fScale = 1.0f;
 }
 
-CTrapezoid CTiltCorrectionPanelCtl::GetCurrentTrapezoid(CSize targetSize)
+void CTiltCorrectionPanelCtl::GetCurrentTrapezoid(CSize targetSize,
+                                                  CTrapezoid& outTrapezoid)
 {
     CSize fullImageSize = targetSize;
     if (CurrentImage() == NULL)
     {
-        return CTrapezoid();
+        outTrapezoid = CTrapezoid();
+        return;
     }
     CSize origImageSize = CurrentImage()->OrigSize();
     float fFactorX = (origImageSize.cx > 1) ? ((float)(fullImageSize.cx - 1)) /
@@ -47,11 +49,11 @@ CTrapezoid CTiltCorrectionPanelCtl::GetCurrentTrapezoid(CSize targetSize)
                                             : 1.0f;
     float fLeftDeltaX = m_fLeftDeltaX * fFactorX;
     float fRightDeltaX = m_fRightDeltaX * fFactorX;
-    return CTrapezoid(roundToInt(fLeftDeltaX),
-                      roundToInt(fRightDeltaX + fullImageSize.cx - 1), 0,
-                      roundToInt(-fLeftDeltaX),
-                      roundToInt(-fRightDeltaX + fullImageSize.cx - 1),
-                      fullImageSize.cy - 1);
+    outTrapezoid = CTrapezoid(roundToInt(fLeftDeltaX),
+                              roundToInt(fRightDeltaX + fullImageSize.cx - 1),
+                              0, roundToInt(-fLeftDeltaX),
+                              roundToInt(-fRightDeltaX + fullImageSize.cx - 1),
+                              fullImageSize.cy - 1);
 }
 
 void* CTiltCorrectionPanelCtl::GetDIBForPreview(
@@ -61,7 +63,8 @@ void* CTiltCorrectionPanelCtl::GetDIBForPreview(
     const CImageProcessingParams& imageProcParams,
     EProcessingFlags eProcFlags)
 {
-    CTrapezoid trapezoid = GetCurrentTrapezoid(fullTargetSize);
+    CTrapezoid trapezoid;
+    GetCurrentTrapezoid(fullTargetSize, trapezoid);
     return CurrentImage()->GetDIBTrapezoid(
         fullTargetSize, clippingSize, targetOffset, imageProcParams,
         SetProcessingFlag(eProcFlags, PFLAG_LDC, false), &trapezoid,
@@ -146,9 +149,10 @@ void CTiltCorrectionPanelCtl::ApplyTransformation()
     {
         return;
     }
-    if (!CurrentImage()->TrapezoidOriginalPixels(
-            GetCurrentTrapezoid(CurrentImage()->OrigSize()), m_bAutoCrop,
-            m_bKeepAspectRatio))
+    CTrapezoid trapezoid;
+    GetCurrentTrapezoid(CurrentImage()->OrigSize(), trapezoid);
+    if (!CurrentImage()->TrapezoidOriginalPixels(trapezoid, m_bAutoCrop,
+                                                 m_bKeepAspectRatio))
     {
         ::MessageBox(m_pMainDlg->GetHWND(),
                      CNLS::GetString(L"The operation failed because not enough "

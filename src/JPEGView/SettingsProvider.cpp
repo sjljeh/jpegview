@@ -585,8 +585,7 @@ void CSettingsProvider::LoadOpenWithCommands()
     } while (nGapIndex <= 2);
 }
 
-CImageProcessingParams CSettingsProvider::LandscapeModeParams(
-    const CImageProcessingParams& templParams)
+void CSettingsProvider::ApplyLandscapeModeParams(CImageProcessingParams& params)
 {
     const float cfUndefined = -1;
     const int cnParams = 12;
@@ -599,22 +598,54 @@ CImageProcessingParams CSettingsProvider::LandscapeModeParams(
             &fParams[0], &fParams[1], &fParams[2], &fParams[3], &fParams[4],
             &fParams[5], &fParams[6], &fParams[7], &fParams[8], &fParams[9],
             &fParams[10], &fParams[11]);
-    return CImageProcessingParams(
-        (fParams[0] == cfUndefined) ? templParams.Contrast : fParams[0],
-        (fParams[1] == cfUndefined) ? templParams.Gamma : fParams[1],
-        (fParams[11] == cfUndefined) ? templParams.Saturation : fParams[11],
-        (fParams[2] == cfUndefined) ? templParams.Sharpen : fParams[2],
-        (fParams[3] == cfUndefined) ? templParams.ColorCorrectionFactor
-                                    : fParams[3],
-        (fParams[4] == cfUndefined) ? templParams.ContrastCorrectionFactor
-                                    : fParams[4],
-        (fParams[5] == cfUndefined) ? templParams.LightenShadows : fParams[5],
-        (fParams[6] == cfUndefined) ? templParams.DarkenHighlights : fParams[6],
-        (fParams[7] == cfUndefined) ? templParams.LightenShadowSteepness
-                                    : fParams[7],
-        (fParams[8] == cfUndefined) ? templParams.CyanRed : fParams[8],
-        (fParams[9] == cfUndefined) ? templParams.MagentaGreen : fParams[9],
-        (fParams[10] == cfUndefined) ? templParams.YellowBlue : fParams[10]);
+    if (fParams[0] != cfUndefined)
+    {
+        params.Contrast = fParams[0];
+    }
+    if (fParams[1] != cfUndefined)
+    {
+        params.Gamma = fParams[1];
+    }
+    if (fParams[11] != cfUndefined)
+    {
+        params.Saturation = fParams[11];
+    }
+    if (fParams[2] != cfUndefined)
+    {
+        params.Sharpen = fParams[2];
+    }
+    if (fParams[3] != cfUndefined)
+    {
+        params.ColorCorrectionFactor = fParams[3];
+    }
+    if (fParams[4] != cfUndefined)
+    {
+        params.ContrastCorrectionFactor = fParams[4];
+    }
+    if (fParams[5] != cfUndefined)
+    {
+        params.LightenShadows = fParams[5];
+    }
+    if (fParams[6] != cfUndefined)
+    {
+        params.DarkenHighlights = fParams[6];
+    }
+    if (fParams[7] != cfUndefined)
+    {
+        params.LightenShadowSteepness = fParams[7];
+    }
+    if (fParams[8] != cfUndefined)
+    {
+        params.CyanRed = fParams[8];
+    }
+    if (fParams[9] != cfUndefined)
+    {
+        params.MagentaGreen = fParams[9];
+    }
+    if (fParams[10] != cfUndefined)
+    {
+        params.YellowBlue = fParams[10];
+    }
 }
 
 void CSettingsProvider::ReadWriteableINISettings()

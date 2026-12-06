@@ -147,7 +147,8 @@ private:
         const CProcessParams& processParams);
     CImageRequest* StartNewRequest(LPCWSTR sFileName,
                                    int nFrameIndex,
-                                   const CProcessParams& processParams);
+                                   const CProcessParams& processParams,
+                                   bool bClearNoProcAfterLoad = false);
     void StartNewRequestBundle(CFileList* pFileList,
                                EReadAheadDirection eDirection,
                                const CProcessParams& processParams,

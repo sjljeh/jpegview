@@ -97,24 +97,40 @@ static const CSize HUGE_SIZE = CSize(99999999, 99999999);
 // Helpers
 //////////////////////////////////////////////////////////////////////////////////////////////
 
-// Gets default image processing parameters as set in INI file
-static CImageProcessingParams GetDefaultProcessingParams()
+// Initializes default image processing parameters as set in INI file
+static void InitDefaultProcessingParams(CImageProcessingParams& outParams)
 {
     CSettingsProvider& sp = CSettingsProvider::This();
-    return CImageProcessingParams(sp.Contrast(), sp.Gamma(), sp.Saturation(),
-                                  sp.Sharpen(), 0.0, 0.5, sp.BrightenShadows(),
-                                  sp.DarkenHighlights(),
-                                  sp.BrightenShadowsSteepness(), sp.CyanRed(),
-                                  sp.MagentaGreen(), sp.YellowBlue());
+    outParams.Contrast = sp.Contrast();
+    outParams.Gamma = sp.Gamma();
+    outParams.Saturation = sp.Saturation();
+    outParams.Sharpen = sp.Sharpen();
+    outParams.ColorCorrectionFactor = 0.0;
+    outParams.ContrastCorrectionFactor = 0.5;
+    outParams.LightenShadows = sp.BrightenShadows();
+    outParams.DarkenHighlights = sp.DarkenHighlights();
+    outParams.LightenShadowSteepness = sp.BrightenShadowsSteepness();
+    outParams.CyanRed = sp.CyanRed();
+    outParams.MagentaGreen = sp.MagentaGreen();
+    outParams.YellowBlue = sp.YellowBlue();
 }
 
-// Gets hardcoded processing parameters, turning off all processing except
-// sharpening according to INI
-static CImageProcessingParams GetNoProcessingParams()
+// Initializes hardcoded processing parameters, turning off all processing
+// except sharpening according to INI
+static void InitNoProcessingParams(CImageProcessingParams& outParams)
 {
-    return CImageProcessingParams(0.0, 1.0, 1.0,
-                                  CSettingsProvider::This().Sharpen(), 0.0, 0.5,
-                                  0.5, 0.25, 0.5, 0.0, 0.0, 0.0);
+    outParams.Contrast = 0.0;
+    outParams.Gamma = 1.0;
+    outParams.Saturation = 1.0;
+    outParams.Sharpen = CSettingsProvider::This().Sharpen();
+    outParams.ColorCorrectionFactor = 0.0;
+    outParams.ContrastCorrectionFactor = 0.5;
+    outParams.LightenShadows = 0.5;
+    outParams.DarkenHighlights = 0.25;
+    outParams.LightenShadowSteepness = 0.5;
+    outParams.CyanRed = 0.0;
+    outParams.MagentaGreen = 0.0;
+    outParams.YellowBlue = 0.0;
 }
 
 // Gets default image processing flags as set in INI file
@@ -170,18 +186,13 @@ static void InitFromProcessingFlags(EProcessingFlags eFlags,
     bLandscapeMode = GetProcessingFlag(eFlags, PFLAG_LandscapeMode);
 }
 
-// Sets the parameters according to the landscape enhancement mode
-static CImageProcessingParams _SetLandscapeModeParams(
-    bool bLandscapeMode,
-    const CImageProcessingParams& params)
+// Applies landscape enhancement parameters in place when enabled
+static void _ApplyLandscapeModeParams(bool bLandscapeMode,
+                                      CImageProcessingParams& params)
 {
     if (bLandscapeMode)
     {
-        return CSettingsProvider::This().LandscapeModeParams(params);
-    }
-    else
-    {
-        return params;
+        CSettingsProvider::This().ApplyLandscapeModeParams(params);
     }
 }
 
@@ -214,15 +225,16 @@ CMainDlg::CMainDlg(bool bForceFullScreen)
     CNLS::ReadStringTable(CNLS::GetStringTableFileName(sp.Language()));
 
     m_bLandscapeMode = sp.LandscapeMode();
-    m_pImageProcParams =
-        new CImageProcessingParams(GetDefaultProcessingParams());
+    m_pImageProcParams = new CImageProcessingParams();
+    InitDefaultProcessingParams(*m_pImageProcParams);
     InitFromProcessingFlags(GetDefaultProcessingFlags(m_bLandscapeMode),
                             m_bHQResampling, m_bAutoContrast,
                             m_bAutoContrastSection, m_bLDC, m_bLandscapeMode);
 
     // Initialize second parameter set using hard coded values, turning off all
     // corrections except sharpening
-    m_pImageProcParams2 = new CImageProcessingParams(GetNoProcessingParams());
+    m_pImageProcParams2 = new CImageProcessingParams();
+    InitNoProcessingParams(*m_pImageProcParams2);
     m_eProcessingFlags2 = PFLAG_HighQualityResampling;
 
     m_pImageProcParamsKept = new CImageProcessingParams();
@@ -499,10 +511,11 @@ LRESULT CMainDlg::OnInitDialog(UINT /*uMsg*/,
     // not in fullscreen mode (as we do not know the size yet)
     m_pJPEGProvider =
         new CJPEGProvider(m_hWnd, NUM_THREADS, READ_AHEAD_BUFFERS);
+    CProcessParams initProcParams;
+    CreateProcessParams(!m_bFullScreenMode, initProcParams);
     m_pCurrentImage = m_pJPEGProvider->RequestImage(
         m_pFileList, CJPEGProvider::FORWARD, m_pFileList->Current(), 0,
-        CreateProcessParams(!m_bFullScreenMode), m_bOutOfMemoryLastImage,
-        m_bExceptionErrorLastImage);
+        initProcParams, m_bOutOfMemoryLastImage, m_bExceptionErrorLastImage);
     if (m_pCurrentImage != NULL && m_pCurrentImage->IsAnimation())
     {
         StartAnimation();
@@ -698,14 +711,16 @@ void CMainDlg::PaintOverlays(CPaintDC& dc,
     // paint zoom navigator
     bool bRotationVisible = m_pRotationPanelCtl->IsVisible();
     bool bTiltVisible = m_pTiltCorrectionPanelCtl->IsVisible();
-    CTrapezoid trapezoid =
-        (m_pCurrentImage != NULL && bTiltVisible)
-            ? m_pTiltCorrectionPanelCtl->GetCurrentTrapezoid(
-                  CZoomNavigator::GetNavigatorRect(
-                      m_pCurrentImage, m_pImageProcPanelCtl->PanelRect(),
-                      m_pNavPanelCtl->PanelRect())
-                      .Size())
-            : CTrapezoid();
+    CTrapezoid trapezoid;
+    if (m_pCurrentImage != NULL && bTiltVisible)
+    {
+        m_pTiltCorrectionPanelCtl->GetCurrentTrapezoid(
+            CZoomNavigator::GetNavigatorRect(m_pCurrentImage,
+                                             m_pImageProcPanelCtl->PanelRect(),
+                                             m_pNavPanelCtl->PanelRect())
+                .Size(),
+            trapezoid);
+    }
     m_pZoomNavigatorCtl->OnPaint(
         dc, visRectZoomNavigator, m_pImageProcParams,
         CreateProcessingFlags(!bRotationVisible && !bTiltVisible,
@@ -2350,10 +2365,10 @@ void CMainDlg::ClearCurrentImageFromParamDB()
     }
     // restore initial parameters and realize the parameters
     EProcessingFlags procFlags = GetDefaultProcessingFlags(m_bLandscapeMode);
+    InitDefaultProcessingParams(*m_pImageProcParams);
     m_pCurrentImage->RestoreInitialParameters(
-        m_pFileList->Current(), GetDefaultProcessingParams(), procFlags, 0, -1,
+        m_pFileList->Current(), *m_pImageProcParams, procFlags, 0, -1,
         CPoint(0, 0), CSize(0, 0), CSize(0, 0));
-    *m_pImageProcParams = GetDefaultProcessingParams();
     // Sunset and night shot detection may have changed this
     m_pImageProcParams->LightenShadows =
         m_pCurrentImage->GetInitialProcessParams().LightenShadows;
@@ -2460,8 +2475,7 @@ void CMainDlg::ToggleLandscapeMode()
         m_bLandscapeMode);
     if (m_bLandscapeMode)
     {
-        *m_pImageProcParams =
-            _SetLandscapeModeParams(true, *m_pImageProcParams);
+        _ApplyLandscapeModeParams(true, *m_pImageProcParams);
         if (m_pCurrentImage != NULL)
         {
             m_pImageProcParams->LightenShadows *=
@@ -2473,15 +2487,14 @@ void CMainDlg::ToggleLandscapeMode()
     else
     {
         EProcessingFlags eProcFlags = GetDefaultProcessingFlags(false);
-        CImageProcessingParams ipa = GetDefaultProcessingParams();
+        InitDefaultProcessingParams(*m_pImageProcParams);
         if (m_pCurrentImage != NULL)
         {
             m_pCurrentImage->GetFileParams(m_pFileList->Current(), eProcFlags,
-                                           ipa);
+                                           *m_pImageProcParams);
         }
         m_bLDC = GetProcessingFlag(eProcFlags, PFLAG_LDC);
         m_bAutoContrast = GetProcessingFlag(eProcFlags, PFLAG_AutoContrast);
-        *m_pImageProcParams = ipa;
     }
     this->Invalidate(FALSE);
 }
@@ -3506,11 +3519,13 @@ void CMainDlg::OpenFile(LPCWSTR sFileName, bool bAfterStartup)
     InitParametersForNewImage();
     m_pJPEGProvider->NotifyNotUsed(m_pCurrentImage);
     m_pJPEGProvider->ClearAllRequests();
+    CProcessParams openProcParams;
+    CreateProcessParams(
+        !m_bFullScreenMode && (bAfterStartup || IsAdjustWindowToImage()),
+        openProcParams);
     m_pCurrentImage = m_pJPEGProvider->RequestImage(
         m_pFileList, CJPEGProvider::FORWARD, m_pFileList->Current(), 0,
-        CreateProcessParams(!m_bFullScreenMode &&
-                            (bAfterStartup || IsAdjustWindowToImage())),
-        m_bOutOfMemoryLastImage, m_bExceptionErrorLastImage);
+        openProcParams, m_bOutOfMemoryLastImage, m_bExceptionErrorLastImage);
     m_nLastLoadError = GetLoadErrorAfterOpenFile();
     if (bAfterStartup)
     {
@@ -4004,7 +4019,8 @@ void CMainDlg::LoadTargetImage(EImagePosition ePos,
                                int nFrameIndex,
                                int nReadAheadDirection)
 {
-    CProcessParams procParams = CreateProcessParams(false);
+    CProcessParams procParams;
+    CreateProcessParams(false, procParams);
     if (nFlags & KEEP_PARAMETERS)
     {
         procParams.ProcFlags =
@@ -4471,7 +4487,8 @@ void CMainDlg::ResetZoomTo100Percents(bool bZoomToMouse)
     }
 }
 
-CProcessParams CMainDlg::CreateProcessParams(bool bNoProcessingAfterLoad)
+void CMainDlg::CreateProcessParams(bool bNoProcessingAfterLoad,
+                                   CProcessParams& outParams)
 {
     int nClientWidth = m_clientRect.Width();
     int nClientHeight = m_clientRect.Height();
@@ -4489,6 +4506,11 @@ CProcessParams CMainDlg::CreateProcessParams(bool bNoProcessingAfterLoad)
         nClientHeight = maxClientSize.cy;
         eAutoZoomMode = Helpers::ZM_FitToScreenNoZoom;
     }
+    outParams.TargetWidth = nClientWidth;
+    outParams.TargetHeight = nClientHeight;
+    outParams.MonitorSize = CMultiMonitorSupport::GetMonitorRect(m_hWnd).Size();
+    outParams.RotationParams = CRotationParams(0);
+    outParams.AutoZoomMode = eAutoZoomMode;
     if (m_bKeepParams)
     {
         double dOldLightenShadows = m_pImageProcParamsKept->LightenShadows;
@@ -4508,32 +4530,29 @@ CProcessParams CMainDlg::CreateProcessParams(bool bNoProcessingAfterLoad)
         m_offsetKept = m_bUserPan ? m_offsets : CPoint(0, 0);
         if (m_isUserFitToScreen && !IsAdjustWindowToImage())
         {
-            eAutoZoomMode = m_autoZoomFitToScreen;
+            outParams.AutoZoomMode = m_autoZoomFitToScreen;
         }
 
-        return CProcessParams(
-            nClientWidth, nClientHeight,
-            CMultiMonitorSupport::GetMonitorRect(m_hWnd).Size(),
-            CRotationParams(0), m_nUserRotation, m_dZoomKept, eAutoZoomMode,
-            m_offsetKept,
-            _SetLandscapeModeParams(m_bLandscapeMode, *m_pImageProcParamsKept),
-            SetProcessingFlag(_SetLandscapeModeFlags(m_eProcessingFlagsKept),
-                              PFLAG_NoProcessingAfterLoad,
-                              bNoProcessingAfterLoad));
+        outParams.UserRotation = m_nUserRotation;
+        outParams.Zoom = m_dZoomKept;
+        outParams.Offsets = m_offsetKept;
+        outParams.ImageProcParams = *m_pImageProcParamsKept;
+        _ApplyLandscapeModeParams(m_bLandscapeMode, outParams.ImageProcParams);
+        outParams.ProcFlags = SetProcessingFlag(
+            _SetLandscapeModeFlags(m_eProcessingFlagsKept),
+            PFLAG_NoProcessingAfterLoad, bNoProcessingAfterLoad);
     }
     else
     {
         m_isUserFitToScreen = false;
-        return CProcessParams(
-            nClientWidth, nClientHeight,
-            CMultiMonitorSupport::GetMonitorRect(m_hWnd).Size(),
-            CRotationParams(0), 0, -1, eAutoZoomMode, CPoint(0, 0),
-            _SetLandscapeModeParams(m_bLandscapeMode,
-                                    GetDefaultProcessingParams()),
-            SetProcessingFlag(_SetLandscapeModeFlags(
-                                  GetDefaultProcessingFlags(m_bLandscapeMode)),
-                              PFLAG_NoProcessingAfterLoad,
-                              bNoProcessingAfterLoad));
+        outParams.UserRotation = 0;
+        outParams.Zoom = -1;
+        outParams.Offsets = CPoint(0, 0);
+        InitDefaultProcessingParams(outParams.ImageProcParams);
+        _ApplyLandscapeModeParams(m_bLandscapeMode, outParams.ImageProcParams);
+        outParams.ProcFlags = SetProcessingFlag(
+            _SetLandscapeModeFlags(GetDefaultProcessingFlags(m_bLandscapeMode)),
+            PFLAG_NoProcessingAfterLoad, bNoProcessingAfterLoad);
     }
 }
 
@@ -4545,7 +4564,7 @@ void CMainDlg::ResetParamsToDefault()
     m_offsets = CPoint(0, 0);
     m_bUserZoom = false;
     m_bUserPan = false;
-    *m_pImageProcParams = GetDefaultProcessingParams();
+    InitDefaultProcessingParams(*m_pImageProcParams);
     InitFromProcessingFlags(GetDefaultProcessingFlags(m_bLandscapeMode),
                             m_bHQResampling, m_bAutoContrast,
                             m_bAutoContrastSection, m_bLDC, m_bLandscapeMode);
@@ -4698,7 +4717,7 @@ void CMainDlg::InitParametersForNewImage()
     }
 
     m_bAutoContrastSection = false;
-    *m_pImageProcParams2 = GetNoProcessingParams();
+    InitNoProcessingParams(*m_pImageProcParams2);
     m_eProcessingFlags2 = PFLAG_HighQualityResampling;
 
     if (!m_bIsAnimationPlaying)

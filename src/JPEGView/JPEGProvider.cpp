@@ -326,20 +326,12 @@ void CJPEGProvider::StartNewRequestBundle(CFileList* pFileList,
                          : pFileList->Current();
         if (sFileName != NULL && FindRequest(sFileName, nFrameIndex) == NULL)
         {
-            if (GetProcessingFlag(PFLAG_NoProcessingAfterLoad,
-                                  processParams.ProcFlags))
-            {
-                // The read ahead threads need this flag to be deleted - we can
-                // speculatively process the image with good hit rate
-                CProcessParams paramsCopied = processParams;
-                paramsCopied.ProcFlags = SetProcessingFlag(
-                    paramsCopied.ProcFlags, PFLAG_NoProcessingAfterLoad, false);
-                StartNewRequest(sFileName, nFrameIndex, paramsCopied);
-            }
-            else
-            {
-                StartNewRequest(sFileName, nFrameIndex, processParams);
-            }
+            // The read ahead threads need PFLAG_NoProcessingAfterLoad cleared
+            // so we can speculatively process the image with good hit rate.
+            bool bClearNoProc = GetProcessingFlag(PFLAG_NoProcessingAfterLoad,
+                                                  processParams.ProcFlags);
+            StartNewRequest(sFileName, nFrameIndex, processParams,
+                            bClearNoProc);
         }
     }
 }
@@ -347,7 +339,8 @@ void CJPEGProvider::StartNewRequestBundle(CFileList* pFileList,
 CJPEGProvider::CImageRequest* CJPEGProvider::StartNewRequest(
     LPCWSTR sFileName,
     int nFrameIndex,
-    const CProcessParams& processParams)
+    const CProcessParams& processParams,
+    bool bClearNoProcAfterLoad)
 {
 #ifdef DEBUG
     ::OutputDebugString(L"Start new request: ");
@@ -359,7 +352,7 @@ CJPEGProvider::CImageRequest* CJPEGProvider::StartNewRequest(
     pRequest->HandlingThread = SearchThreadForNewRequest();
     pRequest->Handle = pRequest->HandlingThread->AsyncLoad(
         pRequest->FileName, nFrameIndex, processParams, m_hHandlerWnd,
-        pRequest->EventFinished);
+        pRequest->EventFinished, bClearNoProcAfterLoad);
     return pRequest;
 }
 

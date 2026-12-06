@@ -327,10 +327,17 @@ int CImageLoadThread::AsyncLoad(LPCWSTR strFileName,
                                 int nFrameIndex,
                                 const CProcessParams& processParams,
                                 HWND targetWnd,
-                                HANDLE eventFinished)
+                                HANDLE eventFinished,
+                                bool bClearNoProcAfterLoad)
 {
     CRequest* pRequest = new CRequest(strFileName, nFrameIndex, targetWnd,
                                       processParams, eventFinished);
+    if (bClearNoProcAfterLoad)
+    {
+        pRequest->ProcessParams.ProcFlags =
+            SetProcessingFlag(pRequest->ProcessParams.ProcFlags,
+                              PFLAG_NoProcessingAfterLoad, false);
+    }
 
     ProcessAsync(pRequest);
 
@@ -1473,7 +1480,7 @@ void CImageLoadThread::ProcessReadHEIFRequest(CRequest* request)
             }
         }
     }
-    catch (heif::Error he)
+    catch (const heif::Error&)
     {
         // invalid image
         delete request->Image;

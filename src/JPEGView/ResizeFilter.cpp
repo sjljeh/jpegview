@@ -731,8 +731,9 @@ void CGaussFilter::CalculateKernels()
     {
         return;
     }
-    FilterKernel kernel = CalculateKernel(m_dRadius);
-    int nBorderKernels = kernel.FilterLen / 2;
+    FilterKernel centralKernel;
+    CalculateKernel(m_dRadius, centralKernel);
+    int nBorderKernels = centralKernel.FilterLen / 2;
     m_kernels.NumKernels = 1 + 2 * nBorderKernels;
     m_kernels.Kernels = new FilterKernel[m_kernels.NumKernels];
     m_kernels.Indices = new FilterKernel*[m_nSourceSize];
@@ -755,7 +756,8 @@ void CGaussFilter::CalculateKernels()
             m_kernels.Indices[i] = &(m_kernels.Kernels[0]);
         }
     }
-    m_kernels.Kernels[0] = kernel;
+    m_kernels.Kernels[0] = centralKernel;
+    const FilterKernel& kernel = m_kernels.Kernels[0];
     // Calculate border kernels - these are cut and renormalized Gauss kernels
     for (int i = 0; i < nBorderKernels; i++)
     {
@@ -786,15 +788,15 @@ void CGaussFilter::CalculateKernels()
     }
 }
 
-FilterKernel CGaussFilter::CalculateKernel(double dRadius)
+void CGaussFilter::CalculateKernel(double dRadius, FilterKernel& outKernel)
 {
+    memset(&outKernel, 0, sizeof(outKernel));
     if (dRadius <= 1e-4)
     {
-        FilterKernel identity = {};
-        identity.FilterLen = 1;
-        identity.FilterOffset = 0;
-        identity.Kernel[0] = FP_ONE;
-        return identity;
+        outKernel.FilterLen = 1;
+        outKernel.FilterOffset = 0;
+        outKernel.Kernel[0] = FP_ONE;
+        return;
     }
 
     // Gauss filter is symmetric, calculate the central element in kernel[0] and
@@ -830,19 +832,16 @@ FilterKernel CGaussFilter::CalculateKernel(double dRadius)
         max(1, 1 + (nFilterLen - 1) * 2);  // will be an odd number, as always
                                            // for symmetric filter kernels
 
-    FilterKernel filterKernel = {};
-    filterKernel.FilterLen = nFilterLen;
-    filterKernel.FilterOffset = (nFilterLen - 1) >> 1;  // center filter
+    outKernel.FilterLen = nFilterLen;
+    outKernel.FilterOffset = (nFilterLen - 1) >> 1;  // center filter
     int j = 0;
-    for (int i = filterKernel.FilterOffset; i >= 0; i--)
+    for (int i = outKernel.FilterOffset; i >= 0; i--)
     {
-        filterKernel.Kernel[i] = roundToInt16(kernel[j] * FP_ONE);
-        filterKernel.Kernel[filterKernel.FilterOffset + j] =
-            filterKernel.Kernel[i];
+        outKernel.Kernel[i] = roundToInt16(kernel[j] * FP_ONE);
+        outKernel.Kernel[outKernel.FilterOffset + j] = outKernel.Kernel[i];
         j++;
     }
     NormalizeFilter(
-        filterKernel.Kernel,
+        outKernel.Kernel,
         nFilterLen);  // again - because small elements have been removed
-    return filterKernel;
 }

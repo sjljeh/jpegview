@@ -324,5 +324,5 @@ private:
     FilterKernelBlock m_kernels;
 
     void CalculateKernels();
-    static FilterKernel CalculateKernel(double dRadius);
+    static void CalculateKernel(double dRadius, FilterKernel& outKernel);
 };

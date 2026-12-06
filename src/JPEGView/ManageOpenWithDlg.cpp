@@ -60,9 +60,9 @@ LRESULT CManageOpenWithDlg::OnInitDialog(UINT /*uMsg*/,
     m_edtTitle.SetLimitText(128);
     m_edtShortcut.SetLimitText(64);
 
-    std::list<CUserCommand*> openWithEntries =
+    const std::list<CUserCommand*>& openWithEntries =
         CSettingsProvider::This().OpenWithCommandList();
-    std::list<CUserCommand*>::iterator iter;
+    std::list<CUserCommand*>::const_iterator iter;
     for (iter = openWithEntries.begin(); iter != openWithEntries.end(); iter++)
     {
         LPCWSTR menuItemText = (*iter)->MenuItemText();

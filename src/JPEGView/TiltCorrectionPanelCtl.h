@@ -19,7 +19,7 @@ public:
         EProcessingFlags eProcFlags);
 
     // Gets the current trapezoid, resized to the given target size of the image
-    CTrapezoid GetCurrentTrapezoid(CSize targetSize);
+    void GetCurrentTrapezoid(CSize targetSize, CTrapezoid& outTrapezoid);
 
 private:
     virtual void StartPanel();

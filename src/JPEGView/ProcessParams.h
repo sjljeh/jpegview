@@ -156,12 +156,8 @@ public:
         Flags = flags;
     }
 
-    CRotationParams(const CRotationParams& other)
-    {
-        Rotation = other.Rotation;
-        FreeRotation = other.FreeRotation;
-        Flags = other.Flags;
-    }
+    CRotationParams(const CRotationParams& other) = default;
+    CRotationParams& operator=(const CRotationParams& other) = default;
 
     CRotationParams(const CRotationParams& other, int rotation)
     {
@@ -180,6 +176,19 @@ public:
 class CProcessParams
 {
 public:
+    CProcessParams()
+        : TargetWidth(0),
+          TargetHeight(0),
+          MonitorSize(0, 0),
+          RotationParams(0),
+          UserRotation(0),
+          Zoom(-1.0),
+          Offsets(0, 0),
+          ProcFlags(PFLAG_None),
+          AutoZoomMode(Helpers::ZM_FitToScreenNoZoom)
+    {
+    }
+
     // TargetWidth,TargetHeight is the dimension of the target output window,
     // the image is fit into this rectangle nRotation must be 0, 90, 270
     // degrees, nUserRotation will be added to it dZoom is the zoom factor

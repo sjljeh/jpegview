@@ -199,8 +199,7 @@ public:
     {
         return m_dBrightenShadowsSteepness;
     }
-    CImageProcessingParams LandscapeModeParams(
-        const CImageProcessingParams& templParams);
+    void ApplyLandscapeModeParams(CImageProcessingParams& params);
     bool LandscapeMode()
     {
         return m_bLandscapeMode;

@@ -1802,12 +1802,12 @@ bool CJPEGImage::CanReuseCachedTargetDIB(const CorrectionState& state,
     return !(state.NoLUTsApplied && !state.UseDimming && !state.LDC);
 }
 
-CJPEGImage::CorrectionState CJPEGImage::EvaluateCorrectionState(
+void CJPEGImage::EvaluateCorrectionState(
     const CImageProcessingParams& imageProcParams,
     EProcessingFlags eProcFlags,
-    bool bGeometryChanged) const
+    bool bGeometryChanged,
+    CorrectionState& state) const
 {
-    CorrectionState state;
     state.AutoContrast = GetProcessingFlag(eProcFlags, PFLAG_AutoContrast);
     state.AutoContrastOld = GetProcessingFlag(m_eProcFlags, PFLAG_AutoContrast);
     state.AutoContrastSection =
@@ -1841,7 +1841,6 @@ CJPEGImage::CorrectionState CJPEGImage::EvaluateCorrectionState(
     state.MustUse3ChannelLUT =
         state.AutoContrast || !state.NoColorCastCorrection;
     state.UseDimming = m_bShowGrid || (m_pDimRects != NULL && m_bEnableDimming);
-    return state;
 }
 
 void CJPEGImage::UpdateLDCForCorrection(
@@ -2018,8 +2017,9 @@ void* CJPEGImage::ApplyCorrectionLUTandLDC(
     bool bCanTakeOwnershipOfSourceDIB,
     bool& bParametersChanged)
 {
-    CorrectionState state =
-        EvaluateCorrectionState(imageProcParams, eProcFlags, bGeometryChanged);
+    CorrectionState state;
+    EvaluateCorrectionState(imageProcParams, eProcFlags, bGeometryChanged,
+                            state);
     bParametersChanged = state.MustReapplyLUTs || state.MustReapplyLDC;
 
     if (CanReuseCachedTargetDIB(state, pCachedTargetDIB))
