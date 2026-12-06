@@ -24,7 +24,7 @@ public:
     MESSAGE_HANDLER(WM_HSCROLL, CScrollImpl<CHelpDlg>::OnHScroll)
     MESSAGE_HANDLER(WM_MOUSEWHEEL, CScrollImpl<CHelpDlg>::OnMouseWheel)
     MESSAGE_HANDLER(WM_MOUSEHWHEEL, CScrollImpl<CHelpDlg>::OnMouseHWheel)
-    MESSAGE_HANDLER(WM_SETTINGCHANGE, CScrollImpl<CHelpDlg>::OnSettingChange)
+    MESSAGE_HANDLER(WM_SETTINGCHANGE, OnSettingChange)
     MESSAGE_HANDLER(WM_SIZE, CScrollImpl<CHelpDlg>::OnSize)
     MESSAGE_HANDLER(WM_PAINT, CScrollImpl<CHelpDlg>::OnPaint)
     MESSAGE_HANDLER(WM_KEYDOWN, OnKeyDown)
@@ -64,6 +64,10 @@ public:
                               WPARAM wParam,
                               LPARAM /*lParam*/,
                               BOOL& /*bHandled*/);
+    LRESULT OnSettingChange(UINT uMsg,
+                            WPARAM wParam,
+                            LPARAM lParam,
+                            BOOL& bHandled);
 
     void DoPaint(HDC hDC);
 

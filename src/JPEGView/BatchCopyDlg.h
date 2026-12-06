@@ -4,6 +4,7 @@
 #pragma once
 
 #include "resource.h"
+#include "DarkMode.h"
 
 class CFileList;
 class CFileDesc;
@@ -28,6 +29,7 @@ public:
     COMMAND_ID_HANDLER(IDC_RENAME, OnRename)
     NOTIFY_HANDLER(IDC_LIST_FILES, LVN_ITEMCHANGED, OnListViewItemChanged)
     NOTIFY_HANDLER(IDC_LIST_FILES, LVN_KEYDOWN, OnListViewKeyDown)
+    CHAIN_MSG_MAP_MEMBER(m_darkMode)
     END_MSG_MAP()
 
     LRESULT OnInitDialog(UINT /*uMsg*/,
@@ -92,6 +94,7 @@ private:
     int m_nNumFiles;
     CString m_strMyPictures;
     bool m_bInOnListViewItemChanged;
+    DarkMode::CDialogThemeHelper m_darkMode;
 
     int CreateItemList();
     CString GetPatternText();  // Get text of IDC_SAVE_PATTERN edit field

@@ -4,6 +4,7 @@
 #pragma once
 
 #include "resource.h"
+#include "DarkMode.h"
 
 // About dialog
 class CAboutDlg : public CDialogImpl<CAboutDlg>
@@ -20,6 +21,7 @@ public:
     COMMAND_ID_HANDLER(IDC_CLOSE, OnCloseDialog)
     COMMAND_ID_HANDLER(IDCANCEL, OnCloseDialog)
     NOTIFY_HANDLER(IDC_LICENSE, EN_LINK, OnLinkClicked)
+    CHAIN_MSG_MAP_MEMBER(m_darkMode)
     END_MSG_MAP()
 
     LRESULT OnInitDialog(UINT /*uMsg*/,
@@ -46,4 +48,5 @@ private:
     CRichEditCtrl m_richEdit;
     CStatic m_lblIcon;
     CButton m_btnClose;
+    DarkMode::CDialogThemeHelper m_darkMode;
 };

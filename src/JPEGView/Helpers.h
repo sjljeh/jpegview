@@ -90,6 +90,14 @@ enum EIniEditor
     INI_Custom
 };
 
+// Dark mode preference
+enum EDarkMode
+{
+    DM_Auto,
+    DM_Dark,
+    DM_Light
+};
+
 // Maximum and minimum allowed zoom factors for images
 const double ZoomMax =
     DBL_MAX;  // unbound the maximum zoom, previously set at 16.0 (1600%)

@@ -155,6 +155,12 @@ WindowBorderlessOnStartup=false
 ; The window mode can be changed after startup
 WindowAlwaysOnTopOnStartup=false
 
+; Windows dark mode for title bars, context menus, and dialogs
+; 'auto'  : Follow the Windows system app theme (respects high-contrast mode)
+; 'true'  : Force dark mode
+; 'false' : Force light mode
+DarkMode=auto
+
 ; -----------------------------------------------
 ; - IMAGE CONTROL PANELS
 ; -----------------------------------------------

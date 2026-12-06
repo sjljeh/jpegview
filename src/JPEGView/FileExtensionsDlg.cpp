@@ -89,6 +89,8 @@ LRESULT CFileExtensionsDlg::OnInitDialog(UINT /*uMsg*/,
 
     FillFileExtensionsList();
 
+    DarkMode::ApplyToDialog(m_hWnd);
+
     return TRUE;
 }
 

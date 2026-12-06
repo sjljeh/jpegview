@@ -4,6 +4,7 @@
 #pragma once
 
 #include "resource.h"
+#include "DarkMode.h"
 
 // Cropping rectangle dialog
 class CCropSizeDlg : public CDialogImpl<CCropSizeDlg>
@@ -19,6 +20,7 @@ public:
     MESSAGE_HANDLER(WM_CLOSE, OnClose)
     COMMAND_ID_HANDLER(IDC_BTN_CLOSE, OnCloseDialog)
     COMMAND_ID_HANDLER(IDCANCEL, OnCloseDialog)
+    CHAIN_MSG_MAP_MEMBER(m_darkMode)
     END_MSG_MAP()
 
     LRESULT OnInitDialog(UINT /*uMsg*/,
@@ -56,6 +58,7 @@ private:
     CButton m_rbImage;
     CEdit m_edtWidth;
     CEdit m_edtHeight;
+    DarkMode::CDialogThemeHelper m_darkMode;
 
     static int sm_nWidth;
     static int sm_nHeight;

@@ -473,6 +473,10 @@ public:
     {
         return m_bWindowAlwaysOnTopOnStartup;
     }
+    Helpers::EDarkMode DarkMode()
+    {
+        return m_eDarkMode;
+    }
 
     double ZoomPauseFactor()
     {
@@ -680,6 +684,7 @@ private:
     double m_zoomPauseFactor;
     bool m_bWindowBorderlessOnStartup;
     bool m_bWindowAlwaysOnTopOnStartup;
+    Helpers::EDarkMode m_eDarkMode;
 
     std::list<CUserCommand*> m_userCommands;
     std::list<CUserCommand*> m_openWithCommands;

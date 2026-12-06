@@ -86,6 +86,7 @@ public:
     MESSAGE_HANDLER(WM_TIMER, OnTimer)
     MESSAGE_HANDLER(WM_CONTEXTMENU, OnContextMenu)
     MESSAGE_HANDLER(WM_CTLCOLOREDIT, OnCtlColorEdit)
+    MESSAGE_HANDLER(WM_SETTINGCHANGE, OnSettingChange)
     MESSAGE_HANDLER(WM_IMAGE_LOAD_COMPLETED, OnImageLoadCompleted)
     MESSAGE_HANDLER(WM_DISPLAYED_FILE_CHANGED_ON_DISK,
                     OnDisplayedFileChangedOnDisk)
@@ -206,6 +207,10 @@ public:
                            WPARAM /*wParam*/,
                            LPARAM /*lParam*/,
                            BOOL& /*bHandled*/);
+    LRESULT OnSettingChange(UINT /*uMsg*/,
+                            WPARAM wParam,
+                            LPARAM lParam,
+                            BOOL& bHandled);
     LRESULT OnImageLoadCompleted(UINT /*uMsg*/,
                                  WPARAM /*wParam*/,
                                  LPARAM lParam,

@@ -119,6 +119,8 @@ LRESULT CAboutDlg::OnInitDialog(UINT /*uMsg*/,
         IMAGE_ICON, 64, 64, LR_DEFAULTCOLOR | LR_SHARED);
     m_lblIcon.SetIcon(hIconLarge);
 
+    DarkMode::ApplyToDialog(m_hWnd);
+
     return TRUE;
 }
 

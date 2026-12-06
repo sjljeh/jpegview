@@ -6,6 +6,7 @@
 #include "resource.h"
 #include "MainDlg.h"
 #include "SettingsProvider.h"
+#include "DarkMode.h"
 
 #ifdef DEBUG
 #include <dbghelp.h>
@@ -313,6 +314,8 @@ int WINAPI wWinMain(HINSTANCE hInstance,
         ULONG_PTR gdiplusToken = 0;
         Gdiplus::Status gdiplusStatus =
             Gdiplus::GdiplusStartup(&gdiplusToken, &gdiplusStartupInput, NULL);
+
+        DarkMode::Initialize(CSettingsProvider::This().DarkMode());
 
         CMainDlg dlgMain(bForceFullScreen);
 

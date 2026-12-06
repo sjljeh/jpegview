@@ -72,6 +72,8 @@ LRESULT CResizeDlg::OnInitDialog(UINT /*uMsg*/,
 
     m_dLastPercent = sm_dPercents;
 
+    DarkMode::ApplyToDialog(m_hWnd);
+
     return TRUE;
 }
 

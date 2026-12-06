@@ -73,6 +73,8 @@ LRESULT CCropSizeDlg::OnInitDialog(UINT /*uMsg*/,
     strHeight.Format(L"%d", sm_nHeight);
     m_edtHeight.SetWindowText(strHeight);
 
+    DarkMode::ApplyToDialog(m_hWnd);
+
     return TRUE;
 }
 

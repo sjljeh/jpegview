@@ -188,6 +188,8 @@ LRESULT CBatchCopyDlg::OnInitDialog(UINT /*uMsg*/,
 
     m_nNumFiles = CreateItemList();
 
+    DarkMode::ApplyToDialog(m_hWnd);
+
     return TRUE;
 }
 

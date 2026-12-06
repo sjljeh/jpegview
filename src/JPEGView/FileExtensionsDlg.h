@@ -4,6 +4,7 @@
 #pragma once
 
 #include "resource.h"
+#include "DarkMode.h"
 
 class CFileExtensionsRegistry;
 
@@ -25,6 +26,7 @@ public:
     COMMAND_ID_HANDLER(IDC_FE_CANCEL, OnCancelDialog)
     NOTIFY_HANDLER(IDC_LIST_FILES, LVN_ITEMCHANGED, OnListViewItemChanged)
     NOTIFY_HANDLER(IDC_LIST_FILES, LVN_KEYDOWN, OnListViewKeyDown)
+    CHAIN_MSG_MAP_MEMBER(m_darkMode)
     END_MSG_MAP()
 
     LRESULT OnInitDialog(UINT /*uMsg*/,
@@ -58,6 +60,7 @@ private:
     CListViewCtrl m_lvFileExtensions;
     bool m_bInOnListViewItemChanged;
     CFileExtensionsRegistry* m_pRegistry;
+    DarkMode::CDialogThemeHelper m_darkMode;
 
     void FillFileExtensionsList();
     void InsertExtension(LPCWSTR sExtension, LPCWSTR sHint);

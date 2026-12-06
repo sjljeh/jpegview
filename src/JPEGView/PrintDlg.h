@@ -6,6 +6,7 @@
 #include "resource.h"
 #include "ProcessParams.h"
 #include "PrintParameters.h"
+#include "DarkMode.h"
 
 class CJPEGImage;
 
@@ -53,6 +54,7 @@ public:
     COMMAND_ID_HANDLER(IDC_PD_RB_02, OnAlignmentButtonClicked)
     COMMAND_ID_HANDLER(IDC_PD_RB_12, OnAlignmentButtonClicked)
     COMMAND_ID_HANDLER(IDC_PD_RB_22, OnAlignmentButtonClicked)
+    CHAIN_MSG_MAP_MEMBER(m_darkMode)
     END_MSG_MAP()
 
     LRESULT OnInitDialog(UINT /*uMsg*/,
@@ -267,6 +269,7 @@ private:
 
     bool m_blockUpdate;
     bool m_lockPrinterDC;
+    DarkMode::CDialogThemeHelper m_darkMode;
 
     void SetupDataForCurrentPrinter();
     LPCWSTR* GetPaperNames(int& numberOfPapers,

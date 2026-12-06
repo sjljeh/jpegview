@@ -5,6 +5,7 @@
 
 #include "resource.h"
 #include "ImageProcessingTypes.h"
+#include "DarkMode.h"
 
 // Allows to change image size, i.e. resample the image.
 class CResizeDlg : public CDialogImpl<CResizeDlg>
@@ -22,6 +23,7 @@ public:
     COMMAND_HANDLER(IDC_RS_ED_PERCENTS, EN_CHANGE, OnPercentChanged)
     COMMAND_HANDLER(IDC_RS_ED_WIDTH, EN_CHANGE, OnWidthChanged)
     COMMAND_HANDLER(IDC_RS_ED_HEIGHT, EN_CHANGE, OnHeightChanged)
+    CHAIN_MSG_MAP_MEMBER(m_darkMode)
     END_MSG_MAP()
 
     LRESULT OnInitDialog(UINT /*uMsg*/,
@@ -82,6 +84,7 @@ private:
     EResizeFilter m_eFilter;
     bool m_blockUpdate;
     double m_dLastPercent;
+    DarkMode::CDialogThemeHelper m_darkMode;
 
     static double sm_dPercents;
     static int sm_nSelectedFilter;

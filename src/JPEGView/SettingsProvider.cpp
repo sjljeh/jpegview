@@ -144,6 +144,19 @@ static Helpers::EIniEditor ParseIniEditor(const CString& sIniEditor)
     return Helpers::INI_Custom;
 }
 
+static Helpers::EDarkMode ParseDarkMode(const CString& sDarkMode)
+{
+    if (sDarkMode.CompareNoCase(L"true") == 0)
+    {
+        return Helpers::DM_Dark;
+    }
+    if (sDarkMode.CompareNoCase(L"false") == 0)
+    {
+        return Helpers::DM_Light;
+    }
+    return Helpers::DM_Auto;
+}
+
 static Helpers::EMeasureUnits ParseMeasureUnit(const CString& sUnit)
 {
     if (sUnit.CompareNoCase(L"auto") == 0)
@@ -299,6 +312,7 @@ void CSettingsProvider::LoadDisplayAndWindowSettings()
     m_bWindowBorderlessOnStartup = GetBool(L"WindowBorderlessOnStartup", false);
     m_bWindowAlwaysOnTopOnStartup =
         GetBool(L"WindowAlwaysOnTopOnStartup", false);
+    m_eDarkMode = ParseDarkMode(GetString(L"DarkMode", L"auto"));
     m_nDisplayMonitor = GetInt(L"DisplayMonitor", -1, -1, 16);
 
     m_defaultWindowRect = GetRect(L"DefaultWindowRect", CRect(0, 0, 0, 0));

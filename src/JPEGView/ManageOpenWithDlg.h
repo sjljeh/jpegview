@@ -4,6 +4,7 @@
 #pragma once
 
 #include "resource.h"
+#include "DarkMode.h"
 
 class CUserCommand;
 
@@ -30,6 +31,7 @@ public:
                     OnListBoxSelectionChanged)
     COMMAND_HANDLER(IDC_OW_TITLE, EN_CHANGE, OnTitleChanged)
     COMMAND_HANDLER(IDC_OW_SHORTCUT, EN_CHANGE, OnShortcutChanged)
+    CHAIN_MSG_MAP_MEMBER(m_darkMode)
     END_MSG_MAP()
 
     LRESULT OnInitDialog(UINT /*uMsg*/,
@@ -96,6 +98,7 @@ private:
     CListBox m_lbMenuEntries;
 
     bool m_editMode;
+    DarkMode::CDialogThemeHelper m_darkMode;
 
     void EnterEditMode(bool addNewEntry);
     void EnableControls(BOOL enable);

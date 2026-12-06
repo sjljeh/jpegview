@@ -71,6 +71,8 @@ LRESULT CManageOpenWithDlg::OnInitDialog(UINT /*uMsg*/,
 
     EnableControls(FALSE);
 
+    DarkMode::ApplyToDialog(m_hWnd);
+
     return TRUE;
 }
 

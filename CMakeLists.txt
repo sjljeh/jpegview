@@ -125,6 +125,7 @@ set(JPEGVIEW_SOURCES
     "${JPEGVIEW_SRC_DIR}/Clipboard.cpp"
     "${JPEGVIEW_SRC_DIR}/CropCtl.cpp"
     "${JPEGVIEW_SRC_DIR}/CropSizeDlg.cpp"
+    "${JPEGVIEW_SRC_DIR}/DarkMode.cpp"
     "${JPEGVIEW_SRC_DIR}/dcraw_mod.cpp"
     "${JPEGVIEW_SRC_DIR}/DesktopWallpaper.cpp"
     "${JPEGVIEW_SRC_DIR}/DirectoryWatcher.cpp"

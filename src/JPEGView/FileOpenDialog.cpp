@@ -4,6 +4,7 @@
 #include "Helpers.h"
 #include "SettingsProvider.h"
 #include "MultiMonitorSupport.h"
+#include "DarkMode.h"
 #include "dlgs.h"
 
 bool CFileOpenDialog::m_bSized = false;
@@ -56,6 +57,7 @@ LRESULT CFileOpenDialog::OnPostInitDialog(UINT /*uMsg*/,
 {
     HWND wndParent = this->GetParent();  // real dialog is parent of us
 
+    DarkMode::ApplyToWindow(wndParent);
     SizeDialog();
 
     // Get the shell window hosting the list view of the files and send a

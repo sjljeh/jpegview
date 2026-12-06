@@ -4,6 +4,7 @@
 #include "MainDlg.h"
 #include "HelpDisplayCtl.h"
 #include "MultiMonitorSupport.h"
+#include "DarkMode.h"
 
 ///////////////////////////////////////////////////////////////////////////////////
 // Class implementation
@@ -55,6 +56,8 @@ LRESULT CHelpDlg::OnInitDialog(UINT /*uMsg*/,
     this->SetWindowText(CNLS::GetString(L"JPEGView Help"));
     CenterWindow();
 
+    DarkMode::ApplyToWindow(m_hWnd, true);
+
     return TRUE;
 }
 
@@ -96,6 +99,20 @@ LRESULT CHelpDlg::OnEraseBackground(UINT /*uMsg*/,
     // prevent erasing background
     bHandled = TRUE;
     return TRUE;
+}
+
+LRESULT CHelpDlg::OnSettingChange(UINT uMsg,
+                                  WPARAM wParam,
+                                  LPARAM lParam,
+                                  BOOL& bHandled)
+{
+    if (DarkMode::IsThemeSettingChange(wParam, lParam))
+    {
+        DarkMode::RefreshAppMode();
+        DarkMode::ApplyToWindow(m_hWnd, true);
+    }
+    return CScrollImpl<CHelpDlg>::OnSettingChange(uMsg, wParam, lParam,
+                                                  bHandled);
 }
 
 void CHelpDlg::DestroyDialog()

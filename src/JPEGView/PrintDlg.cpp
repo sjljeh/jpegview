@@ -239,6 +239,8 @@ LRESULT CPrintDlg::OnInitDialog(UINT /*uMsg*/,
     SetupDataForCurrentPrinter();
     Validate();
 
+    DarkMode::ApplyToDialog(m_hWnd);
+
     return TRUE;
 }
 

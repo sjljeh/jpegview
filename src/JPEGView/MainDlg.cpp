@@ -53,6 +53,7 @@
 #include "DirectoryWatcher.h"
 #include "DesktopWallpaper.h"
 #include "PrintImage.h"
+#include "DarkMode.h"
 
 //////////////////////////////////////////////////////////////////////////////////////////////
 // Constants
@@ -571,6 +572,8 @@ LRESULT CMainDlg::OnInitDialog(UINT /*uMsg*/,
     }
 
     this->DragAcceptFiles();
+
+    DarkMode::ApplyToWindow(m_hWnd);
 
     this->ShowWindow(bShouldMaximize ? SW_SHOWMAXIMIZED : SW_SHOW);
     this->Invalidate(FALSE);
@@ -2039,6 +2042,25 @@ LRESULT CMainDlg::OnCtlColorEdit(UINT /*uMsg*/,
     return (LRESULT)::GetStockObject(BLACK_BRUSH);
 }
 
+LRESULT CMainDlg::OnSettingChange(UINT /*uMsg*/,
+                                  WPARAM wParam,
+                                  LPARAM lParam,
+                                  BOOL& bHandled)
+{
+    if (DarkMode::IsThemeSettingChange(wParam, lParam))
+    {
+        DarkMode::RefreshAppMode();
+        DarkMode::ApplyToWindow(m_hWnd);
+        if (m_pHelpDlg != NULL && !m_pHelpDlg->IsDestroyed() &&
+            m_pHelpDlg->IsWindow())
+        {
+            DarkMode::ApplyToWindow(m_pHelpDlg->m_hWnd, true);
+        }
+    }
+    bHandled = FALSE;
+    return 0;
+}
+
 LRESULT CMainDlg::OnEraseBackground(UINT /*uMsg*/,
                                     WPARAM /*wParam*/,
                                     LPARAM /*lParam*/,
@@ -2993,6 +3015,15 @@ bool CMainDlg::ExecuteWindowModeCommand(int nCommand)
         case IDM_ALWAYS_ON_TOP:
             ToggleAlwaysOnTop();
             return true;
+        case IDM_TOGGLE_DARK_MODE:
+            DarkMode::Toggle();
+            DarkMode::ApplyToWindow(m_hWnd);
+            if (m_pHelpDlg != NULL && !m_pHelpDlg->IsDestroyed() &&
+                m_pHelpDlg->IsWindow())
+            {
+                DarkMode::ApplyToWindow(m_pHelpDlg->m_hWnd, true);
+            }
+            return true;
         case IDM_FIT_WINDOW_TO_IMAGE:
             // Note: If auto fit is on but the window size does not match the
             // image size (due to manual window resizing), restore window to
@@ -3474,7 +3505,9 @@ LONG CMainDlg::SetCurrentWindowStyle(bool bVisible)
     {
         style &= ~WS_VISIBLE;
     }
-    return this->SetWindowLongW(GWL_STYLE, style);
+    LONG prevStyle = this->SetWindowLongW(GWL_STYLE, style);
+    DarkMode::ApplyToWindow(m_hWnd);
+    return prevStyle;
 }
 
 void CMainDlg::ExploreFile()
