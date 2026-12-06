@@ -9,22 +9,85 @@
 #include "TJPEGWrapper.h"
 #include "WEBPWrapper.h"
 #include "QOIWrapper.h"
+#include <cstdint>
 #include <gdiplus.h>
 
 //////////////////////////////////////////////////////////////////////////////////////////////
 // Helpers
 //////////////////////////////////////////////////////////////////////////////////////////////
 
+static HANDLE CreateSiblingTempFile(LPCTSTR sTargetFileName, CString& sTempFileName) {
+	DWORD pid = ::GetCurrentProcessId();
+	DWORD tick = ::GetTickCount();
+	for (unsigned int attempt = 0; attempt < 100; ++attempt) {
+		sTempFileName.Format(_T("%s.%x.%u.tmp"), sTargetFileName, (unsigned int)(pid ^ tick), attempt);
+		HANDLE hFile = ::CreateFile(sTempFileName, GENERIC_WRITE, 0, NULL, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, NULL);
+		if (hFile != INVALID_HANDLE_VALUE) {
+			return hFile;
+		}
+		if (::GetLastError() != ERROR_FILE_EXISTS) {
+			break;
+		}
+	}
+	sTempFileName.Empty();
+	return INVALID_HANDLE_VALUE;
+}
+
+static bool WriteBufferAtomically(LPCTSTR sFileName, const void* pBuffer, size_t nLengthBytes) {
+	if (pBuffer == NULL || nLengthBytes == 0) {
+		return false;
+	}
+	CString sTempFileName;
+	HANDLE hFile = CreateSiblingTempFile(sFileName, sTempFileName);
+	if (hFile == INVALID_HANDLE_VALUE) {
+		return false;
+	}
+
+	bool bOk = true;
+	const uint8* pCur = (const uint8*)pBuffer;
+	size_t remaining = nLengthBytes;
+	while (remaining > 0) {
+		DWORD chunk = (remaining > 0x40000000u) ? 0x40000000u : (DWORD)remaining;
+		DWORD written = 0;
+		if (!::WriteFile(hFile, pCur, chunk, &written, NULL) || written != chunk) {
+			bOk = false;
+			break;
+		}
+		pCur += written;
+		remaining -= written;
+	}
+
+	::CloseHandle(hFile);
+
+	if (bOk) {
+		if (!::MoveFileEx(sTempFileName, sFileName, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
+			bOk = false;
+		}
+	}
+
+	if (!bOk) {
+		::DeleteFile(sTempFileName);
+	}
+	return bOk;
+}
+
 // Removes an existing comment segment (if any) and returns the new JPEG stream, NULL if no comment was found in stream
 static uint8* RemoveExistingCommentSegment(void* pJPEGStream, int& nStreamLength) {
 	uint8* pCommentSeg = (uint8*)Helpers::FindJPEGMarker(pJPEGStream, nStreamLength, 0xFE);
 	if (pCommentSeg != NULL) {
-		int nLenSegment = pCommentSeg[2] * 256 + pCommentSeg[3];
 		int nHeader = (int)(pCommentSeg - (uint8*)pJPEGStream);
-		uint8* pNewBuffer = new uint8[nStreamLength - nLenSegment];
+		if (nHeader + 4 > nStreamLength) {
+			return NULL;
+		}
+		int nLenSegment = pCommentSeg[2] * 256 + pCommentSeg[3];
+		int nTotalSegLen = nLenSegment + 2; // +2 for 0xFF 0xFE marker bytes
+		if (nLenSegment < 2 || nHeader + nTotalSegLen > nStreamLength) {
+			return NULL;
+		}
+		uint8* pNewBuffer = new uint8[nStreamLength - nTotalSegLen];
 		memcpy(pNewBuffer, pJPEGStream, nHeader);
-		memcpy(&(pNewBuffer[nHeader]), pCommentSeg + nLenSegment, nStreamLength - nHeader - nLenSegment);
-		nStreamLength = nStreamLength - nLenSegment;
+		memcpy(&(pNewBuffer[nHeader]), pCommentSeg + nTotalSegLen, nStreamLength - nHeader - nTotalSegLen);
+		nStreamLength -= nTotalSegLen;
 		return pNewBuffer;
 	}
 	return NULL;
@@ -61,7 +124,21 @@ static uint8* InsertCommentBlock(void* pJPEGStream, int& nStreamLength, LPCTSTR 
 
 	int numberOfCharsToConvert = min(MAX_COMMENT_LEN, (int)_tcslen(comment));
 	int utf8Length = ::WideCharToMultiByte(CP_UTF8, 0, comment, numberOfCharsToConvert, NULL, 0, NULL, NULL);
-	if (utf8Length == 0) {
+	if (utf8Length <= 0 || utf8Length > 65533) {
+		return NULL;
+	}
+
+	uint8* pStreamEnd = (uint8*)pJPEGStream + nStreamLength;
+	if (pFirstJPGMarker + 4 <= pStreamEnd && pFirstJPGMarker[1] == 0xE0) {
+		int nApp0Len = pFirstJPGMarker[2] * 256 + pFirstJPGMarker[3];
+		if (nApp0Len < 2 || pFirstJPGMarker + 2 + nApp0Len > pStreamEnd) {
+			return NULL;
+		}
+		pFirstJPGMarker += 2 + nApp0Len;
+	}
+
+	int nSizeToMarker = (int)(pFirstJPGMarker - (uint8*)pJPEGStream);
+	if (nSizeToMarker < 0 || nSizeToMarker > nStreamLength) {
 		return NULL;
 	}
 
@@ -69,14 +146,7 @@ static uint8* InsertCommentBlock(void* pJPEGStream, int& nStreamLength, LPCTSTR 
 	::WideCharToMultiByte(CP_UTF8, 0, comment, numberOfCharsToConvert, pBuffer, utf8Length, 0, 0);
 
 	uint8* pNewStream = new uint8[nStreamLength + utf8Length + 4]; // +4: two bytes marker, two bytes segment length
-	
-	if (pFirstJPGMarker[1] == 0xE0) {
-		int nApp0Len = pFirstJPGMarker[2] * 256 + pFirstJPGMarker[3];
-		pFirstJPGMarker += 2;
-		pFirstJPGMarker += nApp0Len;
-	}
 
-	int nSizeToMarker = (int)(pFirstJPGMarker - (uint8*)pJPEGStream);
 	memcpy(pNewStream, pJPEGStream, nSizeToMarker);
 
 	// Comment segment marker
@@ -120,10 +190,13 @@ static void* GetThumbnailDIB(CJPEGImage * pImage, CSize& sizeThumb) {
 	return pDIB24bpp;
 }
 
-static int GetJFIFBlockLength(unsigned char* pJPEGStream) {
+static int GetJFIFBlockLength(unsigned char* pJPEGStream, int nStreamLength) {
 	int nJFIFLength = 0;
-	if (pJPEGStream[2] == 0xFF && pJPEGStream[3] == 0xE0) {
-		nJFIFLength = pJPEGStream[4]*256 + pJPEGStream[5] + 2;
+	if (nStreamLength >= 6 && pJPEGStream[2] == 0xFF && pJPEGStream[3] == 0xE0) {
+		int len = pJPEGStream[4] * 256 + pJPEGStream[5] + 2;
+		if (len >= 4 && 2 + len <= nStreamLength) {
+			nJFIFLength = len;
+		}
 	}
 	return nJFIFLength;
 }
@@ -137,13 +210,8 @@ static void* CompressAndSave(LPCTSTR sFileName, CJPEGImage * pImage,
 	bool bOutOfMemory;
 	unsigned char* pTargetStream = (unsigned char*) TurboJpeg::Compress(pData, nWidth, nHeight, 
 		nJPEGStreamLen, bOutOfMemory, nQuality);
-	if (pTargetStream == NULL) {
-		return NULL;
-	}
-
-	FILE *fptr = _tfopen(sFileName, _T("wb"));
-	if (fptr == NULL) {
-		TurboJpeg::Free(pTargetStream);
+	if (pTargetStream == NULL || nJPEGStreamLen < 2) {
+		if (pTargetStream != NULL) TurboJpeg::Free(pTargetStream);
 		return NULL;
 	}
 
@@ -165,10 +233,10 @@ static void* CompressAndSave(LPCTSTR sFileName, CJPEGImage * pImage,
 			CSize sizeThumb;
 			void* pDIBThumb = GetThumbnailDIB(pImage, sizeThumb);
 			if (pDIBThumb != NULL) {
-				int nJPEGThumbStreamLen;
+				int nJPEGThumbStreamLen = 0;
 				unsigned char* pJPEGThumb = (unsigned char*) TurboJpeg::Compress(pDIBThumb, sizeThumb.cx, sizeThumb.cy, nJPEGThumbStreamLen, bOutOfMemory, 70);
 				if (pJPEGThumb != NULL) {
-					int nThumbJFIFLen = GetJFIFBlockLength(pJPEGThumb);
+					int nThumbJFIFLen = GetJFIFBlockLength(pJPEGThumb, nJPEGThumbStreamLen);
 					nEXIFBlockLenCorrection = nJPEGThumbStreamLen - nThumbJFIFLen - exifReader.GetJPEGThumbStreamLen();
 					if (nEXIFBlockLenCorrection <= cnAdditionalThumbBytes && pImage->GetEXIFDataLength() + nEXIFBlockLenCorrection < 65536) {
 						exifReader.UpdateJPEGThumbnail(pJPEGThumb + 2 + nThumbJFIFLen, nJPEGThumbStreamLen - 2 - nThumbJFIFLen, nEXIFBlockLenCorrection, sizeThumb);
@@ -181,7 +249,7 @@ static void* CompressAndSave(LPCTSTR sFileName, CJPEGImage * pImage,
 			}
 		}
 
-		int nJFIFLength = GetJFIFBlockLength(pTargetStream);
+		int nJFIFLength = GetJFIFBlockLength(pTargetStream, nJPEGStreamLen);
 		memcpy(pNewStream + 2 + pImage->GetEXIFDataLength() + nEXIFBlockLenCorrection, pTargetStream + 2 + nJFIFLength, nJPEGStreamLen - 2 - nJFIFLength);
 		TurboJpeg::Free(pTargetStream);
 		pTargetStream = pNewStream;
@@ -206,13 +274,9 @@ static void* CompressAndSave(LPCTSTR sFileName, CJPEGImage * pImage,
 		}
 	}
 
-	bool bSuccess = fwrite(pTargetStream, 1, nJPEGStreamLen, fptr) == (size_t)nJPEGStreamLen;
-	fclose(fptr);
-
-	// delete partial file if no success
+	bool bSuccess = (nJPEGStreamLen > 0) && WriteBufferAtomically(sFileName, pTargetStream, (size_t)nJPEGStreamLen);
 	if (!bSuccess) {
 		if (tjFreeNeeded) TurboJpeg::Free(pTargetStream); else delete[] pTargetStream;
-		_tunlink(sFileName);
 		return NULL;
 	}
 
@@ -222,60 +286,42 @@ static void* CompressAndSave(LPCTSTR sFileName, CJPEGImage * pImage,
 
 // pData must point to 24 bit BGR DIB
 static bool SaveWebP(LPCTSTR sFileName, void* pData, int nWidth, int nHeight, bool bUseLosslessWEBP) {
-	FILE *fptr = _tfopen(sFileName, _T("wb"));
-	if (fptr == NULL) {
-		return false;
-	}
-
 	bool bSuccess = false;
+	uint8* pOutput = NULL;
 	try {
-		uint8* pOutput;
-		size_t nSize;
+		size_t nSize = 0;
 		int nQuality = CSettingsProvider::This().WEBPSaveQuality();
 		pOutput = (uint8*)WebpReaderWriter::Compress((uint8*)pData, nWidth, nHeight, nSize, nQuality, bUseLosslessWEBP);
-		bSuccess = fwrite(pOutput, 1, nSize, fptr) == (size_t)nSize;
-		fclose(fptr);
-		WebpReaderWriter::FreeMemory(pOutput);
+		if (pOutput != NULL && nSize > 0) {
+			bSuccess = WriteBufferAtomically(sFileName, pOutput, nSize);
+		}
 	} catch(...) {
-		fclose(fptr);
+		bSuccess = false;
 	}
-
-	// delete partial file if no success
-	if (!bSuccess) {
-		_tunlink(sFileName);
-		return false;
+	if (pOutput != NULL) {
+		WebpReaderWriter::FreeMemory(pOutput);
 	}
-
-	return true;
+	return bSuccess;
 }
 
 // pData must point to 24 bit BGR DIB
 static bool SaveQOI(LPCTSTR sFileName, void* pData, int nWidth, int nHeight) {
-	FILE* fptr = _tfopen(sFileName, _T("wb"));
-	if (fptr == NULL) {
-		return false;
-	}
-
 	bool bSuccess = false;
+	uint8* pOutput = NULL;
 	try {
-		uint8* pOutput;
-		int nSize;
+		int nSize = 0;
 		pOutput = (uint8*)QoiReaderWriter::Compress((uint8*)pData, nWidth, nHeight, nSize);
-		bSuccess = fwrite(pOutput, 1, nSize, fptr) == (size_t)nSize;
-		fclose(fptr);
-		QoiReaderWriter::FreeMemory(pOutput);
+		if (pOutput != NULL && nSize > 0) {
+			bSuccess = WriteBufferAtomically(sFileName, pOutput, (size_t)nSize);
+		}
 	}
 	catch (...) {
-		fclose(fptr);
+		bSuccess = false;
 	}
-
-	// delete partial file if no success
-	if (!bSuccess) {
-		_tunlink(sFileName);
-		return false;
+	if (pOutput != NULL) {
+		QoiReaderWriter::FreeMemory(pOutput);
 	}
-
-	return true;
+	return bSuccess;
 }
 
 // Copied from MS sample
@@ -288,8 +334,13 @@ static int GetEncoderClsid(const WCHAR* format, CLSID* pClsid) {
 	  return -1;  // Failure
 
    Gdiplus::ImageCodecInfo* pImageCodecInfo = (Gdiplus::ImageCodecInfo*)(malloc(size));
+   if (pImageCodecInfo == NULL)
+	  return -1;  // Failure
 
-   Gdiplus::GetImageEncoders(num, size, pImageCodecInfo);
+   if (Gdiplus::GetImageEncoders(num, size, pImageCodecInfo) != Gdiplus::Ok) {
+	  free(pImageCodecInfo);
+	  return -1;
+   }
 
    for(UINT j = 0; j < num; ++j) {
 	  if( wcscmp(pImageCodecInfo[j].MimeType, format) == 0 ) {
@@ -333,12 +384,26 @@ static bool SaveGDIPlus(LPCTSTR sFileName, EImageFormat eFileFormat, void* pData
 		return false;
 	}
 
-	const wchar_t* sFileNameUnicode;
-	sFileNameUnicode = (const wchar_t*)sFileName;
+	// Reserve a unique sibling temp file, let GDI+ write into it, then atomically replace target
+	CString sTempFileName;
+	HANDLE hTemp = CreateSiblingTempFile(sFileName, sTempFileName);
+	if (hTemp == INVALID_HANDLE_VALUE) {
+		delete pBitmap;
+		return false;
+	}
+	::CloseHandle(hTemp);
 
-	bool bOk = pBitmap->Save(sFileNameUnicode, &encoderClsid, NULL) == Gdiplus::Ok;
-
+	bool bOk = pBitmap->Save((const wchar_t*)sTempFileName, &encoderClsid, NULL) == Gdiplus::Ok;
 	delete pBitmap;
+
+	if (bOk) {
+		if (!::MoveFileEx(sTempFileName, sFileName, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
+			bOk = false;
+		}
+	}
+	if (!bOk) {
+		::DeleteFile(sTempFileName);
+	}
 	return bOk;
 }
 
@@ -361,14 +426,22 @@ bool CSaveImage::SaveImage(LPCTSTR sFileName, CJPEGImage * pImage, const CImageP
 		pDIB32bpp = pImage->DIBPixelsLastProcessed(true);
 	}
 
-	if (pDIB32bpp == NULL) {
+	if (pDIB32bpp == NULL || imageSize.cx <= 0 || imageSize.cy <= 0) {
 		pImage->EnableDimming(true);
 		return false;
 	}
 
-	uint32 nSizeLinePadded = Helpers::DoPadding(imageSize.cx*3, 4);
-	uint32 nSizeBytes = nSizeLinePadded*imageSize.cy;
-	char* pDIB24bpp = new char[nSizeBytes];
+	size_t nSizeLinePadded = (size_t)Helpers::DoPadding(imageSize.cx * 3, 4);
+	if ((uint64_t)nSizeLinePadded * (uint64_t)imageSize.cy > (uint64_t)SIZE_MAX) {
+		pImage->EnableDimming(true);
+		return false;
+	}
+	size_t nSizeBytes = nSizeLinePadded * (size_t)imageSize.cy;
+	char* pDIB24bpp = new(std::nothrow) char[nSizeBytes];
+	if (pDIB24bpp == NULL) {
+		pImage->EnableDimming(true);
+		return false;
+	}
 	CBasicProcessing::Convert32bppTo24bppDIB(imageSize.cx, imageSize.cy, pDIB24bpp, pDIB32bpp, false);
 
 	EImageFormat eFileFormat = Helpers::GetImageFormat(sFileName);

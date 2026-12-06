@@ -4,6 +4,7 @@
 #include "Helpers.h"
 #include "DirectoryWatcher.h"
 #include "Shlwapi.h"
+#include <vector>
 
 ///////////////////////////////////////////////////////////////////////////////////
 // Helpers
@@ -106,7 +107,7 @@ bool CFileDesc::SortAscending(const CFileDesc& other) const {
 }
 
 bool CFileDesc::operator < (const CFileDesc& other) const {
-	return SortAscending(other) ^ (!sm_bSortAscending);
+	return sm_bSortAscending ? SortAscending(other) : other.SortAscending(*this);
 }
 
 
@@ -200,7 +201,8 @@ CFileList::CFileList(const CString & sInitialFile, CDirectoryWatcher & directory
 	int nPos = sInitialFile.ReverseFind(_T('\\'));
 	m_sDirectory = (nPos > 0) ? sInitialFile.Left(nPos) : _T(""); // the backslash is stripped away!
 	nPos = sInitialFile.ReverseFind(_T('.'));
-	bool bIsDirectory = (::GetFileAttributes(sInitialFile) & FILE_ATTRIBUTE_DIRECTORY) != 0;
+	DWORD dwAttrs = ::GetFileAttributes(sInitialFile);
+	bool bIsDirectory = (dwAttrs != INVALID_FILE_ATTRIBUTES) && ((dwAttrs & FILE_ATTRIBUTE_DIRECTORY) != 0);
 	CString sExtensionInitialFile = (nPos > 0) ? sInitialFile.Right(sInitialFile.GetLength()-nPos-1) : _T("");
 	sExtensionInitialFile.MakeLower();
 	bool bImageFile = !bIsDirectory && IsImageFile(sExtensionInitialFile);
@@ -315,14 +317,14 @@ bool CFileList::DriveHasRecycleBin(LPCTSTR filePath) {
 bool CFileList::DeleteFile(LPCTSTR fileNameWithPath) const {
 	if (fileNameWithPath != NULL) {
 		// append a double null character
-		TCHAR fileName[MAX_PATH + 1];
-		_tcscpy(fileName, fileNameWithPath);
-		fileName[_tcslen(fileName) + 1] = 0;
+		size_t len = _tcslen(fileNameWithPath);
+		std::vector<TCHAR> fileName(len + 2, 0);
+		memcpy(fileName.data(), fileNameWithPath, len * sizeof(TCHAR));
 
 		SHFILEOPSTRUCT fileOp{};
 		fileOp.hwnd = NULL;
 		fileOp.wFunc = FO_DELETE;
-		fileOp.pFrom = fileName;
+		fileOp.pFrom = fileName.data();
 		fileOp.pTo = NULL;
 		fileOp.fFlags = FOF_ALLOWUNDO | FOF_NOCONFIRMATION;
 		fileOp.hNameMappings = NULL;
@@ -349,7 +351,7 @@ void CFileList::ModificationTimeChanged() {
 	if (m_iter != m_fileList.end()) {
 		LPCTSTR sName = m_iter->GetName();
 		HANDLE hFile = ::CreateFile(sName, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
-		if (hFile != NULL) {
+		if (hFile != INVALID_HANDLE_VALUE) {
 			FILETIME lastModTime;
 			if (::GetFileTime(hFile, NULL, NULL, &lastModTime)) {
 				m_iter->SetModificationDate(lastModTime);
@@ -585,8 +587,8 @@ bool CFileList::CanOpenCurrentFileForReading() const
 {
 	LPCTSTR sCurrentFile = Current();
 	if (sCurrentFile != NULL && sCurrentFile[0] != 0) {
-		HANDLE hFile = ::CreateFile(Current(), GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
-		if (hFile != NULL) {
+		HANDLE hFile = ::CreateFile(sCurrentFile, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
+		if (hFile != INVALID_HANDLE_VALUE) {
 			::CloseHandle(hFile);
 			return true;
 		}
@@ -830,13 +832,12 @@ void CFileList::FindFiles() {
 }
 
 void CFileList::VerifyFiles() {
-	std::list<CFileDesc>::iterator iter;
-	for (iter = m_fileList.begin( ); iter != m_fileList.end( ); iter++ ) {
+	std::list<CFileDesc>::iterator iter = m_fileList.begin();
+	while (iter != m_fileList.end()) {
 		if (::GetFileAttributes(iter->GetName()) == INVALID_FILE_ATTRIBUTES) {
 			iter = m_fileList.erase(iter);
-			if (iter == m_fileList.end()) {
-				break;
-			}
+		} else {
+			++iter;
 		}
 	}
 }
@@ -860,11 +861,12 @@ bool CFileList::TryReadingSlideShowList(const CString & sSlideShowFile) {
 	}
 	// Try to detect if this is a UTF16 Unicode text file or a ANSI or UTF-8 coded file
 	const int NUMPROBE = 64;
-	uint8 buff[NUMPROBE];
+	uint8 buff[NUMPROBE + 1];
 	bool bUnicode = false;
 	bool bUTF8Marker = false;
 	int nSeekPos = 0;
 	int nRealProbe = (int)fread(buff, 1, NUMPROBE, fptr);
+	buff[nRealProbe] = 0;
 	if (nRealProbe < 16) {
 		// file is too short for a good guess
 		bUnicode = false;
@@ -897,7 +899,12 @@ bool CFileList::TryReadingSlideShowList(const CString & sSlideShowFile) {
 		if ((fptr = _tfopen(sSlideShowFile,_T("r, ccs=UTF-8"))) == NULL) {
 			return false;
 		}
-		nSeekPos = bIsUTF8EncodedXML ? max(0, (int)(strchr((char*)buff, '<') - (char*)buff)) : 3;
+		if (bIsUTF8EncodedXML) {
+			const char* pLt = strchr((char*)buff, '<');
+			nSeekPos = (pLt != NULL) ? (int)(pLt - (char*)buff) : 0;
+		} else {
+			nSeekPos = 3;
+		}
 		bUnicode = true;
 	}
 
@@ -919,7 +926,7 @@ bool CFileList::TryReadingSlideShowList(const CString & sSlideShowFile) {
 		if (bUnicode) {
 			wchar_t* pRunning = wideFileBuff;
 			bool bIsNull = false;
-			while (*pRunning != L'\n' && nNumChars < LINE_BUFF_SIZE && nTotalChars < nRealFileSizeChars) {
+			while (nTotalChars < nRealFileSizeChars && *pRunning != L'\n' && nNumChars < LINE_BUFF_SIZE) {
 				if (*pRunning == 0) {
 					bIsNull = true;
 				}
@@ -934,7 +941,7 @@ bool CFileList::TryReadingSlideShowList(const CString & sSlideShowFile) {
 		} else {
 			char* pRunning = fileBuff;
 			bool bIsNull = false;
-			while (*pRunning != '\n' && nNumChars < LINE_BUFF_SIZE && nTotalChars < nRealFileSizeChars) {
+			while (nTotalChars < nRealFileSizeChars && *pRunning != '\n' && nNumChars < LINE_BUFF_SIZE) {
 				if (*pRunning == 0) {
 					bIsNull = true;
 				}
@@ -981,7 +988,7 @@ bool CFileList::TryReadingSlideShowList(const CString & sSlideShowFile) {
 		if (pStart != NULL) {
 			// extract file name and add to list of files to show
 			TCHAR* pEnd = pStart;
-			while (*pEnd != _T('\r') && *pEnd != _T('\n') && *pEnd != _T('"') && *pEnd != _T('<')) {
+			while (*pEnd != 0 && *pEnd != _T('\r') && *pEnd != _T('\n') && *pEnd != _T('"') && *pEnd != _T('<')) {
 				pEnd++;
 			}
 			*pEnd = 0;

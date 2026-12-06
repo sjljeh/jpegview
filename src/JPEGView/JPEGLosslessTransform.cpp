@@ -38,6 +38,9 @@ static CJPEGLosslessTransform::EResult _DoTransformation(LPCTSTR sInputFile, LPC
 	CJPEGLosslessTransform::EResult eResult = CJPEGLosslessTransform::Success;
 
 	tjhandle hTransform = tj3Init(TJINIT_TRANSFORM);
+	if (hTransform == NULL) {
+		return CJPEGLosslessTransform::TransformationFailed;
+	}
 
 	unsigned int nNumBytesInput;
 	unsigned char* pInputJPEGBytes = _ReadFile(sInputFile, nNumBytesInput);
@@ -98,43 +101,60 @@ static unsigned char* _ReadFile(LPCTSTR sFileName, unsigned int & nLengthBytes) 
 	return NULL;
 }
 
+static HANDLE _CreateSiblingTempFile(LPCTSTR sTargetFileName, CString& sTempFileName) {
+	DWORD pid = ::GetCurrentProcessId();
+	DWORD tick = ::GetTickCount();
+	for (unsigned int attempt = 0; attempt < 100; ++attempt) {
+		sTempFileName.Format(_T("%s.%x.%u.tmp"), sTargetFileName, (unsigned int)(pid ^ tick), attempt);
+		HANDLE hFile = ::CreateFile(sTempFileName, GENERIC_WRITE, 0, NULL, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, NULL);
+		if (hFile != INVALID_HANDLE_VALUE) {
+			return hFile;
+		}
+		if (::GetLastError() != ERROR_FILE_EXISTS) {
+			break;
+		}
+	}
+	sTempFileName.Empty();
+	return INVALID_HANDLE_VALUE;
+}
+
 static bool _WriteFile(LPCTSTR sFileName, unsigned char* pBuffer, unsigned int nLengthBytes) {
-	LPCTSTR sTempEnding = _T("");
-	FILETIME lastWriteTime;
-	bool bRestoreWriteTime = false;
-	HANDLE hFile = ::CreateFile(sFileName, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
-	if (hFile != INVALID_HANDLE_VALUE) {
-		bRestoreWriteTime = ::GetFileTime(hFile, NULL, NULL, &lastWriteTime);
-		::CloseHandle(hFile);
-		sTempEnding = _T(".tmp");
+	if (pBuffer == NULL || nLengthBytes == 0) {
+		return false;
 	}
 
-	// For security reasons, we never write to an existing file. So generate a tmp file if the file already exists.
-	// If all writing succeeds, the existing file is finally replaced by the temporary one.
-	CString sNewFileName = CString(sFileName) + sTempEnding;
-	hFile = ::CreateFile(sNewFileName, GENERIC_WRITE, FILE_SHARE_WRITE, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+	FILETIME lastWriteTime{};
+	bool bRestoreWriteTime = false;
+	HANDLE hExisting = ::CreateFile(sFileName, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, OPEN_EXISTING, 0, NULL);
+	if (hExisting != INVALID_HANDLE_VALUE) {
+		bRestoreWriteTime = (::GetFileTime(hExisting, NULL, NULL, &lastWriteTime) != FALSE);
+		::CloseHandle(hExisting);
+	}
+
+	// Write to a unique sibling temporary file in the same directory, then atomically replace the target.
+	CString sTempFileName;
+	HANDLE hFile = _CreateSiblingTempFile(sFileName, sTempFileName);
 	if (hFile == INVALID_HANDLE_VALUE) {
 		return false;
 	}
 
-	unsigned int nNumBytesWritten;
-	bool bOk = ::WriteFile(hFile, pBuffer, nLengthBytes, (LPDWORD) &nNumBytesWritten, NULL) && nNumBytesWritten == nLengthBytes;
-	
+	DWORD nNumBytesWritten = 0;
+	bool bOk = (::WriteFile(hFile, pBuffer, nLengthBytes, &nNumBytesWritten, NULL) != FALSE) && (nNumBytesWritten == nLengthBytes);
+
 	if (bOk && bRestoreWriteTime) {
 		::SetFileTime(hFile, NULL, NULL, &lastWriteTime);
 	}
 
 	::CloseHandle(hFile);
 
-	// If the file was written to a temporary file and it succeeded, replace now the existing file with the temporary
-	if (bOk && sTempEnding[0] != 0) {
-		bOk = ::DeleteFile(sFileName);
-		if (bOk) {
-			bOk = ::MoveFile(sNewFileName, sFileName);
+	if (bOk) {
+		if (!::MoveFileEx(sTempFileName, sFileName, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
+			bOk = false;
 		}
-	} else if (!bOk) {
-		// new file is only partly written or not at all, make sure it is deleted
-		::DeleteFile(sNewFileName);
+	}
+
+	if (!bOk) {
+		::DeleteFile(sTempFileName);
 	}
 
 	return bOk;

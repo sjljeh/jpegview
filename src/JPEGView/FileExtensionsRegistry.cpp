@@ -29,13 +29,18 @@ private:
 // Gets a string value from the registry, given an open key and the name of the string value to get.
 // If the name is NULL, the default value for the key is returned.
 static bool GetRegistryStringValue(HKEY key, LPCTSTR name, CString & outValue) {
-	DWORD type;
+	DWORD type = 0;
 	const int buffsize = 512;
-	TCHAR buff[buffsize];
+	TCHAR buff[buffsize + 1];
 	DWORD size = buffsize * sizeof(TCHAR);
-	bool bOk = RegQueryValueEx(key, name, NULL, &type, (LPBYTE)&buff, &size) == ERROR_SUCCESS;
+	bool bOk = RegQueryValueEx(key, name, NULL, &type, (LPBYTE)buff, &size) == ERROR_SUCCESS;
 	bOk = bOk && (type == REG_SZ || type == REG_EXPAND_SZ);
-	if (bOk) outValue = buff;
+	if (bOk) {
+		size_t charsRead = size / sizeof(TCHAR);
+		if (charsRead > buffsize) charsRead = buffsize;
+		buff[charsRead] = 0;
+		outValue = buff;
+	}
 	return bOk;
 }
 
@@ -271,7 +276,7 @@ static RegResult RegisterExtension(LPCTSTR sExtension, bool bNewRegistryFormat, 
 		return Reg_ErrorProtectedByHash;
 	}
 
-	HKEY key;
+	HKEY key = NULL;
 	bool bCanWriteKey = (RegCreateKeyEx(HKEY_CURRENT_USER, sRegKeyPathForExtension, 0, NULL, 0, KEY_WRITE | KEY_READ, NULL, &key, NULL) == ERROR_SUCCESS);
 	if (!bCanWriteKey) {
 		if (ExistsKey(sRegKeyPathForExtension)) {
@@ -284,12 +289,13 @@ static RegResult RegisterExtension(LPCTSTR sExtension, bool bNewRegistryFormat, 
 			if (result != Reg_Success) {
 				return result;
 			}
+			bCanWriteKey = (RegCreateKeyEx(HKEY_CURRENT_USER, sRegKeyPathForExtension, 0, NULL, 0, KEY_WRITE | KEY_READ, NULL, &key, NULL) == ERROR_SUCCESS);
 		} else {
 			return Reg_ErrorWriteKey;
 		}
 	}
 
-	if (RegCreateKeyEx(HKEY_CURRENT_USER, sRegKeyPathForExtension, 0, NULL, 0, KEY_WRITE | KEY_READ, NULL, &key, NULL) == ERROR_SUCCESS) {
+	if (bCanWriteKey) {
 		auto_hkey autoKey(key);
 		LPCTSTR sKeyName = bNewRegistryFormat ? _T("Progid") : _T("Application");
 		CString value;
@@ -329,7 +335,7 @@ static RegResult UnregisterExtension(LPCTSTR sExtension, bool bNewRegistryFormat
 		return Reg_ErrorProtectedByHash;
 	}
 
-	HKEY key;
+	HKEY key = NULL;
 	bool bCanWriteKey = (RegOpenKeyEx(HKEY_CURRENT_USER, sRegKeyPathForExtension, 0, DELETE | KEY_WRITE | KEY_READ, &key) == ERROR_SUCCESS);
 	if (!bCanWriteKey) {
 		if (ExistsKey(sRegKeyPathForExtension)) {
@@ -342,12 +348,14 @@ static RegResult UnregisterExtension(LPCTSTR sExtension, bool bNewRegistryFormat
 			if (result != Reg_Success) {
 				return result;
 			}
+			bCanWriteKey = (RegOpenKeyEx(HKEY_CURRENT_USER, sRegKeyPathForExtension, 0, DELETE | KEY_WRITE | KEY_READ, &key) == ERROR_SUCCESS);
 		} else {
 			return Reg_ErrorWriteKey;
 		}
 	}
 
-	if (RegOpenKeyEx(HKEY_CURRENT_USER, sRegKeyPathForExtension, 0, DELETE | KEY_WRITE | KEY_READ, &key) == ERROR_SUCCESS) {
+	if (bCanWriteKey) {
+		auto_hkey autoKey(key);
 		LPCTSTR sKeyName = bNewRegistryFormat ? _T("Progid") : _T("Application");
 		bool bOk = RegDeleteValue(key, sKeyName) == ERROR_SUCCESS;
 		if (bOk) {
@@ -359,7 +367,6 @@ static RegResult UnregisterExtension(LPCTSTR sExtension, bool bNewRegistryFormat
 				}
 			}
 		}
-		RegCloseKey(key);
 		return bOk ? Reg_Success : Reg_ErrorWriteKey;
 	}
 	return Reg_ErrorWriteKey;
@@ -379,8 +386,8 @@ static RegResult ResetPermissionsForRegistryKey(LPCTSTR subKeyRelativeToHKCU)
 	auto_hkey autoKey(hKey);
 
 	const int MAX_SIZE_SEC_DESC = 1024;
-	SECURITY_DESCRIPTOR* pExistingSecDesc = (SECURITY_DESCRIPTOR*)new char[MAX_SIZE_SEC_DESC];
-	std::unique_ptr<char> auto_ptr_sec_desc((char*)pExistingSecDesc);
+	std::unique_ptr<char[]> auto_ptr_sec_desc(new char[MAX_SIZE_SEC_DESC]);
+	SECURITY_DESCRIPTOR* pExistingSecDesc = (SECURITY_DESCRIPTOR*)auto_ptr_sec_desc.get();
 
 	// Get the existing DACL of the registry key
 	DWORD sizeDecDesc = MAX_SIZE_SEC_DESC;
@@ -594,14 +601,13 @@ void CFileExtensionsRegistrationWindows8::LaunchApplicationAssociationDialog() {
 
 	IApplicationAssociationRegistrationUI_ *applicationAssociationRegistrationUI = NULL;
 
-	::CoCreateInstance(CLSID_ApplicationAssociationRegistrationUI_,
+	HRESULT hr = ::CoCreateInstance(CLSID_ApplicationAssociationRegistrationUI_,
 		NULL,
 		CLSCTX_INPROC_SERVER,
 		__uuidof(IApplicationAssociationRegistrationUI_),
 		(LPVOID*)&applicationAssociationRegistrationUI);
 
-	if (applicationAssociationRegistrationUI) {
-		applicationAssociationRegistrationUI->AddRef();
+	if (SUCCEEDED(hr) && applicationAssociationRegistrationUI != NULL) {
 		applicationAssociationRegistrationUI->LaunchAdvancedAssociationUI(L"JPEGView");
 		applicationAssociationRegistrationUI->Release();
 	}

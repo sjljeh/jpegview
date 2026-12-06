@@ -12,6 +12,12 @@ static void AddFlagText(CString& sText, LPCTSTR sFlagText, bool bFlag) {
 	sText += _T('\n');
 }
 
+static void AddFloatParamText(CString& sText, LPCTSTR sLabel, double dValue) {
+	CString sLine;
+	sLine.Format(_T("%s: %.2f\n"), sLabel, dValue);
+	sText += sLine;
+}
+
 // Creates a font from the INI file description:
 // "Font face" fontSizePoints [bold]
 // Returns NULL if default font shall be used
@@ -108,14 +114,14 @@ namespace HelpersGUI {
 	}
 
 	HFONT CreateBoldFontOfSelectedFont(CDC & dc) {
-		TCHAR buff[LF_FACESIZE];
+		TCHAR buff[LF_FACESIZE] = {};
 		if (::GetTextFace(dc, LF_FACESIZE, buff) != 0) {
-			TEXTMETRIC textMetrics;
+			TEXTMETRIC textMetrics{};
 			::GetTextMetrics(dc, &textMetrics);
 			LOGFONT logFont{};
 			logFont.lfHeight = textMetrics.tmHeight;
 			logFont.lfWeight = FW_BOLD;
-			_tcsncpy_s(logFont.lfFaceName, LF_FACESIZE, buff, LF_FACESIZE);  
+			_tcsncpy_s(logFont.lfFaceName, LF_FACESIZE, buff, _TRUNCATE);
 			return ::CreateFontIndirect(&logFont);
 		}
 		return NULL;
@@ -150,7 +156,7 @@ namespace HelpersGUI {
 		int nMenuItemCount = ::GetMenuItemCount(hMenu);
 		for (int i = 0; i < nMenuItemCount; i++) {
 			const int TEXT_BUFF_LEN = 128;
-			TCHAR menuText[TEXT_BUFF_LEN];
+			TCHAR menuText[TEXT_BUFF_LEN] = {};
 			::GetMenuString(hMenu, i, (LPTSTR)&menuText, TEXT_BUFF_LEN, MF_BYPOSITION);
 			menuText[TEXT_BUFF_LEN-1] = 0;
 			TCHAR* pTab = _tcschr(menuText, _T('\t'));
@@ -170,17 +176,18 @@ namespace HelpersGUI {
 					if (pTab[0] == _T('0') && pTab[1] == _T('x')) {
 						// These hexadecimal mappings force to use the shortcut for the given command id
 						// instead of the shortcut of the menu item command id.
-						int nCommand;
-						_stscanf(pTab, _T("%x"), &nCommand);
-						if (nCommand == 0xFFFF) {
-							// Exit JPEGView is special
-							CString shortCutExit = pKeyMap->GetKeyStringForCommand(0xFF);
-							if (shortCutExit.IsEmpty()) {
-								shortCutExit = pKeyMap->GetKeyStringForCommand(IDM_EXIT);
+						int nCommand = 0;
+						if (pKeyMap != NULL && _stscanf(pTab, _T("%x"), &nCommand) == 1) {
+							if (nCommand == 0xFFFF) {
+								// Exit JPEGView is special
+								CString shortCutExit = pKeyMap->GetKeyStringForCommand(0xFF);
+								if (shortCutExit.IsEmpty()) {
+									shortCutExit = pKeyMap->GetKeyStringForCommand(IDM_EXIT);
+								}
+								sNewMenuText += shortCutExit;
+							} else {
+								sNewMenuText += pKeyMap->GetKeyStringForCommand(nCommand);
 							}
-							sNewMenuText += shortCutExit;
-						} else {
-							sNewMenuText += pKeyMap->GetKeyStringForCommand(nCommand);
 						}
 					} else {
 						// if the text after the \t is not a hex code, append it translated
@@ -267,31 +274,19 @@ namespace HelpersGUI {
 		bool bShowNavPanel, bool bShowFileName, bool bShowFileInfo,
 		Helpers::ETransitionEffect eSlideShowTransitionEffect) {
 
-		const int BUFF_SIZE = 256;
-		TCHAR buff[BUFF_SIZE];
 		CString sText = CString(CNLS::GetString(_T("Do you really want to save the following parameters as default to the INI file"))) + _T('\n') +
 			Helpers::JPEGViewAppDataPath() + CSettingsProvider::This().GetINIFileTitle() + _T(" ?\n\n");
-		_stprintf_s(buff, BUFF_SIZE, CString(CNLS::GetString(_T("Contrast"))) + _T(": %.2f\n"), procParams.Contrast);
-		sText += buff;
-		_stprintf_s(buff, BUFF_SIZE, CString(CNLS::GetString(_T("Brightness"))) + _T(": %.2f\n"), procParams.Gamma);
-		sText += buff;
-		_stprintf_s(buff, BUFF_SIZE, CString(CNLS::GetString(_T("Saturation"))) + _T(": %.2f\n"), procParams.Saturation);
-		sText += buff;
-		_stprintf_s(buff, BUFF_SIZE, CString(CNLS::GetString(_T("Sharpen"))) + _T(": %.2f\n"), procParams.Sharpen);
-		sText += buff;
-		_stprintf_s(buff, BUFF_SIZE, CString(CNLS::GetString(_T("Cyan-Red"))) + _T(": %.2f\n"), procParams.CyanRed);
-		sText += buff;
-		_stprintf_s(buff, BUFF_SIZE, CString(CNLS::GetString(_T("Magenta-Green"))) + _T(": %.2f\n"), procParams.MagentaGreen);
-		sText += buff;
-		_stprintf_s(buff, BUFF_SIZE, CString(CNLS::GetString(_T("Yellow-Blue"))) + _T(": %.2f\n"), procParams.YellowBlue);
-		sText += buff;
+		AddFloatParamText(sText, CNLS::GetString(_T("Contrast")), procParams.Contrast);
+		AddFloatParamText(sText, CNLS::GetString(_T("Brightness")), procParams.Gamma);
+		AddFloatParamText(sText, CNLS::GetString(_T("Saturation")), procParams.Saturation);
+		AddFloatParamText(sText, CNLS::GetString(_T("Sharpen")), procParams.Sharpen);
+		AddFloatParamText(sText, CNLS::GetString(_T("Cyan-Red")), procParams.CyanRed);
+		AddFloatParamText(sText, CNLS::GetString(_T("Magenta-Green")), procParams.MagentaGreen);
+		AddFloatParamText(sText, CNLS::GetString(_T("Yellow-Blue")), procParams.YellowBlue);
 		if (GetProcessingFlag(eProcFlags, PFLAG_LDC)) {
-			_stprintf_s(buff, BUFF_SIZE, CString(CNLS::GetString(_T("Lighten Shadows"))) + _T(": %.2f\n"), procParams.LightenShadows);
-			sText += buff;
-			_stprintf_s(buff, BUFF_SIZE, CString(CNLS::GetString(_T("Darken Highlights"))) + _T(": %.2f\n"), procParams.DarkenHighlights);
-			sText += buff;
-			_stprintf_s(buff, BUFF_SIZE, CString(CNLS::GetString(_T("Deep Shadows"))) + _T(": %.2f\n"), procParams.LightenShadowSteepness);
-			sText += buff;
+			AddFloatParamText(sText, CNLS::GetString(_T("Lighten Shadows")), procParams.LightenShadows);
+			AddFloatParamText(sText, CNLS::GetString(_T("Darken Highlights")), procParams.DarkenHighlights);
+			AddFloatParamText(sText, CNLS::GetString(_T("Deep Shadows")), procParams.LightenShadowSteepness);
 		}
 		AddFlagText(sText, CNLS::GetString(_T("Auto contrast and color correction")) + CString(_T(": ")), GetProcessingFlag(eProcFlags, PFLAG_AutoContrast));
 		AddFlagText(sText, CNLS::GetString(_T("Local density correction")) + CString(_T(": ")), GetProcessingFlag(eProcFlags, PFLAG_LDC));
@@ -397,34 +392,39 @@ namespace HelpersGUI {
 	}
 
 	void DrawImageLoadErrorText(CDC& dc, const CRect& clientRect, LPCTSTR sFailedFileName, int nFileLoadError, int nLoadErrorDetail) {
-		bool bOutOfMemory = nLoadErrorDetail & FileLoad_OutOfMemory;
-		bool bExceptionError = nLoadErrorDetail & FileLoad_ExceptionError;
+		bool bOutOfMemory = (nLoadErrorDetail & FileLoad_OutOfMemory) != 0;
+		bool bExceptionError = (nLoadErrorDetail & FileLoad_ExceptionError) != 0;
+		LPCTSTR sFileNameSafe = (sFailedFileName != NULL) ? sFailedFileName : _T("");
 
-		const int BUF_LEN = 512;
-		TCHAR buff[BUF_LEN];
-		buff[0] = 0;
+		CString sText;
 		CRect rectText(0, clientRect.Height()/2 - HelpersGUI::ScaleToScreen(40), clientRect.Width(), clientRect.Height());
 		switch (nFileLoadError) {
 			case FileLoad_PasteFromClipboardFailed:
-				_tcsncpy_s(buff, BUF_LEN, CNLS::GetString(_T("Pasting image from clipboard failed!")), BUF_LEN);
+				sText = CNLS::GetString(_T("Pasting image from clipboard failed!"));
 				break;
 			case FileLoad_LoadError:
-				_stprintf_s(buff, BUF_LEN, CNLS::GetString(_T("The file '%s' could not be read!")), sFailedFileName);
+				sText = CNLS::GetString(_T("The file '%s' could not be read!"));
+				sText.Replace(_T("%s"), sFileNameSafe);
 				break;
 			case FileLoad_SlideShowListInvalid:
-				_stprintf_s(buff, BUF_LEN, CNLS::GetString(_T("The file '%s' does not contain a list of file names!")), sFailedFileName);
+				sText = CNLS::GetString(_T("The file '%s' does not contain a list of file names!"));
+				sText.Replace(_T("%s"), sFileNameSafe);
 				break;
 			case FileLoad_NoFilesInDirectory:
-				_stprintf_s(buff, BUF_LEN, CString(CNLS::GetString(_T("The directory '%s' does not contain any image files!")))  + _T('\n') +
-					CNLS::GetString(_T("Press any key to search the subdirectories for image files.")), sFailedFileName);
+				sText = CNLS::GetString(_T("The directory '%s' does not contain any image files!"));
+				sText.Replace(_T("%s"), sFileNameSafe);
+				sText += _T('\n');
+				sText += CNLS::GetString(_T("Press any key to search the subdirectories for image files."));
 				break;
 			default:
 				return;
 		}
 		if (bOutOfMemory) {
-			_tcscat_s(buff, BUF_LEN, _T("\n"));
-			_tcscat_s(buff, BUF_LEN, CString(CNLS::GetString(_T("Reason:"))) + _T(" ") + CNLS::GetString(_T("Not enough memory available")));
-		} else if (nFileLoadError == FileLoad_LoadError) {
+			sText += _T("\n");
+			sText += CNLS::GetString(_T("Reason:"));
+			sText += _T(" ");
+			sText += CNLS::GetString(_T("Not enough memory available"));
+		} else if (nFileLoadError == FileLoad_LoadError && sFailedFileName != NULL) {
 			LPCTSTR sEnding = _tcsrchr(sFailedFileName, _T('.'));
 			if (sEnding != NULL) {
 				sEnding += 1;
@@ -434,13 +434,13 @@ namespace HelpersGUI {
 					_tcsicmp(sEnding, _T("AVIF")) == 0) {
 
 					if (bExceptionError) {
-						_tcscat_s(buff, BUF_LEN, _T("\n"));
-						_tcscat_s(buff, BUF_LEN, CNLS::GetString(_T("Decoding this format requires the Microsoft Visual C++ Redistributable.")));
+						sText += _T("\n");
+						sText += CNLS::GetString(_T("Decoding this format requires the Microsoft Visual C++ Redistributable."));
 					}
 				}
 			}
 		}
-		dc.DrawText(buff, -1, &rectText, DT_CENTER | DT_WORDBREAK | DT_NOPREFIX);
+		dc.DrawText(sText, -1, &rectText, DT_CENTER | DT_WORDBREAK | DT_NOPREFIX);
 	}
 
 	CJPEGLosslessTransform::ETransformation CommandIdToLosslessTransformation(int nCommandId) {

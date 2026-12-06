@@ -28,6 +28,7 @@ enum EFileError {
 };
 
 static void HandleErrorAndCloseHandle(EFileError eError, LPCTSTR sParamDBName, HANDLE hFile) {
+	DWORD lastError = ::GetLastError();
 	CString sError;
 	bool bLastError = false;
 	switch (eError) {
@@ -61,29 +62,30 @@ static void HandleErrorAndCloseHandle(EFileError eError, LPCTSTR sParamDBName, H
 			break;
 	}
 	if (bLastError) {
-		DWORD lastError = ::GetLastError();
 		LPTSTR lpMsgBuf = NULL;
-		::FormatMessage(FORMAT_MESSAGE_ALLOCATE_BUFFER | FORMAT_MESSAGE_FROM_SYSTEM, NULL, lastError,
-			MAKELANGID(LANG_NEUTRAL, SUBLANG_DEFAULT), (LPTSTR) &lpMsgBuf, 0, NULL);
-		sError += _T("\n");
-		sError += CNLS::GetString(_T("Reason:")); sError += _T(" ");
-		sError += lpMsgBuf;
-		LocalFree(lpMsgBuf);
+		DWORD nChars = ::FormatMessage(FORMAT_MESSAGE_ALLOCATE_BUFFER | FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_IGNORE_INSERTS,
+			NULL, lastError, MAKELANGID(LANG_NEUTRAL, SUBLANG_DEFAULT), (LPTSTR) &lpMsgBuf, 0, NULL);
+		if (nChars > 0 && lpMsgBuf != NULL) {
+			sError += _T("\n");
+			sError += CNLS::GetString(_T("Reason:")); sError += _T(" ");
+			sError += lpMsgBuf;
+			::LocalFree(lpMsgBuf);
+		}
 	}
 
 	::MessageBox(NULL, sError, CNLS::GetString(_T("Parameter DB error")), MB_OK | MB_ICONSTOP);
 
-	if (hFile != 0) {
+	if (hFile != NULL && hFile != INVALID_HANDLE_VALUE) {
 		::CloseHandle(hFile);
 	}
 }
 
 // check the header of the parameter DB file
 static bool CheckHeader(HANDLE hFile, uint32 & nVersion) {
-	DWORD numRead;
-	ParameterDBHeader header;
-	::ReadFile(hFile, &header, sizeof(ParameterDBHeader), &numRead, NULL);
-	bool bHeaderOk = numRead == sizeof(ParameterDBHeader);
+	DWORD numRead = 0;
+	ParameterDBHeader header{};
+	BOOL bReadOk = ::ReadFile(hFile, &header, sizeof(ParameterDBHeader), &numRead, NULL);
+	bool bHeaderOk = bReadOk && numRead == sizeof(ParameterDBHeader);
 	if (bHeaderOk) {
 		bHeaderOk = (header.nZero1 == 0 && header.nZero2 == 0 && 
 			header.nMagic1 == MAGIC_HEADER_1 && header.nMagic2 == MAGIC_HEADER_2);
@@ -326,13 +328,9 @@ bool CParameterDBEntry::HasZoomOffsetStored() const {
 // CParameterDB
 /////////////////////////////////////////////////////////////////////////////////////////////
 
-CParameterDB* CParameterDB::sm_instance = NULL;
-
 CParameterDB& CParameterDB::This() {
-	if (sm_instance == NULL) {
-		sm_instance = new CParameterDB();
-	}
-	return *sm_instance;
+	static CParameterDB* pInstance = new CParameterDB();
+	return *pInstance;
 }
 
 CString CParameterDB::GetParamDBName() {
@@ -387,13 +385,21 @@ bool CParameterDB::AddEntry(const CParameterDBEntry& newEntry) {
 
 	int nIndex = -1;
 	CParameterDBEntry* pNewEntry = FindEntryInternal(newEntry.GetHash(), nIndex);
-	if (pNewEntry == NULL) {
+	bool bExisting = (pNewEntry != NULL);
+	CParameterDBEntry previousEntry;
+	if (bExisting) {
+		previousEntry = *pNewEntry;
+	} else {
 		pNewEntry = AllocateNewEntry(nIndex);
 	}
 	*pNewEntry = newEntry;
 	if (!SaveToFile(nIndex, *pNewEntry)) {
-		// restore...
-		pNewEntry->SetHash(0);
+		// restore previous state
+		if (bExisting) {
+			*pNewEntry = previousEntry;
+		} else {
+			pNewEntry->SetHash(0);
+		}
 		return false;
 	}
 	m_LRUHash = pNewEntry->GetHash();
@@ -436,6 +442,9 @@ bool CParameterDB::MergeParamDB(LPCTSTR sParamDBName) {
 		}
 	}
 
+	delete[] pBlock->Block;
+	delete pBlock;
+
 	CParameterDBEntry dummy;
 	return SaveToFile(-1, dummy); // this saves all entries
 }
@@ -445,17 +454,23 @@ void CParameterDB::BackupParamDB(HWND hWnd) {
 			OFN_EXPLORER | OFN_ENABLESIZING | OFN_HIDEREADONLY | OFN_NOREADONLYRETURN,
 			Helpers::CReplacePipe(CString(_T("Param DB (*.db)|*.db|")) +
 			CNLS::GetString(_T("All Files")) + _T("|*.*|")), hWnd);
-	TCHAR buff[MAX_PATH];
-	::SHGetFolderPath(NULL, CSIDL_PERSONAL, NULL, SHGFP_TYPE_CURRENT, buff);
-	fileDlg.m_ofn.lpstrInitialDir = buff;
+	TCHAR buff[MAX_PATH] = {};
+	if (SUCCEEDED(::SHGetFolderPath(NULL, CSIDL_PERSONAL, NULL, SHGFP_TYPE_CURRENT, buff))) {
+		fileDlg.m_ofn.lpstrInitialDir = buff;
+	}
 	if (IDOK == fileDlg.DoModal(hWnd)) {
 		if (!::CopyFile(GetParamDBName(), fileDlg.m_szFileName, TRUE)) {
+			DWORD lastError = ::GetLastError();
 			LPTSTR lpMsgBuf = NULL;
-			::FormatMessage(FORMAT_MESSAGE_ALLOCATE_BUFFER | FORMAT_MESSAGE_FROM_SYSTEM, NULL, ::GetLastError(),
-				MAKELANGID(LANG_NEUTRAL, SUBLANG_DEFAULT), (LPTSTR) &lpMsgBuf, 0, NULL);
-			CString sMsg; sMsg.Format(CNLS::GetString(_T("Copying parameter DB to file '%s' failed. Reason: %s")), fileDlg.m_szFileName, lpMsgBuf);
+			DWORD nChars = ::FormatMessage(FORMAT_MESSAGE_ALLOCATE_BUFFER | FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_IGNORE_INSERTS,
+				NULL, lastError, MAKELANGID(LANG_NEUTRAL, SUBLANG_DEFAULT), (LPTSTR) &lpMsgBuf, 0, NULL);
+			CString sMsg;
+			sMsg.Format(CNLS::GetString(_T("Copying parameter DB to file '%s' failed. Reason: %s")),
+				fileDlg.m_szFileName, (nChars > 0 && lpMsgBuf != NULL) ? lpMsgBuf : _T(""));
 			::MessageBox(hWnd, sMsg, _T("JPEGView"), MB_OK | MB_ICONERROR);
-			::LocalFree(lpMsgBuf);
+			if (lpMsgBuf != NULL) {
+				::LocalFree(lpMsgBuf);
+			}
 		}
 	}
 }
@@ -465,9 +480,10 @@ void CParameterDB::RestoreParamDB(HWND hWnd) {
 		OFN_EXPLORER | OFN_ENABLESIZING | OFN_HIDEREADONLY,
 		Helpers::CReplacePipe(CString(_T("Param DB (*.db)|*.db|")) +
 		CNLS::GetString(_T("All Files")) + _T("|*.*|")), hWnd);
-	TCHAR buff[MAX_PATH];
-	::SHGetFolderPath(NULL, CSIDL_PERSONAL, NULL, SHGFP_TYPE_CURRENT, buff);
-	fileDlg.m_ofn.lpstrInitialDir = buff;
+	TCHAR buff[MAX_PATH] = {};
+	if (SUCCEEDED(::SHGetFolderPath(NULL, CSIDL_PERSONAL, NULL, SHGFP_TYPE_CURRENT, buff))) {
+		fileDlg.m_ofn.lpstrInitialDir = buff;
+	}
 	fileDlg.m_ofn.lpstrTitle = CNLS::GetString(_T("Select parameter DB to restore"));
 	if (IDOK == fileDlg.DoModal(hWnd)) {
 		MergeParamDB(fileDlg.m_szFileName);
@@ -487,7 +503,12 @@ CParameterDB::CParameterDB(void)
 	m_pLRUEntry = NULL;
 	DBBlock* pBlock = LoadFromFile(GetParamDBName(), true);
 	if (pBlock != NULL) {
-		m_blockList.push_back(pBlock);
+		if (pBlock->UsedEntries > 0) {
+			m_blockList.push_back(pBlock);
+		} else {
+			delete[] pBlock->Block;
+			delete pBlock;
+		}
 	}
 }
 
@@ -574,28 +595,39 @@ CParameterDB::DBBlock* CParameterDB::LoadFromFile(const CString& sParamDBName, b
 		return NULL;
 	}
 
-	// Check if file is too large
+	// Check if file is too large or too small
 	__int64 nFileSize = Helpers::GetFileSize(hFile);
 	if (nFileSize > MAX_DB_FILE_SIZE) {
 		HandleErrorAndCloseHandle(errorTooLarge, sParamDBName, hFile);
 		return NULL;
 	}
-	int nBlocks = (uint32)(nFileSize - sizeof(ParameterDBHeader))/sizeof(CParameterDBEntry);
+	if (nFileSize < (__int64)sizeof(ParameterDBHeader)) {
+		HandleErrorAndCloseHandle(errorHeaderInvalid, sParamDBName, hFile);
+		return NULL;
+	}
+	int nBlocks = (int)((uint32)(nFileSize - sizeof(ParameterDBHeader)) / sizeof(CParameterDBEntry));
 
 	// if not, read whole file into one block
 	DBBlock* pBlock = new DBBlock();
+	if (nBlocks == 0) {
+		pBlock->Block = NULL;
+		pBlock->BlockLen = 0;
+		pBlock->UsedEntries = 0;
+		::CloseHandle(hFile);
+		return pBlock;
+	}
 	pBlock->Block = new CParameterDBEntry[nBlocks];
 	pBlock->BlockLen = nBlocks;
-	DWORD numRead;
-	::ReadFile(hFile, pBlock->Block, sizeof(CParameterDBEntry)*nBlocks, &numRead, NULL);
-	if (numRead == 0) {
+	DWORD numRead = 0;
+	BOOL bReadOk = ::ReadFile(hFile, pBlock->Block, (DWORD)(sizeof(CParameterDBEntry) * nBlocks), &numRead, NULL);
+	if (!bReadOk || numRead == 0) {
 		HandleErrorAndCloseHandle(errorReadFailed, sParamDBName, hFile);
 		delete[] pBlock->Block;
 		delete pBlock;
 		return NULL;
 	}
 
-	pBlock->UsedEntries = numRead/sizeof(CParameterDBEntry);
+	pBlock->UsedEntries = (int)(numRead / sizeof(CParameterDBEntry));
 
 	// Close file and exit
 	::CloseHandle(hFile);
@@ -632,9 +664,8 @@ bool CParameterDB::SaveToFile(int nIndex, const CParameterDBEntry & dbEntry) {
 		header.nMagic1 = MAGIC_HEADER_1;
 		header.nMagic2 = MAGIC_HEADER_2;
 		header.nVersion = DB_FILE_VERSION;
-		DWORD numWritten;
-		::WriteFile(hFile, &header, sizeof(ParameterDBHeader), &numWritten, NULL);
-		if (numWritten != sizeof(ParameterDBHeader)) {
+		DWORD numWritten = 0;
+		if (!::WriteFile(hFile, &header, sizeof(ParameterDBHeader), &numWritten, NULL) || numWritten != sizeof(ParameterDBHeader)) {
 			HandleErrorAndCloseHandle(errorWriteFailed, sParamDBName, hFile);
 			return false;
 		}
@@ -659,18 +690,19 @@ bool CParameterDB::SaveToFile(int nIndex, const CParameterDBEntry & dbEntry) {
 		std::list<DBBlock*>::iterator iter;
 		for (iter = m_blockList.begin( ); iter != m_blockList.end( ); iter++ ) {
 			DBBlock* pCurrentBlock = *iter;
-			DWORD numWritten;
-			::WriteFile(hFile, pCurrentBlock->Block, sizeof(CParameterDBEntry) * pCurrentBlock->UsedEntries, &numWritten, NULL);
-			if (numWritten != sizeof(CParameterDBEntry) * pCurrentBlock->UsedEntries) {
-				HandleErrorAndCloseHandle(errorWriteFailed, sParamDBName, hFile);
-				return false;
+			DWORD bytesToWrite = (DWORD)(sizeof(CParameterDBEntry) * pCurrentBlock->UsedEntries);
+			if (bytesToWrite > 0) {
+				DWORD numWritten = 0;
+				if (!::WriteFile(hFile, pCurrentBlock->Block, bytesToWrite, &numWritten, NULL) || numWritten != bytesToWrite) {
+					HandleErrorAndCloseHandle(errorWriteFailed, sParamDBName, hFile);
+					return false;
+				}
 			}
 		}
 	} else {
 		// Write a single entry
-		DWORD numWritten;
-		::WriteFile(hFile, &dbEntry, sizeof(CParameterDBEntry), &numWritten, NULL);
-		if (numWritten != sizeof(CParameterDBEntry)) {
+		DWORD numWritten = 0;
+		if (!::WriteFile(hFile, &dbEntry, sizeof(CParameterDBEntry), &numWritten, NULL) || numWritten != sizeof(CParameterDBEntry)) {
 			HandleErrorAndCloseHandle(errorWriteFailed, sParamDBName, hFile);
 			return false;
 		}
@@ -687,21 +719,25 @@ bool CParameterDB::ConvertVersion1To2(HANDLE hFile, const CString& sFileName) {
 		HandleErrorAndCloseHandle(errorTooLarge, sFileName, hFile);
 		return false;
 	}
-	DWORD numRead;
-	uint8* pSource = new uint8[(int)nFileSize];
+	if (nFileSize < 32) {
+		HandleErrorAndCloseHandle(errorHeaderInvalid, sFileName, hFile);
+		return false;
+	}
+	DWORD numRead = 0;
+	uint8* pSource = new uint8[(size_t)nFileSize];
 	::SetFilePointer(hFile, 0, NULL, FILE_BEGIN);
-	::ReadFile(hFile, pSource, (DWORD)nFileSize, &numRead, NULL);
-	if (numRead == 0) {
+	BOOL bReadOk = ::ReadFile(hFile, pSource, (DWORD)nFileSize, &numRead, NULL);
+	if (!bReadOk || numRead != (DWORD)nFileSize) {
 		HandleErrorAndCloseHandle(errorReadFailed, sFileName, hFile);
 		delete[] pSource;
 		return false;
 	}
-	int nOldEntries = (int)nFileSize/32;
-	uint8* pTarget = new uint8[nOldEntries*sizeof(CParameterDBEntry)];
-	memset(pTarget, 0, nOldEntries*sizeof(CParameterDBEntry));
+	int nOldEntries = (int)(nFileSize / 32);
+	uint8* pTarget = new uint8[(size_t)nOldEntries * sizeof(CParameterDBEntry)];
+	memset(pTarget, 0, (size_t)nOldEntries * sizeof(CParameterDBEntry));
 	for (int i = 0; i < nOldEntries; i++) {
-		CParameterDBEntry* pTgt = (CParameterDBEntry*)(pTarget + i*sizeof(CParameterDBEntry));
-		memcpy(pTgt, pSource + i*32, 32);
+		CParameterDBEntry* pTgt = (CParameterDBEntry*)(pTarget + (size_t)i * sizeof(CParameterDBEntry));
+		memcpy(pTgt, pSource + (size_t)i * 32, 32);
 		if (i > 0) {
 			pTgt->cyanRed = 128;
 			pTgt->magentaGreen = 128;
@@ -711,28 +747,38 @@ bool CParameterDB::ConvertVersion1To2(HANDLE hFile, const CString& sFileName) {
 	((ParameterDBHeader*)pTarget)->nVersion = DB_FILE_VERSION;
 
 	delete[] pSource;
-
-	// rename old file and save new
 	::CloseHandle(hFile);
-	if (!::MoveFile(sFileName, sFileName + _T(".v1"))) {
-		delete[] pTarget;
-		HandleErrorAndCloseHandle(errorRenameFailed, sFileName, 0);
-		return false;
-	}
 
-	HANDLE hFileWrite = ::CreateFile(sFileName, GENERIC_WRITE, 0, NULL, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
-	if (hFile == INVALID_HANDLE_VALUE) {
+	// Write converted version 2 database to a temporary file first
+	CString sTempFileName = sFileName + _T(".v2.tmp");
+	HANDLE hFileWrite = ::CreateFile(sTempFileName, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+	if (hFileWrite == INVALID_HANDLE_VALUE) {
 		delete[] pTarget;
-		HandleErrorAndCloseHandle(errorOpenFailed, sFileName, 0);
+		HandleErrorAndCloseHandle(errorOpenFailed, sTempFileName, 0);
 		return false;
 	}
-	DWORD numWritten;
-	::WriteFile(hFileWrite, pTarget, nOldEntries*sizeof(CParameterDBEntry), &numWritten, NULL);
+	DWORD bytesToWrite = (DWORD)((size_t)nOldEntries * sizeof(CParameterDBEntry));
+	DWORD numWritten = 0;
+	BOOL bWriteOk = ::WriteFile(hFileWrite, pTarget, bytesToWrite, &numWritten, NULL);
 	delete[] pTarget;
-	if (numWritten != nOldEntries*sizeof(CParameterDBEntry)) {
-		HandleErrorAndCloseHandle(errorWriteFailed, sFileName, hFileWrite);
+	if (!bWriteOk || numWritten != bytesToWrite) {
+		HandleErrorAndCloseHandle(errorWriteFailed, sTempFileName, hFileWrite);
+		::DeleteFile(sTempFileName);
 		return false;
 	}
 	::CloseHandle(hFileWrite);
+
+	// Backup old version 1 file and move new version 2 file into place
+	if (!::MoveFile(sFileName, sFileName + _T(".v1"))) {
+		HandleErrorAndCloseHandle(errorRenameFailed, sFileName, 0);
+		::DeleteFile(sTempFileName);
+		return false;
+	}
+	if (!::MoveFileEx(sTempFileName, sFileName, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
+		HandleErrorAndCloseHandle(errorRenameFailed, sFileName, 0);
+		::MoveFile(sFileName + _T(".v1"), sFileName); // best-effort rollback
+		::DeleteFile(sTempFileName);
+		return false;
+	}
 	return true;
 }

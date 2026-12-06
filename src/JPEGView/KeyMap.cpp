@@ -234,7 +234,7 @@ CKeyMap::CKeyMap() {
 		if (_tcsncmp(sLine, _T("#define"), 7) == 0) continue; // the symbols in the KeyMap are ignored (in case you have an old keymap file which defined the symbols and keybindings together)
 
 		LPTSTR sCommandId = _Parse(sLine);
-		if (*sCommandId == 0) continue;
+		if (sCommandId == NULL || *sCommandId == 0) continue;
 		int nCommandId = _FindCommandId(m_symbolMap, sCommandId);
 		if (nCommandId < 0) continue;
 		int nKeyCode = _ParseKeys(sLine);

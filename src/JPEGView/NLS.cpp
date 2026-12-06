@@ -8,15 +8,17 @@ bool CNLS::sm_bTableRead = false;
 
 CString CNLS::GetLocalizedFileName(LPCTSTR sPath, LPCTSTR sPrefixName, LPCTSTR sExtension, LPCTSTR sLanguageCode) {
 	CString sNLSFile;
-	TCHAR buff[16], buff2[16];
+	TCHAR buff[16] = {}, buff2[16] = {};
 	if (_tcscmp(sLanguageCode, _T("auto")) == 0) {
 		LCID threadLocale = ::GetThreadLocale();
-		::GetLocaleInfo(threadLocale, LOCALE_SISO639LANGNAME, (LPTSTR) &buff, sizeof(buff));
-		::GetLocaleInfo(threadLocale, LOCALE_SISO3166CTRYNAME, (LPTSTR) &buff2, sizeof(buff2));
-		sLanguageCode = buff;
-		sNLSFile = CString(sPath) + sPrefixName + _T("_") + sLanguageCode + "-" + buff2 + _T(".") + sExtension;
-		if (::GetFileAttributes(sNLSFile) == INVALID_FILE_ATTRIBUTES) {
-			sNLSFile.Empty();
+		if (::GetLocaleInfo(threadLocale, LOCALE_SISO639LANGNAME, buff, _countof(buff)) > 0) {
+			sLanguageCode = buff;
+			if (::GetLocaleInfo(threadLocale, LOCALE_SISO3166CTRYNAME, buff2, _countof(buff2)) > 0) {
+				sNLSFile = CString(sPath) + sPrefixName + _T("_") + sLanguageCode + _T("-") + buff2 + _T(".") + sExtension;
+				if (::GetFileAttributes(sNLSFile) == INVALID_FILE_ATTRIBUTES) {
+					sNLSFile.Empty();
+				}
+			}
 		}
 	}
 	if (sNLSFile.IsEmpty()) {
@@ -36,10 +38,11 @@ void CNLS::ReadStringTable(LPCTSTR sFileName) {
 		return;
 	}
 
-	const int FILE_BUFF_SIZE = 32000;
-	TCHAR* pLineBuff = new TCHAR[FILE_BUFF_SIZE];
-	memset(pLineBuff, 0, FILE_BUFF_SIZE * sizeof(TCHAR));
-	fread(pLineBuff, 1, FILE_BUFF_SIZE*sizeof(TCHAR), fptr);
+	const size_t FILE_BUFF_SIZE = 32000;
+	TCHAR* pLineBuff = new TCHAR[FILE_BUFF_SIZE + 1];
+	size_t bytesRead = fread(pLineBuff, 1, FILE_BUFF_SIZE * sizeof(TCHAR), fptr);
+	size_t charsRead = bytesRead / sizeof(TCHAR);
+	pLineBuff[charsRead] = 0;
 
 	TCHAR* pRunning = pLineBuff;
 	while (*pRunning != 0) {

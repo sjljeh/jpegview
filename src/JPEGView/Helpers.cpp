@@ -7,6 +7,7 @@
 #include "FileList.h"
 #include "SettingsProvider.h"
 #include <math.h>
+#include <string>
 
 namespace Helpers {
 
@@ -15,7 +16,7 @@ float ScreenScaling = -1.0f;
 TCHAR CReplacePipe::sm_buffer[MAX_SIZE_REPLACE_PIPE];
 
 CReplacePipe::CReplacePipe(LPCTSTR sText) {
-	_tcsncpy_s(sm_buffer, MAX_SIZE_REPLACE_PIPE, sText, MAX_SIZE_REPLACE_PIPE);
+	_tcsncpy_s(sm_buffer, MAX_SIZE_REPLACE_PIPE, sText, _TRUNCATE);
 	sm_buffer[MAX_SIZE_REPLACE_PIPE-1] = 0;
 	TCHAR* pPtr = sm_buffer;
 	while (*pPtr != 0) {
@@ -28,8 +29,11 @@ static TCHAR buffAppPath[MAX_PATH + 32] = _T("");
 
 LPCTSTR JPEGViewAppDataPath() {
 	if (buffAppPath[0] == 0) {
-		::SHGetFolderPath(NULL, CSIDL_APPDATA, NULL, SHGFP_TYPE_CURRENT, buffAppPath);
-		_tcscat_s(buffAppPath, MAX_PATH + 32, _T("\\JPEGView\\"));
+		if (SUCCEEDED(::SHGetFolderPath(NULL, CSIDL_APPDATA, NULL, SHGFP_TYPE_CURRENT, buffAppPath))) {
+			_tcscat_s(buffAppPath, MAX_PATH + 32, _T("\\JPEGView\\"));
+		} else {
+			buffAppPath[0] = 0;
+		}
 	}
 	return buffAppPath;
 }
@@ -70,12 +74,18 @@ CSize GetImageRect(int nWidth, int nHeight, int nScreenWidth, int nScreenHeight,
 }
 
 CString SystemTimeToString(const SYSTEMTIME &time) {
-	TCHAR sBufferDate[64];
-	TCHAR sBufferDay[8];
-	TCHAR sBufferTime[64];
-	::GetDateFormat(LOCALE_USER_DEFAULT, 0, &time, _T("ddd"), sBufferDay, 8);
-	::GetDateFormat(LOCALE_USER_DEFAULT, DATE_SHORTDATE, &time, NULL, sBufferDate, 64);
-	::GetTimeFormat(LOCALE_USER_DEFAULT, TIME_NOSECONDS, &time, NULL, sBufferTime, 64);
+	TCHAR sBufferDate[64] = {};
+	TCHAR sBufferDay[8] = {};
+	TCHAR sBufferTime[64] = {};
+	if (::GetDateFormat(LOCALE_USER_DEFAULT, 0, &time, _T("ddd"), sBufferDay, _countof(sBufferDay)) == 0) {
+		sBufferDay[0] = 0;
+	}
+	if (::GetDateFormat(LOCALE_USER_DEFAULT, DATE_SHORTDATE, &time, NULL, sBufferDate, _countof(sBufferDate)) == 0) {
+		sBufferDate[0] = 0;
+	}
+	if (::GetTimeFormat(LOCALE_USER_DEFAULT, TIME_NOSECONDS, &time, NULL, sBufferTime, _countof(sBufferTime)) == 0) {
+		sBufferTime[0] = 0;
+	}
 	return CString(sBufferDay) + _T(" ") + sBufferDate + _T(" ") + sBufferTime;
 }
 
@@ -179,8 +189,14 @@ void GetZoomParameters(float & fZoom, CPoint & offsets, CSize imageSize, CSize w
 #ifdef _WIN64
 static CPUType ProbeSSEorAVX2() {
 	__try {
-		// check if CPU supports AVX and the xgetbv instruction
+		// check max supported basic CPUID leaf first
 		int abcd[4];
+		__cpuid(abcd, 0);
+		int maxLeaf = abcd[0];
+		if (maxLeaf < 1)
+			return CPU_SSE;
+
+		// check if CPU supports AVX and the xgetbv instruction
 		__cpuid(abcd, 1);
 		if ((abcd[2] & 0x18000000) != 0x18000000) // AVX and OSXSAVE bits
 			return CPU_SSE;
@@ -193,6 +209,8 @@ static CPUType ProbeSSEorAVX2() {
 			return CPU_SSE; // nope, only use SSE
 
 		// check if AVX2 instructions are supported
+		if (maxLeaf < 7)
+			return CPU_SSE;
 		const int AVX2BITMASK = 1 << 5;
 		__cpuidex(abcd, 7, 0);
 		return (abcd[1] & AVX2BITMASK) ? CPU_AVX2 : CPU_SSE;
@@ -204,14 +222,15 @@ static CPUType ProbeSSEorAVX2() {
 #endif
 
 CPUType ProbeCPU(void) {
+#ifdef _WIN64
+	static const CPUType cpuType = ProbeSSEorAVX2(); // 64 bit always supports at least SSE
+	return cpuType;
+#else
 	static CPUType cpuType = CPU_Unknown;
 	if (cpuType != CPU_Unknown) {
 		return cpuType;
 	}
 
-#ifdef _WIN64
-	return ProbeSSEorAVX2(); // 64 bit always supports at least SSE
-#else
 	// Structured exception handling is mandatory, try/catch(...) does not catch such severe stuff.
 	cpuType = CPU_Generic;
 	__try {
@@ -235,8 +254,10 @@ CPUType ProbeCPU(void) {
 				mov eax, 0x80000001
 				cpuid
 				mov FeatureMask, edx
+				jmp Done
 GiveUp:
 				mov FeatureMask, 0
+Done:
 			}
 			if ((FeatureMask & (1 << 22)) != 0) {
 				cpuType = CPU_MMX; // extended AMD MMX instructions
@@ -256,7 +277,7 @@ static bool CPUSupportsHWMultiprocessing(void) {
 	if (ProbeCPU() >= CPU_SSE) {
 		int output[4];
 		__cpuid(output, 1);
-		return (output[3] & 0x10000000);
+		return (output[3] & 0x10000000) != 0;
 	} else {
 		return false;
 	}  
@@ -277,7 +298,7 @@ int NumCoresPerPhysicalProc(void) {
 	// start with index = 0; Leaf 4 reports
 	__cpuidex(output, 4, 0);
 
-	return (int)((output[0] & 0xFC000000) >> 26) + 1;
+	return (int)(((unsigned int)output[0] & 0xFC000000u) >> 26) + 1;
 }
 
 bool PatternMatch(LPCTSTR & sMatchingPattern, LPCTSTR sString, LPCTSTR sPattern) {
@@ -378,16 +399,23 @@ void* FindJPEGMarker(void* pJPEGStream, int nStreamLength, unsigned char nMarker
 	do {
 		if (pStream[nIndex] == 0xFF) {
 			// block header found, skip padding bytes
-			while (pStream[nIndex] == 0xFF && nIndex < nStreamLength) nIndex++;
+			while (nIndex < nStreamLength && pStream[nIndex] == 0xFF) nIndex++;
+			if (nIndex >= nStreamLength) {
+				return NULL;
+			}
 			if (pStream[nIndex] == 0 || pStream[nIndex] == nMarker) {
 				break; // 0xFF 0x00 is part of pixel block, break
 			} else {
 				// it's a block marker, read length of block and skip the block
 				nIndex++;
-				if (nIndex+1 < nStreamLength) {
-					nIndex += pStream[nIndex]*256 + pStream[nIndex+1];
+				if (nIndex + 1 < nStreamLength) {
+					int nBlockLen = pStream[nIndex]*256 + pStream[nIndex+1];
+					if (nBlockLen < 2 || nIndex > nStreamLength - nBlockLen) {
+						return NULL;
+					}
+					nIndex += nBlockLen;
 				} else {
-					nIndex = nStreamLength;
+					return NULL;
 				}
 			}
 		} else {
@@ -395,7 +423,7 @@ void* FindJPEGMarker(void* pJPEGStream, int nStreamLength, unsigned char nMarker
 		}
 	} while (nIndex < nStreamLength);
 
-	if (nMarker == 0 || (pStream[nIndex] == nMarker && pStream[nIndex-1] == 0xFF)) {
+	if (nIndex < nStreamLength && (nMarker == 0 || (pStream[nIndex] == nMarker && pStream[nIndex-1] == 0xFF))) {
 		return &(pStream[nIndex-1]); // place on marker start
 	} else {
 		return NULL;
@@ -404,7 +432,15 @@ void* FindJPEGMarker(void* pJPEGStream, int nStreamLength, unsigned char nMarker
 
 void* FindEXIFBlock(void* pJPEGStream, int nStreamLength) {
 	uint8* pEXIFBlock = (uint8*)Helpers::FindJPEGMarker(pJPEGStream, nStreamLength, 0xE1);
-	if (pEXIFBlock != NULL && strncmp((const char*)(pEXIFBlock + 4), "Exif", 4) != 0) {
+	if (pEXIFBlock == NULL) {
+		return NULL;
+	}
+	uint8* pEnd = (uint8*)pJPEGStream + nStreamLength;
+	if (pEnd - pEXIFBlock < 8 || strncmp((const char*)(pEXIFBlock + 4), "Exif", 4) != 0) {
+		return NULL;
+	}
+	int nSegLen = pEXIFBlock[2] * 256 + pEXIFBlock[3];
+	if (nSegLen < 6 || pEnd - pEXIFBlock < 2 + nSegLen) {
 		return NULL;
 	}
 	return pEXIFBlock;
@@ -466,6 +502,10 @@ CString GetJPEGComment(void* pJPEGStream, int nStreamLength) {
 	if (pCommentSeg == NULL) {
 		return CString("");
 	}
+	uint8* pEnd = (uint8*)pJPEGStream + nStreamLength;
+	if (pEnd - pCommentSeg < 4) {
+		return CString("");
+	}
 	pCommentSeg += 2;
 	int nCommentLen = pCommentSeg[0]*256 + pCommentSeg[1] - 2;
 	if (nCommentLen <= 0) {
@@ -473,6 +513,9 @@ CString GetJPEGComment(void* pJPEGStream, int nStreamLength) {
 	}
 
 	uint8* pComment = &(pCommentSeg[2]);
+	if (pEnd - pComment < nCommentLen) {
+		return CString("");
+	}
 	if (nCommentLen > 2 && (nCommentLen & 1) == 0) {
 		if (pComment[0] == 0xFF && pComment[1] == 0xFE) {
 			// UTF16 little endian
@@ -500,8 +543,11 @@ CString GetJPEGComment(void* pJPEGStream, int nStreamLength) {
 		}
 	}
 	// The Intel lib puts this useless comment into each JPEG it writes - filter this out as nobody is interested in that...
-	if (nCommentLen > 20 && strstr((char*)pComment, "Intel(R) JPEG Library") != NULL) {
-		return CString("");
+	if (nCommentLen > 20) {
+		std::string sCommentA((const char*)pComment, (size_t)nCommentLen);
+		if (sCommentA.find("Intel(R) JPEG Library") != std::string::npos) {
+			return CString("");
+		}
 	}
 
 	return (nGoodChars > nCommentLen * 8 / 10) ? CString((LPCSTR)pComment, nCommentLen) : CString("");
@@ -512,13 +558,17 @@ void ClearJPEGComment(void* pJPEGStream, int nStreamLength) {
 	if (pCommentSeg == NULL) {
 		return;
 	}
+	uint8* pEnd = (uint8*)pJPEGStream + nStreamLength;
+	if (pEnd - pCommentSeg < 4) {
+		return;
+	}
 	pCommentSeg += 2;
 	int nCommentLen = pCommentSeg[0]*256 + pCommentSeg[1] - 2;
 	if (nCommentLen <= 0) {
 		return;
 	}
 	pCommentSeg += 2;
-	if ((uint8*)pJPEGStream + nStreamLength > pCommentSeg + nCommentLen) {
+	if (pEnd - pCommentSeg >= nCommentLen) {
 		memset(pCommentSeg, 0, nCommentLen);
 	}
 }
@@ -741,7 +791,7 @@ static bool IsInFileEndingList(LPCTSTR sFileEndings, LPCTSTR sEnding) {
 			*sCurrent = 0;
 			sCurrent++;
 		}
-		if (_tcsicmp(sStart + 1, sEnding - 1) == 0) {
+		if (*sStart != 0 && _tcsicmp(sStart + 1, sEnding - 1) == 0) {
 			return true;
 		}
 		sStart = sCurrent;
@@ -787,11 +837,20 @@ EImageFormat GetImageFormat(LPCTSTR sFileName) {
 // Returns the short form of the path (including the file name)
 CString GetShortFilePath(LPCTSTR sPath) {
 	TCHAR shortPath[MAX_PATH];
-	if (::GetShortPathName(sPath, (LPTSTR)(&shortPath), MAX_PATH) != 0) {
+	DWORD nLen = ::GetShortPathName(sPath, shortPath, _countof(shortPath));
+	if (nLen > 0 && nLen < _countof(shortPath)) {
 		return CString(shortPath);
-	} else {
-		return CString(sPath);
+	} else if (nLen >= _countof(shortPath)) {
+		CString sShortPath;
+		LPTSTR pBuf = sShortPath.GetBuffer(nLen);
+		DWORD nCopied = ::GetShortPathName(sPath, pBuf, nLen);
+		if (nCopied > 0 && nCopied < nLen) {
+			sShortPath.ReleaseBuffer();
+			return sShortPath;
+		}
+		sShortPath.ReleaseBuffer(0);
 	}
+	return CString(sPath);
 }
 
 // Returns the short form of the path but the file name remains untouched
@@ -820,15 +879,15 @@ LPTSTR stristr(LPCTSTR szStringToBeSearched, LPCTSTR szSubstringToSearchFor) {
 		return (LPTSTR)szStringToBeSearched;
 	}
 	 
-	szCopy1 = _tcslwr(_tcsdup(szStringToBeSearched));
-	szCopy2 = _tcslwr(_tcsdup(szSubstringToSearchFor));
-	 
-	if ( szCopy1 == NULL || szCopy2 == NULL ) {
-		// another option is to raise an exception here
-		free((void*)szCopy1);
-		free((void*)szCopy2);
+	LPTSTR szDup1 = _tcsdup(szStringToBeSearched);
+	LPTSTR szDup2 = _tcsdup(szSubstringToSearchFor);
+	if ( szDup1 == NULL || szDup2 == NULL ) {
+		free(szDup1);
+		free(szDup2);
 		return NULL;
 	}
+	szCopy1 = _tcslwr(szDup1);
+	szCopy2 = _tcslwr(szDup2);
 	 
 	pPos = _tcsstr(szCopy1, szCopy2);
 	 
@@ -912,24 +971,30 @@ CString GetFileInfoString(LPCTSTR sFormat, CJPEGImage* pImage, CFileList* pFilel
 	bool isClipboardImage = pImage->IsClipboardImage();
 	if (_tcscmp(sFormat, _T("<i>  <p>")) == 0) {
 		if (isClipboardImage) return CString(CNLS::GetString(_T("Clipboard Image")));
+		LPCTSTR sCurrent = (pFilelist != NULL) ? pFilelist->Current() : NULL;
 		CString sFileInfo;
-		sFileInfo.Format(_T("[%d/%d]  %s"), pFilelist->CurrentIndex() + 1, pFilelist->Size(), (LPCTSTR)(pFilelist->Current() + GetMultiframeIndex(pImage)));
+		sFileInfo.Format(_T("[%d/%d]  %s"),
+			(pFilelist != NULL) ? pFilelist->CurrentIndex() + 1 : 0,
+			(pFilelist != NULL) ? pFilelist->Size() : 0,
+			(LPCTSTR)(CString(sCurrent != NULL ? sCurrent : _T("")) + GetMultiframeIndex(pImage)));
 		return sFileInfo;
 	}
 	
 	CString sFileInfo(sFormat);
 	sFileInfo.Replace(_T("\\t"), _T("        "));
 	if (_tcsstr(sFormat, _T("<f>")) != NULL) {
-		CString sFileName = isClipboardImage ? CString(CNLS::GetString(_T("Clipboard Image"))) : (pFilelist->CurrentFileTitle() + GetMultiframeIndex(pImage));
+		LPCTSTR sTitle = (pFilelist != NULL) ? pFilelist->CurrentFileTitle() : NULL;
+		CString sFileName = isClipboardImage ? CString(CNLS::GetString(_T("Clipboard Image"))) : (CString(sTitle != NULL ? sTitle : _T("")) + GetMultiframeIndex(pImage));
 		sFileInfo.Replace(_T("<f>"), sFileName);
 	}
 	if (_tcsstr(sFormat, _T("<p>")) != NULL) {
-		CString sFilePath = isClipboardImage ? CString(CNLS::GetString(_T("Clipboard Image"))) : (pFilelist->Current() + GetMultiframeIndex(pImage));
+		LPCTSTR sCurrent = (pFilelist != NULL) ? pFilelist->Current() : NULL;
+		CString sFilePath = isClipboardImage ? CString(CNLS::GetString(_T("Clipboard Image"))) : (CString(sCurrent != NULL ? sCurrent : _T("")) + GetMultiframeIndex(pImage));
 		sFileInfo.Replace(_T("<p>"), sFilePath);
 	}
 	if (_tcsstr(sFormat, _T("<i>")) != NULL) {
 		CString sIndex;
-		if (!isClipboardImage) sIndex.Format(_T("[%d/%d]"), pFilelist->CurrentIndex() + 1, pFilelist->Size());
+		if (!isClipboardImage && pFilelist != NULL) sIndex.Format(_T("[%d/%d]"), pFilelist->CurrentIndex() + 1, pFilelist->Size());
 		sFileInfo.Replace(_T("<i>"), sIndex);
 	}
 	if (_tcsstr(sFormat, _T("<z>")) != NULL) {
@@ -943,7 +1008,8 @@ CString GetFileInfoString(LPCTSTR sFormat, CJPEGImage* pImage, CFileList* pFilel
 		sFileInfo.Replace(_T("<s>"), buff);
 	}
 	if (_tcsstr(sFormat, _T("<l>")) != NULL) {
-		__int64 fileSize = isClipboardImage ? 0 : GetFileSize(pFilelist->Current());
+		LPCTSTR sCurrent = (pFilelist != NULL) ? pFilelist->Current() : NULL;
+		__int64 fileSize = (isClipboardImage || sCurrent == NULL) ? 0 : GetFileSize(sCurrent);
 		CString sFileSize;
 		if (fileSize >= 1024 * 1024) {
 			sFileSize.Format(_T("%d MB"), (int)(fileSize >> 20));

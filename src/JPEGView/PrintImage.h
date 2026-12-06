@@ -17,6 +17,9 @@ public:
 		m_pPrinterSelectionDlg = NULL;
 		m_pPrintParameters = NULL;
 	}
+	~CPrintImage();
+	CPrintImage(const CPrintImage&) = delete;
+	CPrintImage& operator=(const CPrintImage&) = delete;
 
 	// Shows the print dialog and prints the specified image if the user confirms to print.
 	// Returns if the image was successfully printed.

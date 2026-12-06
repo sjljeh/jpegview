@@ -1067,7 +1067,7 @@ void CImageLoadThread::ProcessReadGDIPlusRequest(CRequest * request) {
 	}
 }
 
-static unsigned char* alloc(int sizeInBytes) {
+static unsigned char* alloc(size_t sizeInBytes) {
 	return new(std::nothrow) unsigned char[sizeInBytes];
 }
 
@@ -1075,7 +1075,7 @@ static void dealloc(unsigned char* buffer) {
 	delete[] buffer;
 }
 
-typedef unsigned char* Allocator(int sizeInBytes);
+typedef unsigned char* Allocator(size_t sizeInBytes);
 typedef void Deallocator(unsigned char* buffer);
 
 __declspec(dllimport) unsigned char* __stdcall LoadImageWithWIC(LPCWSTR fileName, Allocator* allocator, Deallocator* deallocator,
@@ -1086,7 +1086,7 @@ void CImageLoadThread::ProcessReadWICRequest(CRequest* request) {
 	sFileName = (const wchar_t*)request->FileName;
 
 	try {
-		uint32 nWidth, nHeight;
+		uint32 nWidth = 0, nHeight = 0;
 		unsigned char* pDIB = LoadImageWithWIC(sFileName, &alloc, &dealloc, &nWidth, &nHeight);
 		if (pDIB != NULL) {
 			request->Image = new CJPEGImage(nWidth, nHeight, pDIB, NULL, 4, 0, IF_WIC, false, 0, 1, 0);

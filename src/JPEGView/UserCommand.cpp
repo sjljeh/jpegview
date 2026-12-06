@@ -63,13 +63,21 @@ static void SmartNameReplace(CString& strSource, LPCTSTR sOldText, LPCTSTR sNewT
 
 // replaces the defined placeholder strings in the input string
 static CString ReplacePlaceholders(CString sMsg, LPCTSTR sFileName, const CRect& selectionRect, bool bUseShortFileName, bool bExpandEnvironmentVariables) {
-	const int BUFFER_LEN = MAX_PATH;
-	TCHAR buffer[BUFFER_LEN];
 	CString sNewMsg = sMsg;
+	CString sShortFileName;
 
 	if (bUseShortFileName) {
-		::GetShortPathName(sFileName, (LPTSTR)&buffer, BUFFER_LEN);
-		sFileName = (LPCTSTR)&buffer;
+		DWORD nShortLen = ::GetShortPathName(sFileName, NULL, 0);
+		if (nShortLen > 0) {
+			LPTSTR pShortBuf = sShortFileName.GetBuffer(nShortLen);
+			DWORD nCopied = ::GetShortPathName(sFileName, pShortBuf, nShortLen);
+			if (nCopied > 0 && nCopied < nShortLen) {
+				sShortFileName.ReleaseBuffer();
+				sFileName = sShortFileName;
+			} else {
+				sShortFileName.ReleaseBuffer(0);
+			}
+		}
 	}
 
 	if (!selectionRect.IsRectNull()) {
@@ -101,14 +109,16 @@ static CString ReplacePlaceholders(CString sMsg, LPCTSTR sFileName, const CRect&
 		SmartNameReplace(sNewMsg, _T("%directory%"), sDirectory);
 	}
 	if (sMsg.Find(_T("%mydocuments%")) >= 0) {
-		TCHAR buff[MAX_PATH];
-		::SHGetFolderPath(NULL, CSIDL_PERSONAL, NULL, SHGFP_TYPE_CURRENT, buff);
-		SmartNameReplace(sNewMsg, _T("%mydocuments%"), buff);
+		TCHAR buff[MAX_PATH] = {};
+		if (SUCCEEDED(::SHGetFolderPath(NULL, CSIDL_PERSONAL, NULL, SHGFP_TYPE_CURRENT, buff))) {
+			SmartNameReplace(sNewMsg, _T("%mydocuments%"), buff);
+		}
 	}
 	if (sMsg.Find(_T("%mypictures%")) >= 0) {
-		TCHAR buff[MAX_PATH];
-		::SHGetFolderPath(NULL, CSIDL_MYPICTURES, NULL, SHGFP_TYPE_CURRENT, buff);
-		SmartNameReplace(sNewMsg, _T("%mypictures%"), buff);
+		TCHAR buff[MAX_PATH] = {};
+		if (SUCCEEDED(::SHGetFolderPath(NULL, CSIDL_MYPICTURES, NULL, SHGFP_TYPE_CURRENT, buff))) {
+			SmartNameReplace(sNewMsg, _T("%mypictures%"), buff);
+		}
 	}
 
 	sNewMsg.Replace(_T("%exepath%"), CSettingsProvider::This().GetEXEPath());
@@ -116,20 +126,27 @@ static CString ReplacePlaceholders(CString sMsg, LPCTSTR sFileName, const CRect&
 	if (sNewMsg.Find(_T("%exedrive%")) >= 0) {
 		LPCTSTR exePath = CSettingsProvider::This().GetEXEPath();
 		LPCTSTR driveLetter = _tcschr(exePath, _T(':'));
-		if (driveLetter != NULL) {
+		if (driveLetter != NULL && driveLetter > exePath) {
 			TCHAR letter[3];
 			letter[0] = driveLetter[-1];
 			letter[1] = *driveLetter;
 			letter[2] = 0;
-			sNewMsg.Replace(_T("%exedrive%"), (LPCTSTR)(&letter));
+			sNewMsg.Replace(_T("%exedrive%"), letter);
 		}
 	}
 
 	if (bExpandEnvironmentVariables) {
-		const int MAX_COMMAND_LINE_LEN = 1024;
-		TCHAR envBuffer[MAX_COMMAND_LINE_LEN];
-		if (::ExpandEnvironmentStrings(sNewMsg, (LPTSTR)envBuffer, MAX_COMMAND_LINE_LEN)) {
-			sNewMsg = envBuffer;
+		DWORD nRequired = ::ExpandEnvironmentStrings(sNewMsg, NULL, 0);
+		if (nRequired > 0) {
+			CString sExpanded;
+			LPTSTR pBuf = sExpanded.GetBuffer(nRequired);
+			DWORD nWritten = ::ExpandEnvironmentStrings(sNewMsg, pBuf, nRequired);
+			if (nWritten > 0 && nWritten <= nRequired) {
+				sExpanded.ReleaseBuffer();
+				sNewMsg = sExpanded;
+			} else {
+				sExpanded.ReleaseBuffer(0);
+			}
 		}
 	}
 

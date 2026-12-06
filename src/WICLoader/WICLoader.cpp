@@ -2,6 +2,8 @@
 
 #include "stdafx.h"
 #include "MaxImageDef.h"
+#include <climits>
+#include <cstdint>
 
 #pragma comment(lib, "WindowsCodecs.lib")
 
@@ -23,9 +25,9 @@
 
 
 // forward declaration
-static HRESULT CopyWICBitmapToBuffer(IWICBitmapSource *piBitmapSource, byte* pBuffer);
+static HRESULT CopyWICBitmapToBuffer(IWICBitmapSource *piBitmapSource, byte* pBuffer, UINT targetBufferSize);
 
-typedef byte* Allocator(int sizeInBytes);
+typedef byte* Allocator(size_t sizeInBytes);
 typedef void Deallocator(byte* buffer);
 
 // Checks if WIC is installed by asking for the WIC imaging factory.
@@ -47,6 +49,12 @@ __declspec(dllexport) bool __stdcall WICPresent(void) {
 __declspec(dllexport) byte* __stdcall LoadImageWithWIC(LPCWSTR fileName, Allocator* allocator, Deallocator* deallocator,
 	unsigned int* width, unsigned int* height) {
 
+	if (fileName == NULL || allocator == NULL || deallocator == NULL || width == NULL || height == NULL) {
+		return NULL;
+	}
+	*width = 0;
+	*height = 0;
+
 	IWICImagingFactory *piImagingFactory = NULL;
 	IWICBitmapDecoder *piDecoder = NULL;
 	IWICBitmapFrameDecode *piBitmapFrame = NULL;
@@ -59,15 +67,17 @@ __declspec(dllexport) byte* __stdcall LoadImageWithWIC(LPCWSTR fileName, Allocat
 
 	byte* bitmapBuffer = NULL;
 
-	if (frameCount > 0) {
+	if (SUCCEEDED(hr) && frameCount > 0) {
 		IFS(piDecoder->GetFrame(0, &piBitmapFrame));
 		if (SUCCEEDED(hr)) {
-			piBitmapFrame->GetSize(width, height);
-			if (*width <= MAX_IMAGE_DIMENSION && *height <= MAX_IMAGE_DIMENSION) {
-				if ((double)*width * *height <= MAX_IMAGE_PIXELS) {
-					bitmapBuffer = allocator(*width * *height * 4);
+			IFS(piBitmapFrame->GetSize(width, height));
+			if (SUCCEEDED(hr) && *width > 0 && *height > 0 && *width <= MAX_IMAGE_DIMENSION && *height <= MAX_IMAGE_DIMENSION) {
+				uint64_t numPixels = (uint64_t)(*width) * (uint64_t)(*height);
+				uint64_t bufferSize = numPixels * 4;
+				if (numPixels <= (uint64_t)MAX_IMAGE_PIXELS && bufferSize <= (uint64_t)UINT_MAX) {
+					bitmapBuffer = allocator((size_t)bufferSize);
 					if (bitmapBuffer != NULL) {
-						hr = CopyWICBitmapToBuffer(piBitmapFrame, bitmapBuffer);
+						hr = CopyWICBitmapToBuffer(piBitmapFrame, bitmapBuffer, (UINT)bufferSize);
 						if (!SUCCEEDED(hr)) {
 							deallocator(bitmapBuffer);
 							bitmapBuffer = NULL;
@@ -86,7 +96,7 @@ __declspec(dllexport) byte* __stdcall LoadImageWithWIC(LPCWSTR fileName, Allocat
 	return bitmapBuffer;
 }
 
-static HRESULT CopyWICBitmapToBuffer(IWICBitmapSource *piBitmapSource, byte* targetBuffer) {
+static HRESULT CopyWICBitmapToBuffer(IWICBitmapSource *piBitmapSource, byte* targetBuffer, UINT targetBufferSize) {
 	HRESULT hr = S_OK;
 	UINT width = 0;
 	UINT height = 0;
@@ -99,9 +109,16 @@ static HRESULT CopyWICBitmapToBuffer(IWICBitmapSource *piBitmapSource, byte* tar
 	IFS(piFormatConverter->GetSize(&width, &height));
 
 	if (SUCCEEDED(hr)) {
-		UINT stride = width * 4;
-		WICRect rc = { 0, 0, (int)width, (int)height };
-		IFS(piFormatConverter->CopyPixels(&rc, stride, stride * height, targetBuffer));
+		uint64_t stride64 = (uint64_t)width * 4;
+		uint64_t totalSize64 = stride64 * (uint64_t)height;
+		if (width == 0 || height == 0 || width > (UINT)INT_MAX || height > (UINT)INT_MAX ||
+			stride64 > (uint64_t)UINT_MAX || totalSize64 > (uint64_t)targetBufferSize) {
+			hr = E_INVALIDARG;
+		} else {
+			UINT stride = (UINT)stride64;
+			WICRect rc = { 0, 0, (int)width, (int)height };
+			IFS(piFormatConverter->CopyPixels(&rc, stride, (UINT)totalSize64, targetBuffer));
+		}
 	}
 
 	RELEASE_INTERFACE(piFormatConverter);

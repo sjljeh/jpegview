@@ -19,12 +19,12 @@ static HWND _HWNDOtherInstance = NULL;
 
 static BOOL CALLBACK EnumWindowsProc(HWND hwnd, LPARAM /*lParam*/) {
 	const int BUF_LEN = 255;
-	TCHAR buff[BUF_LEN + 1];
-	buff[BUF_LEN] = 0;
-	::GetWindowText(hwnd, (LPTSTR)&buff, BUF_LEN);
-	if (_tcsstr(buff, _T(" - JPEGView")) != NULL) {
-		_HWNDOtherInstance = hwnd;
-		return FALSE;
+	TCHAR buff[BUF_LEN + 1] = {};
+	if (::GetWindowText(hwnd, buff, _countof(buff)) > 0) {
+		if (_tcsstr(buff, _T(" - JPEGView")) != NULL) {
+			_HWNDOtherInstance = hwnd;
+			return FALSE;
+		}
 	}
 	return TRUE;
 }
@@ -116,7 +116,11 @@ static Helpers::ETransitionEffect ParseCommandLineForSlideShowEffect(LPCTSTR sCo
 	if (sEffect == NULL) {
 		return (Helpers::ETransitionEffect)(-1);
 	}
-	sEffect = sEffect + _tcslen(_T("/effect")) + 1;
+	sEffect += _tcslen(_T("/effect"));
+	if (*sEffect == 0) {
+		return (Helpers::ETransitionEffect)(-1);
+	}
+	sEffect++;
 	LPCTSTR posSpace = _tcschr(sEffect, _T(' '));
 	CString effect = (posSpace == NULL) ? CString(sEffect) : CString(sEffect, (int)(posSpace - sEffect));
 	return Helpers::ConvertTransitionEffectFromString(effect);
@@ -151,13 +155,18 @@ static BOOL GenerateDump(EXCEPTION_POINTERS* pExceptionPointers)
 
 	hDumpFile = ::CreateFile(fileName, GENERIC_READ | GENERIC_WRITE,
 		FILE_SHARE_WRITE | FILE_SHARE_READ, 0, CREATE_ALWAYS, 0, 0);
+	if (hDumpFile == INVALID_HANDLE_VALUE) {
+		return FALSE;
+	}
 
 	ExpParam.ThreadId = GetCurrentThreadId();
 	ExpParam.ExceptionPointers = pExceptionPointers;
 	ExpParam.ClientPointers = TRUE;
 
-	return ::MiniDumpWriteDump(GetCurrentProcess(), GetCurrentProcessId(),
+	BOOL bOk = ::MiniDumpWriteDump(GetCurrentProcess(), GetCurrentProcessId(),
 		hDumpFile, MiniDumpWithDataSegs, &ExpParam, NULL, NULL);
+	::CloseHandle(hDumpFile);
+	return bOk;
 }
 
 static LONG WINAPI CrashHandler(EXCEPTION_POINTERS * pExceptionInfo)
@@ -234,8 +243,8 @@ int WINAPI _tWinMain(HINSTANCE hInstance, HINSTANCE /*hPrevInstance*/, LPTSTR lp
 	if (!bFileLoadedByExistingInstance) {
 		// Initialize GDI+
 		Gdiplus::GdiplusStartupInput gdiplusStartupInput;
-		ULONG_PTR gdiplusToken;
-		Gdiplus::GdiplusStartup(&gdiplusToken, &gdiplusStartupInput, NULL);
+		ULONG_PTR gdiplusToken = 0;
+		Gdiplus::Status gdiplusStatus = Gdiplus::GdiplusStartup(&gdiplusToken, &gdiplusStartupInput, NULL);
 
 		CMainDlg dlgMain(bForceFullScreen);
 
@@ -253,10 +262,14 @@ int WINAPI _tWinMain(HINSTANCE hInstance, HINSTANCE /*hPrevInstance*/, LPTSTR lp
 		}
 
 		// Shut down GDI+
-		Gdiplus::GdiplusShutdown(gdiplusToken);
+		if (gdiplusStatus == Gdiplus::Ok) {
+			Gdiplus::GdiplusShutdown(gdiplusToken);
+		}
 	}
 
-	::CloseHandle(hMutex);
+	if (hMutex != NULL) {
+		::CloseHandle(hMutex);
+	}
 
 	_Module.Term();
 	::CoUninitialize();

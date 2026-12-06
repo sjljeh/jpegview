@@ -20,7 +20,11 @@ static CString ParseCommandLineForIniName(LPCTSTR sCommandLine) {
 	if (iniFile == NULL) {
 		return CString();
 	}
-	iniFile = iniFile + _tcslen(_T("/ini")) + 1;
+	iniFile += _tcslen(_T("/ini"));
+	if (*iniFile == 0) {
+		return CString();
+	}
+	iniFile++;
 	LPCTSTR posSpace = _tcschr(iniFile, _T(' '));
 	CString iniFileName = (posSpace == NULL) ? CString(iniFile) : CString(iniFile, (int)(posSpace - iniFile));
 	return iniFileName;
@@ -97,15 +101,21 @@ CSettingsProvider::CSettingsProvider(void) {
 
 	// Get "My documents" path
 	CString sMyDocumentsFolder;
-	LPTSTR lpFolderBuffer = sMyDocumentsFolder.GetBuffer(MAX_PATH);
-	::SHGetFolderPath(NULL, CSIDL_PERSONAL, NULL, SHGFP_TYPE_CURRENT, lpFolderBuffer);
-	sMyDocumentsFolder.ReleaseBuffer();
+	{
+		TCHAR szFolderBuffer[MAX_PATH] = {};
+		if (SUCCEEDED(::SHGetFolderPath(NULL, CSIDL_PERSONAL, NULL, SHGFP_TYPE_CURRENT, szFolderBuffer))) {
+			sMyDocumentsFolder = szFolderBuffer;
+		}
+	}
 
 	// Get "My pictures" path
 	CString sMyPicturesFolder;
-	LPTSTR lpPicturesBuffer = sMyPicturesFolder.GetBuffer(MAX_PATH);
-	::SHGetFolderPath(NULL, CSIDL_MYPICTURES, NULL, SHGFP_TYPE_CURRENT, lpPicturesBuffer);
-	sMyPicturesFolder.ReleaseBuffer();
+	{
+		TCHAR szPicturesBuffer[MAX_PATH] = {};
+		if (SUCCEEDED(::SHGetFolderPath(NULL, CSIDL_MYPICTURES, NULL, SHGFP_TYPE_CURRENT, szPicturesBuffer))) {
+			sMyPicturesFolder = szPicturesBuffer;
+		}
+	}
 
 	// Read settings that can be written with SaveSettings()
 	ReadWriteableINISettings();
@@ -267,10 +277,12 @@ CSettingsProvider::CSettingsProvider(void) {
 
 	CString sUnit = GetString(_T("Units"), _T("auto"));
 	if (sUnit.CompareNoCase(_T("auto")) == 0) {
-		TCHAR buffer[2];
-		::GetLocaleInfo(LOCALE_USER_DEFAULT, LOCALE_IMEASURE, (LPTSTR)&buffer, 2);
-		buffer[1] = 0;
-		m_eMeasureUnit = (buffer[0] == _T('1')) ? Helpers::MU_English : Helpers::MU_Metric;
+		TCHAR buffer[2] = {};
+		if (::GetLocaleInfo(LOCALE_USER_DEFAULT, LOCALE_IMEASURE, buffer, _countof(buffer)) > 0) {
+			m_eMeasureUnit = (buffer[0] == _T('1')) ? Helpers::MU_English : Helpers::MU_Metric;
+		} else {
+			m_eMeasureUnit = Helpers::MU_Metric;
+		}
 	}
 	else if (sUnit.CompareNoCase(_T("english")) == 0) {
 		m_eMeasureUnit = Helpers::MU_English;
@@ -294,9 +306,17 @@ CSettingsProvider::CSettingsProvider(void) {
 		m_sWallpaperPath = tempPath;
 	}
 	else {
-		TCHAR buffer[MAX_PATH];
-		if (::ExpandEnvironmentStrings(m_sWallpaperPath, (LPTSTR)buffer, MAX_PATH)) {
-			m_sWallpaperPath = buffer;
+		DWORD nRequired = ::ExpandEnvironmentStrings(m_sWallpaperPath, NULL, 0);
+		if (nRequired > 0) {
+			CString sExpanded;
+			LPTSTR pBuf = sExpanded.GetBuffer(nRequired);
+			DWORD nWritten = ::ExpandEnvironmentStrings(m_sWallpaperPath, pBuf, nRequired);
+			if (nWritten > 0 && nWritten <= nRequired) {
+				sExpanded.ReleaseBuffer();
+				m_sWallpaperPath = sExpanded;
+			} else {
+				sExpanded.ReleaseBuffer(0);
+			}
 		}
 	}
 
@@ -345,6 +365,8 @@ CSettingsProvider::CSettingsProvider(void) {
 			CUserCommand* pUserCmd = new CUserCommand(nIndex - 1, sCmd, true);
 			if (pUserCmd->IsValid()) {
 				m_userCommands.push_back(pUserCmd);
+			} else {
+				delete pUserCmd;
 			}
 		}
 	} while (sCmd.GetLength() > 0 || nIndex <= 3);
@@ -362,6 +384,8 @@ CSettingsProvider::CSettingsProvider(void) {
 				CUserCommand* pOpenWithCmd = new CUserCommand(nIndex - 1, sCmd, false);
 				if (pOpenWithCmd->IsValid()) {
 					m_openWithCommands.push_back(pOpenWithCmd);
+				} else {
+					delete pOpenWithCmd;
 				}
 			}
 			m_nNextOpenWithIndex = nIndex;

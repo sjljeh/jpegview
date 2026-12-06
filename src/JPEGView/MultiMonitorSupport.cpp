@@ -29,7 +29,7 @@ CRect CMultiMonitorSupport::GetVirtualDesktop() {
 
 // Callback called during enumeration of monitors
 static BOOL CALLBACK MonitorEnumProc(HMONITOR hMonitor, HDC /*hdcMonitor*/, LPRECT lprcMonitor, LPARAM dwData) {
-	MONITORINFO monitorInfo;
+	MONITORINFO monitorInfo{};
 	monitorInfo.cbSize = sizeof(MONITORINFO);
 	EnumMonitorParams* pParams = (EnumMonitorParams*) dwData;
 	if (pParams->IndexMonitor == -1) {
@@ -40,26 +40,26 @@ static BOOL CALLBACK MonitorEnumProc(HMONITOR hMonitor, HDC /*hdcMonitor*/, LPRE
 			pParams->rectMonitor = CRect(lprcMonitor);
 		} else if (nNumPixels == pParams->NumPixels) {
 			// if same size take primary
-			::GetMonitorInfo(hMonitor, &monitorInfo);
-			if (monitorInfo.dwFlags & MONITORINFOF_PRIMARY) {
+			if (::GetMonitorInfo(hMonitor, &monitorInfo) && (monitorInfo.dwFlags & MONITORINFOF_PRIMARY)) {
 				pParams->rectMonitor = CRect(lprcMonitor);
 			}
 		}
 	} else {
-		::GetMonitorInfo(hMonitor, &monitorInfo);
-		if (pParams->IndexMonitor == 0) {
-			// take primary monitor
-			if (monitorInfo.dwFlags & MONITORINFOF_PRIMARY) {
-				pParams->rectMonitor = CRect(lprcMonitor);
-				return FALSE;
-			}
-		} else {
-			// take the i-th non primary monitor
-			if (!(monitorInfo.dwFlags & MONITORINFOF_PRIMARY)) {
-				pParams->Iterations += 1;
-				if (pParams->IndexMonitor == pParams->Iterations) {
+		if (::GetMonitorInfo(hMonitor, &monitorInfo)) {
+			if (pParams->IndexMonitor == 0) {
+				// take primary monitor
+				if (monitorInfo.dwFlags & MONITORINFOF_PRIMARY) {
 					pParams->rectMonitor = CRect(lprcMonitor);
 					return FALSE;
+				}
+			} else {
+				// take the i-th non primary monitor
+				if (!(monitorInfo.dwFlags & MONITORINFOF_PRIMARY)) {
+					pParams->Iterations += 1;
+					if (pParams->IndexMonitor == pParams->Iterations) {
+						pParams->rectMonitor = CRect(lprcMonitor);
+						return FALSE;
+					}
 				}
 			}
 		}
@@ -82,17 +82,21 @@ CRect CMultiMonitorSupport::GetMonitorRect(int nIndex) {
 
 CRect CMultiMonitorSupport::GetMonitorRect(HWND hWnd) {
 	HMONITOR hMonitor = ::MonitorFromWindow(hWnd, MONITOR_DEFAULTTOPRIMARY);
-	MONITORINFO monitorInfo;
+	MONITORINFO monitorInfo{};
 	monitorInfo.cbSize = sizeof(MONITORINFO);
-	::GetMonitorInfo(hMonitor, &monitorInfo);
+	if (!::GetMonitorInfo(hMonitor, &monitorInfo)) {
+		return CRect(0, 0, ::GetSystemMetrics(SM_CXSCREEN), ::GetSystemMetrics(SM_CYSCREEN));
+	}
 	return CRect(monitorInfo.rcMonitor);
 }
 
 CRect CMultiMonitorSupport::GetWorkingRect(HWND hWnd) {
 	HMONITOR hMonitor = ::MonitorFromWindow(hWnd, MONITOR_DEFAULTTOPRIMARY);
-	MONITORINFO monitorInfo;
+	MONITORINFO monitorInfo{};
 	monitorInfo.cbSize = sizeof(MONITORINFO);
-	::GetMonitorInfo(hMonitor, &monitorInfo);
+	if (!::GetMonitorInfo(hMonitor, &monitorInfo)) {
+		return CRect(0, 0, ::GetSystemMetrics(SM_CXSCREEN), ::GetSystemMetrics(SM_CYSCREEN));
+	}
 	return CRect(monitorInfo.rcWork);
 }
 
