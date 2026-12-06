@@ -295,5 +295,10 @@ endif()
 # ------------------------------------------------------------------------------
 include("${CMAKE_CURRENT_LIST_DIR}/deps/lunasvg.cmake")
 
+# ------------------------------------------------------------------------------
+# 15. OpenJPEG (JPEG 2000 decoder)
+# ------------------------------------------------------------------------------
+include("${CMAKE_CURRENT_LIST_DIR}/deps/openjpeg.cmake")
+
 # Restore BUILD_SHARED_LIBS
 set(BUILD_SHARED_LIBS "${_SAVED_BUILD_SHARED_LIBS}" CACHE BOOL "" FORCE)

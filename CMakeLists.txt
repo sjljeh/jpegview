@@ -154,6 +154,7 @@ set(JPEGVIEW_SOURCES
     "${JPEGVIEW_SRC_DIR}/ImageProcPanelCtl.cpp"
     "${JPEGVIEW_SRC_DIR}/InfoButtonPanel.cpp"
     "${JPEGVIEW_SRC_DIR}/InfoButtonPanelCtl.cpp"
+    "${JPEGVIEW_SRC_DIR}/JP2Wrapper.cpp"
     "${JPEGVIEW_SRC_DIR}/JPEGImage.cpp"
     "${JPEGVIEW_SRC_DIR}/JPEGLosslessTransform.cpp"
     "${JPEGVIEW_SRC_DIR}/JPEGProvider.cpp"
@@ -259,6 +260,7 @@ target_link_libraries(JPEGView PRIVATE
     JPEGView::avif
     JPEGView::jxl
     JPEGView::lunasvg
+    JPEGView::openjpeg
     gdiplus
     comctl32
     winmm

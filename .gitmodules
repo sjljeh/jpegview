@@ -34,3 +34,6 @@
 [submodule "extras/third_party/LibRaw"]
 	path = extras/third_party/LibRaw
 	url = https://github.com/LibRaw/LibRaw/
+[submodule "extras/third_party/openjpeg"]
+	path = extras/third_party/openjpeg
+	url = https://github.com/sjljeh/openjpeg.git

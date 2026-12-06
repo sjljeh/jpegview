@@ -46,6 +46,7 @@ enum EImageFormat
     IF_QOI,
     IF_PSD,
     IF_SVG,
+    IF_JP2,
     IF_WIC,
     IF_CLIPBOARD,
     IF_CameraRAW,

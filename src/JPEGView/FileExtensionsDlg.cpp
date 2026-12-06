@@ -487,6 +487,8 @@ void CFileExtensionsDlg::FillFileExtensionsList()
         L"*.cur", FormatHint(CNLS::GetString(L"%s images"), L"Windows Cursor"));
     InsertExtension(L"*.svg;*.svgz", FormatHint(CNLS::GetString(L"%s images"),
                                                 L"Scalable Vector Graphics"));
+    InsertExtension(L"*.jp2;*.j2k;*.j2c;*.jpc;*.jpf;*.jpx",
+                    FormatHint(CNLS::GetString(L"%s images"), L"JPEG 2000"));
     InsertExtensions(
         CSettingsProvider::This().FilesProcessedByWIC(),
         CNLS::GetString(

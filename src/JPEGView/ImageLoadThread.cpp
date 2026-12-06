@@ -22,6 +22,7 @@
 #include "QOIWrapper.h"
 #include "PSDWrapper.h"
 #include "SVGWrapper.h"
+#include "JP2Wrapper.h"
 #include "MaxImageDef.h"
 #include "ICCProfileTransform.h"
 #include <vector>
@@ -96,6 +97,9 @@ static EImageFormat GetImageFormat(LPCWSTR sFileName)
         {0, "qoif", 4, 0, NULL, 0, IF_QOI},
         {0, "8BPS", 4, 0, NULL, 0, IF_PSD},
         {0, "DDS ", 4, 0, NULL, 0, IF_DDS},
+        {0, "\xff\x4f\xff\x51", 4, 0, NULL, 0, IF_JP2},
+        {0, "\x00\x00\x00\x0cjP\x20\x20\x0d\x0a\x87\x0a", 12, 0, NULL, 0,
+         IF_JP2},
     };
     static const MagicSignature kFallbackSignatures[] = {
         // Unspecified ftyp encoding (possibly AVIF or HEIF): mif1, mif2, msf1,
@@ -510,6 +514,10 @@ void CImageLoadThread::ProcessRequest(CRequestBase& request)
         case IF_SVG:
             DeleteUnusedCachedDecoders(CACHE_NONE);
             ProcessReadSVGRequest(&rq);
+            break;
+        case IF_JP2:
+            DeleteUnusedCachedDecoders(CACHE_NONE);
+            ProcessReadJP2Request(&rq);
             break;
         case IF_WIC:
             DeleteUnusedCachedDecoders(CACHE_NONE);
@@ -1754,6 +1762,65 @@ void CImageLoadThread::ProcessReadSVGRequest(CRequest* request)
     }
     delete[] (uint8*)pPixelData;
     delete pSvgDoc;
+    ::CloseHandle(hFile);
+    delete[] pBuffer;
+}
+
+void CImageLoadThread::ProcessReadJP2Request(CRequest* request)
+{
+    HANDLE hFile = ::CreateFile(request->FileName, GENERIC_READ,
+                                FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
+    if (hFile == INVALID_HANDLE_VALUE)
+    {
+        return;
+    }
+    char* pBuffer = NULL;
+    void* pPixelData = NULL;
+    try
+    {
+        DWORD nNumBytesRead = 0;
+        long long nFileSize64 = Helpers::GetFileSize(hFile);
+        if (nFileSize64 <= 0 || nFileSize64 > MAX_PNG_FILE_SIZE)
+        {
+            request->OutOfMemory = nFileSize64 > MAX_PNG_FILE_SIZE;
+            ::CloseHandle(hFile);
+            return;
+        }
+        size_t nFileSize = (size_t)nFileSize64;
+
+        pBuffer = new (std::nothrow) char[nFileSize];
+        if (pBuffer == NULL)
+        {
+            request->OutOfMemory = true;
+            ::CloseHandle(hFile);
+            return;
+        }
+        if (::ReadFile(hFile, pBuffer, (DWORD)nFileSize, &nNumBytesRead,
+                       NULL) &&
+            nNumBytesRead == (DWORD)nFileSize)
+        {
+            int nWidth = 0;
+            int nHeight = 0;
+            int nBPP = 0;
+            pPixelData =
+                Jp2Reader::ReadImage(nWidth, nHeight, nBPP,
+                                     request->OutOfMemory, pBuffer, nFileSize);
+            if (pPixelData != NULL)
+            {
+                request->Image =
+                    new CJPEGImage(nWidth, nHeight, pPixelData, NULL, nBPP, 0,
+                                   IF_JP2, false, 0, 1, 0);
+                pPixelData = NULL;
+            }
+        }
+    }
+    catch (...)
+    {
+        delete[] (uint8*)pPixelData;
+        delete request->Image;
+        request->Image = NULL;
+        request->ExceptionError = true;
+    }
     ::CloseHandle(hFile);
     delete[] pBuffer;
 }

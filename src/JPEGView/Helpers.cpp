@@ -1285,6 +1285,15 @@ EImageFormat GetImageFormat(LPCWSTR sFileName)
         {
             return IF_SVG;
         }
+        else if (_wcsicmp(sEnding, L"JP2") == 0 ||
+                 _wcsicmp(sEnding, L"J2K") == 0 ||
+                 _wcsicmp(sEnding, L"J2C") == 0 ||
+                 _wcsicmp(sEnding, L"JPC") == 0 ||
+                 _wcsicmp(sEnding, L"JPF") == 0 ||
+                 _wcsicmp(sEnding, L"JPX") == 0)
+        {
+            return IF_JP2;
+        }
         else if (IsInFileEndingList(
                      CSettingsProvider::This().FilesProcessedByWIC(), sEnding))
         {
