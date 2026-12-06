@@ -319,6 +319,7 @@ CMainDlg::CMainDlg(bool bForceFullScreen)
     m_nLastAnimationOffset = 0;
     m_nExpectedNextAnimationTickCount = 0;
     m_bUseLosslessWEBP = false;
+    m_bUseLosslessJXL = false;
     m_isBeforeFileSelected = true;
     m_dLastImageDisplayTime = 0.0;
     m_isUserFitToScreen = false;
@@ -3665,7 +3666,8 @@ bool CMainDlg::SaveImage(bool bFullSize)
             CString(L"JPEG (*.jpg;*.jpeg)|*.jpg;*.jpeg|BMP (*.bmp)|*.bmp|PNG "
                     L"(*.png)|*.png|TIFF (*.tiff;*.tif)|*.tiff;*.tif|WEBP "
                     L"(*.webp)|*.webp|WEBP lossless (*.webp)|*.webp|QOI "
-                    L"(*.qoi)|*.qoi|") +
+                    L"(*.qoi)|*.qoi|JPEG XL (*.jxl)|*.jxl|JPEG XL lossless "
+                    L"(*.jxl)|*.jxl|") +
             CNLS::GetString(L"All Files") + L"|*.*|"),
         m_hWnd);
     if (sExtension.CompareNoCase(L"bmp") == 0)
@@ -3689,6 +3691,10 @@ bool CMainDlg::SaveImage(bool bFullSize)
     {
         fileDlg.m_ofn.nFilterIndex = 7;
     }
+    else if (sExtension.CompareNoCase(L"jxl") == 0)
+    {
+        fileDlg.m_ofn.nFilterIndex = m_bUseLosslessJXL ? 9 : 8;
+    }
     if (!bFullSize)
     {
         fileDlg.m_ofn.lpstrTitle =
@@ -3698,6 +3704,7 @@ bool CMainDlg::SaveImage(bool bFullSize)
     {
         m_sSaveDirectory = fileDlg.m_szFileName;
         m_bUseLosslessWEBP = fileDlg.m_ofn.nFilterIndex == 6;
+        m_bUseLosslessJXL = fileDlg.m_ofn.nFilterIndex == 9;
         m_sSaveExtension =
             m_sSaveDirectory.Right(m_sSaveDirectory.GetLength() -
                                    m_sSaveDirectory.ReverseFind(L'.') - 1);
@@ -3721,7 +3728,7 @@ bool CMainDlg::SaveImageNoPrompt(LPCWSTR sFileName, bool bFullSize)
 
     if (CSaveImage::SaveImage(sFileName, m_pCurrentImage, *m_pImageProcParams,
                               CreateDefaultProcessingFlags(), bFullSize,
-                              m_bUseLosslessWEBP))
+                              m_bUseLosslessWEBP, true, m_bUseLosslessJXL))
     {
         m_pFileList->Reload();  // maybe image is stored to current directory -
                                 // needs reload

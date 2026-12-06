@@ -489,6 +489,8 @@ void CSettingsProvider::LoadNavigationAndFileSettings()
     m_nJPEGSaveQuality = GetInt(L"JPEGSaveQuality", 85, 0, 100);
     m_bPreserveJPEGQuality = GetBool(L"PreserveJPEGQuality", true);
     m_nWEBPSaveQuality = GetInt(L"WEBPSaveQuality", 85, 0, 100);
+    m_nJXLQuality = GetInt(L"JXLQuality", 90, 0, 100);
+    m_nJXLEffort = GetInt(L"JXLEffort", 7, 1, 10);
     m_sDefaultSaveFormat = GetString(L"DefaultSaveFormat", L"jpg");
     m_sFilesProcessedByWIC =
         GetString(L"FilesProcessedByWIC", L"*.wdp;*.mdp;*.hdp");

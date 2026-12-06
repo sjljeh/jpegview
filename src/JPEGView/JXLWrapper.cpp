@@ -3,12 +3,19 @@
 #include "JXLWrapper.h"
 #include "jxl/decode.h"
 #include "jxl/decode_cxx.h"
+#include "jxl/encode.h"
+#include "jxl/encode_cxx.h"
 #include "jxl/resizable_parallel_runner.h"
 #include "jxl/resizable_parallel_runner_cxx.h"
+#include "jxl/thread_parallel_runner.h"
+#include "jxl/thread_parallel_runner_cxx.h"
 #include "MaxImageDef.h"
 #include "ICCProfileTransform.h"
 #include "SettingsProvider.h"
+#include <cstdint>
+#include <cstring>
 #include <mutex>
+#include <new>
 
 struct JxlReader::jxl_cache
 {
@@ -447,4 +454,347 @@ void JxlReader::DeleteCache()
     // Setting the decoder and runner to 0 (NULL) will automatically destroy
     // them
     cache = {};
+}
+
+static bool ConvertBgrDibToRgb(const void* pPixels,
+                               int width,
+                               int height,
+                               int nChannels,
+                               size_t nSrcStride,
+                               bool bFlipVertical,
+                               std::vector<uint8_t>& outRgb)
+{
+    const size_t nRowBytes = (size_t)width * (size_t)nChannels;
+    if ((size_t)height > SIZE_MAX / nRowBytes)
+    {
+        return false;
+    }
+    const size_t nDstSize = nRowBytes * (size_t)height;
+    try
+    {
+        outRgb.resize(nDstSize);
+    }
+    catch (const std::bad_alloc&)
+    {
+        outRgb.clear();
+        return false;
+    }
+
+    const uint8_t* pSrcBase = static_cast<const uint8_t*>(pPixels);
+    for (int y = 0; y < height; ++y)
+    {
+        const size_t nSrcRowIdx =
+            bFlipVertical ? (size_t)(height - 1 - y) : (size_t)y;
+        const uint8_t* pSrcRow = pSrcBase + nSrcRowIdx * nSrcStride;
+        uint8_t* pDstRow = outRgb.data() + (size_t)y * nRowBytes;
+        if (nChannels == 3)
+        {
+            for (int x = 0; x < width; ++x)
+            {
+                const size_t idx = (size_t)x * 3;
+                pDstRow[idx] = pSrcRow[idx + 2];
+                pDstRow[idx + 1] = pSrcRow[idx + 1];
+                pDstRow[idx + 2] = pSrcRow[idx];
+            }
+        }
+        else
+        {
+            for (int x = 0; x < width; ++x)
+            {
+                const size_t idx = (size_t)x * 4;
+                pDstRow[idx] = pSrcRow[idx + 2];
+                pDstRow[idx + 1] = pSrcRow[idx + 1];
+                pDstRow[idx + 2] = pSrcRow[idx];
+                pDstRow[idx + 3] = pSrcRow[idx + 3];
+            }
+        }
+    }
+    return true;
+}
+
+static bool ConfigureJxlEncoderFrame(JxlEncoder* enc,
+                                     int nQuality,
+                                     int nEffort,
+                                     bool bLossless,
+                                     JxlEncoderFrameSettings*& outFrameSettings)
+{
+    outFrameSettings = JxlEncoderFrameSettingsCreate(enc, nullptr);
+    if (outFrameSettings == NULL)
+    {
+        return false;
+    }
+    if (bLossless)
+    {
+        if (JXL_ENC_SUCCESS !=
+            JxlEncoderSetFrameLossless(outFrameSettings, JXL_TRUE))
+        {
+            return false;
+        }
+    }
+    else
+    {
+        float distance = JxlEncoderDistanceFromQuality((float)nQuality);
+        if (distance <= 0.0f)
+        {
+            distance = 0.01f;
+        }
+        else if (distance > 25.0f)
+        {
+            distance = 25.0f;
+        }
+        if (JXL_ENC_SUCCESS !=
+            JxlEncoderSetFrameDistance(outFrameSettings, distance))
+        {
+            return false;
+        }
+    }
+    if (JXL_ENC_SUCCESS !=
+        JxlEncoderFrameSettingsSetOption(
+            outFrameSettings, JXL_ENC_FRAME_SETTING_EFFORT, (int64_t)nEffort))
+    {
+        return false;
+    }
+    return true;
+}
+
+static bool DrainJxlEncoderOutput(JxlEncoder* enc,
+                                  std::vector<uint8_t>& outEncoded)
+{
+    const size_t kInitialChunkSize = 65536;
+    try
+    {
+        outEncoded.resize(kInitialChunkSize);
+    }
+    catch (const std::bad_alloc&)
+    {
+        outEncoded.clear();
+        return false;
+    }
+
+    uint8_t* nextOut = outEncoded.data();
+    size_t availOut = outEncoded.size();
+    JxlEncoderStatus status = JXL_ENC_NEED_MORE_OUTPUT;
+    while (status == JXL_ENC_NEED_MORE_OUTPUT)
+    {
+        status = JxlEncoderProcessOutput(enc, &nextOut, &availOut);
+        if (status == JXL_ENC_NEED_MORE_OUTPUT)
+        {
+            const size_t offset = (size_t)(nextOut - outEncoded.data());
+            if (outEncoded.size() > SIZE_MAX / 2)
+            {
+                outEncoded.clear();
+                return false;
+            }
+            const size_t newSize = outEncoded.size() * 2;
+            try
+            {
+                outEncoded.resize(newSize);
+            }
+            catch (const std::bad_alloc&)
+            {
+                outEncoded.clear();
+                return false;
+            }
+            nextOut = outEncoded.data() + offset;
+            availOut = outEncoded.size() - offset;
+        }
+    }
+    if (status != JXL_ENC_SUCCESS)
+    {
+        outEncoded.clear();
+        return false;
+    }
+    outEncoded.resize((size_t)(nextOut - outEncoded.data()));
+    return !outEncoded.empty();
+}
+
+bool JxlReader::EncodeImage(const void* pPixels,
+                            int width,
+                            int height,
+                            int nChannels,
+                            const JxlEncodeOptions& options,
+                            std::vector<uint8_t>& outEncoded)
+{
+    outEncoded.clear();
+
+    if (pPixels == NULL || width <= 0 || height <= 0 ||
+        (nChannels != 3 && nChannels != 4))
+    {
+        return false;
+    }
+    if ((unsigned int)width > MAX_IMAGE_DIMENSION ||
+        (unsigned int)height > MAX_IMAGE_DIMENSION ||
+        (double)width * (double)height > MAX_IMAGE_PIXELS)
+    {
+        return false;
+    }
+
+    const size_t nRowBytes = (size_t)width * (size_t)nChannels;
+    if (nRowBytes / (size_t)nChannels != (size_t)width)
+    {
+        return false;
+    }
+    size_t nSrcStride = options.strideBytes;
+    if (nSrcStride == 0)
+    {
+        nSrcStride =
+            (nChannels == 3) ? ((nRowBytes + 3u) & ~(size_t)3u) : nRowBytes;
+    }
+    if (nSrcStride < nRowBytes || (size_t)height > SIZE_MAX / nSrcStride)
+    {
+        return false;
+    }
+
+    std::vector<uint8_t> rgbPixels;
+    if (!ConvertBgrDibToRgb(pPixels, width, height, nChannels, nSrcStride,
+                            options.flipVertical, rgbPixels))
+    {
+        return false;
+    }
+
+    int nQuality = options.quality;
+    if (nQuality < 0)
+    {
+        nQuality = 0;
+    }
+    else if (nQuality > 100)
+    {
+        nQuality = 100;
+    }
+    int nEffort = options.effort;
+    if (nEffort < 1)
+    {
+        nEffort = 1;
+    }
+    else if (nEffort > 10)
+    {
+        nEffort = 10;
+    }
+    const bool bLossless = options.lossless || (nQuality >= 100);
+
+    JxlEncoderPtr enc = JxlEncoderMake(nullptr);
+    if (!enc)
+    {
+        return false;
+    }
+    size_t nThreads = JxlThreadParallelRunnerDefaultNumWorkerThreads();
+    if (nThreads < 1)
+    {
+        nThreads = 1;
+    }
+    JxlThreadParallelRunnerPtr runner =
+        JxlThreadParallelRunnerMake(nullptr, nThreads);
+    if (!runner)
+    {
+        return false;
+    }
+    if (JXL_ENC_SUCCESS != JxlEncoderSetParallelRunner(enc.get(),
+                                                       JxlThreadParallelRunner,
+                                                       runner.get()))
+    {
+        return false;
+    }
+
+    const bool bHasExif = (options.exifData != NULL && options.exifSize > 0 &&
+                           options.exifSize <= (SIZE_MAX - 4));
+    if (bHasExif)
+    {
+        if (JXL_ENC_SUCCESS != JxlEncoderUseBoxes(enc.get()))
+        {
+            return false;
+        }
+    }
+
+    JxlBasicInfo basicInfo;
+    JxlEncoderInitBasicInfo(&basicInfo);
+    basicInfo.xsize = (uint32_t)width;
+    basicInfo.ysize = (uint32_t)height;
+    basicInfo.bits_per_sample = 8;
+    basicInfo.exponent_bits_per_sample = 0;
+    basicInfo.num_color_channels = 3;
+    if (nChannels == 4)
+    {
+        basicInfo.num_extra_channels = 1;
+        basicInfo.alpha_bits = 8;
+        basicInfo.alpha_exponent_bits = 0;
+    }
+    else
+    {
+        basicInfo.num_extra_channels = 0;
+        basicInfo.alpha_bits = 0;
+        basicInfo.alpha_exponent_bits = 0;
+    }
+    basicInfo.uses_original_profile = bLossless ? JXL_TRUE : JXL_FALSE;
+    if (JXL_ENC_SUCCESS != JxlEncoderSetBasicInfo(enc.get(), &basicInfo))
+    {
+        return false;
+    }
+
+    if (JxlEncoderGetRequiredCodestreamLevel(enc.get()) == 10)
+    {
+        if (JXL_ENC_SUCCESS != JxlEncoderSetCodestreamLevel(enc.get(), 10))
+        {
+            return false;
+        }
+    }
+
+    bool bColorSet = false;
+    if (options.iccProfile != NULL && options.iccProfileSize > 0)
+    {
+        bColorSet = (JXL_ENC_SUCCESS ==
+                     JxlEncoderSetICCProfile(enc.get(), options.iccProfile,
+                                             options.iccProfileSize));
+    }
+    if (!bColorSet)
+    {
+        JxlColorEncoding colorEncoding = {};
+        JxlColorEncodingSetToSRGB(&colorEncoding, JXL_FALSE);
+        if (JXL_ENC_SUCCESS !=
+            JxlEncoderSetColorEncoding(enc.get(), &colorEncoding))
+        {
+            return false;
+        }
+    }
+
+    JxlEncoderFrameSettings* frameSettings = NULL;
+    if (!ConfigureJxlEncoderFrame(enc.get(), nQuality, nEffort, bLossless,
+                                  frameSettings))
+    {
+        return false;
+    }
+
+    JxlPixelFormat pixelFormat = {(uint32_t)nChannels, JXL_TYPE_UINT8,
+                                  JXL_NATIVE_ENDIAN, 0};
+    if (JXL_ENC_SUCCESS != JxlEncoderAddImageFrame(frameSettings, &pixelFormat,
+                                                   rgbPixels.data(),
+                                                   rgbPixels.size()))
+    {
+        return false;
+    }
+    rgbPixels.clear();
+    rgbPixels.shrink_to_fit();
+
+    if (bHasExif)
+    {
+        std::vector<uint8_t> exifBox;
+        try
+        {
+            exifBox.assign(4 + options.exifSize, 0);
+        }
+        catch (const std::bad_alloc&)
+        {
+            return false;
+        }
+        memcpy(exifBox.data() + 4, options.exifData, options.exifSize);
+        const JxlBoxType kExifBoxType = {'E', 'x', 'i', 'f'};
+        if (JXL_ENC_SUCCESS != JxlEncoderAddBox(enc.get(), kExifBoxType,
+                                                exifBox.data(), exifBox.size(),
+                                                JXL_FALSE))
+        {
+            return false;
+        }
+    }
+
+    JxlEncoderCloseInput(enc.get());
+    return DrainJxlEncoderOutput(enc.get(), outEncoded);
 }

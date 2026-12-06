@@ -9,7 +9,9 @@
 #include "TJPEGWrapper.h"
 #include "WEBPWrapper.h"
 #include "QOIWrapper.h"
+#include "JXLWrapper.h"
 #include <cstdint>
+#include <vector>
 #include <gdiplus.h>
 
 //////////////////////////////////////////////////////////////////////////////////////////////
@@ -459,6 +461,62 @@ static bool SaveWebP(LPCWSTR sFileName,
     return bSuccess;
 }
 
+// pData must point to top-down 24 bit BGR DIB
+static bool SaveJXL(LPCWSTR sFileName,
+                    CJPEGImage* pImage,
+                    void* pData,
+                    int nWidth,
+                    int nHeight,
+                    bool bUseLosslessJXL)
+{
+    bool bSuccess = false;
+    try
+    {
+        JxlEncodeOptions options;
+        options.quality = CSettingsProvider::This().JXLQuality();
+        options.effort = CSettingsProvider::This().JXLEffort();
+        options.lossless = bUseLosslessJXL;
+        options.flipVertical = false;
+        options.strideBytes = (size_t)Helpers::DoPadding(nWidth * 3, 4);
+
+        std::vector<uint8_t> exifCopy;
+        if (pImage != NULL && pImage->GetEXIFData() != NULL &&
+            pImage->GetEXIFDataLength() > 10)
+        {
+            const uint8_t* pExifSrc =
+                static_cast<const uint8_t*>(pImage->GetEXIFData());
+            const size_t nExifLen = (size_t)pImage->GetEXIFDataLength();
+            if (pExifSrc[0] == 0xFF && pExifSrc[1] == 0xE1 &&
+                memcmp(pExifSrc + 4, "Exif\0\0", 6) == 0)
+            {
+                exifCopy.assign(pExifSrc, pExifSrc + nExifLen);
+                // Reset orientation to normal (1) to match the saved pixels
+                // and remove any embedded EXIF thumbnail that may be stale.
+                CEXIFReader exifReader(exifCopy.data(), (int)exifCopy.size(),
+                                       IF_JPEG);
+                exifReader.WriteImageOrientation(1);
+                exifReader.DeleteThumbnail();
+                options.exifData = exifCopy.data() + 10;
+                options.exifSize = exifCopy.size() - 10;
+            }
+        }
+
+        std::vector<uint8_t> encoded;
+        if (JxlReader::EncodeImage(pData, nWidth, nHeight, 3, options,
+                                   encoded) &&
+            !encoded.empty())
+        {
+            bSuccess = WriteBufferAtomically(sFileName, encoded.data(),
+                                             encoded.size());
+        }
+    }
+    catch (...)
+    {
+        bSuccess = false;
+    }
+    return bSuccess;
+}
+
 // pData must point to 24 bit BGR DIB
 static bool SaveQOI(LPCWSTR sFileName, void* pData, int nWidth, int nHeight)
 {
@@ -605,7 +663,8 @@ bool CSaveImage::SaveImage(LPCWSTR sFileName,
                            EProcessingFlags eFlags,
                            bool bFullSize,
                            bool bUseLosslessWEBP,
-                           bool bCreateParameterDBEntry)
+                           bool bCreateParameterDBEntry,
+                           bool bUseLosslessJXL)
 {
     pImage->EnableDimming(false);
 
@@ -689,6 +748,11 @@ bool CSaveImage::SaveImage(LPCWSTR sFileName,
             bSuccess = SaveWebP(sFileName, pDIB24bpp, imageSize.cx,
                                 imageSize.cy, bUseLosslessWEBP);
         }
+        else if (eFileFormat == IF_JXL)
+        {
+            bSuccess = SaveJXL(sFileName, pImage, pDIB24bpp, imageSize.cx,
+                               imageSize.cy, bUseLosslessJXL);
+        }
         else if (eFileFormat == IF_QOI)
         {
             bSuccess =
@@ -738,9 +802,10 @@ bool CSaveImage::SaveImage(LPCWSTR sFileName,
 
 bool CSaveImage::SaveImage(LPCWSTR sFileName,
                            CJPEGImage* pImage,
-                           bool bUseLosslessWEBP)
+                           bool bUseLosslessWEBP,
+                           bool bUseLosslessJXL)
 {
     CImageProcessingParams paramsNotUsed;
     return SaveImage(sFileName, pImage, paramsNotUsed, PFLAG_None, false,
-                     bUseLosslessWEBP, false);
+                     bUseLosslessWEBP, false, bUseLosslessJXL);
 }

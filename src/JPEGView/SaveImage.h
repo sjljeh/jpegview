@@ -21,14 +21,16 @@ public:
                           EProcessingFlags eFlags,
                           bool bFullSize,
                           bool bUseLosslessWEBP,
-                          bool bCreateParameterDBEntry = true);
+                          bool bCreateParameterDBEntry = true,
+                          bool bUseLosslessJXL = false);
 
     // Saves processed image in current window size as displayed on screen.
     // Creates no parameter DB entry for the saved image. The file format is
     // derived from the file ending of the specified file name.
     static bool SaveImage(LPCWSTR sFileName,
                           CJPEGImage* pImage,
-                          bool bUseLosslessWEBP);
+                          bool bUseLosslessWEBP,
+                          bool bUseLosslessJXL = false);
 
 private:
     CSaveImage(void);

@@ -619,6 +619,7 @@ private:
     int m_nTransitionTime;
     DWORD m_nLastSlideShowImageTickCount;
     bool m_bUseLosslessWEBP;
+    bool m_bUseLosslessJXL;
     bool m_isBeforeFileSelected;
     double m_dLastImageDisplayTime;
     bool m_bWindowBorderless;

@@ -240,6 +240,14 @@ public:
     {
         return m_nWEBPSaveQuality;
     }
+    int JXLQuality()
+    {
+        return m_nJXLQuality;
+    }
+    int JXLEffort()
+    {
+        return m_nJXLEffort;
+    }
     LPCWSTR DefaultSaveFormat()
     {
         return m_sDefaultSaveFormat;
@@ -626,6 +634,8 @@ private:
     int m_nJPEGSaveQuality;
     bool m_bPreserveJPEGQuality;
     int m_nWEBPSaveQuality;
+    int m_nJXLQuality;
+    int m_nJXLEffort;
     CString m_sDefaultSaveFormat;
     CString m_sFilesProcessedByWIC;
     CString m_sFileEndingsRAW;

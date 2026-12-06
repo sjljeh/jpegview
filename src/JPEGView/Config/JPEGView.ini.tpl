@@ -553,7 +553,7 @@ DeleteConfirmation=OnlyWhenNoRecycleBin
 ; * These options control file saving parameters
 ; *****************************************************************************
 
-; Default format for saving files. Supported formats: jpg, bmp, png, tif, webp
+; Default format for saving files. Supported formats: jpg, bmp, png, tif, webp, qoi, jxl
 DefaultSaveFormat=jpg
 
 ; Quality when saving JPEG files (in 0..100 where 100 is the highest quality)
@@ -566,6 +566,12 @@ PreserveJPEGQuality=true
 
 ; Quality when saving WEBP files with lossy compression (in 0..100 where 100 is the highest quality)
 WEBPSaveQuality=85
+
+; Quality when saving JPEG XL (JXL) files (in 0..100 where 90 is visually lossless and 100 is mathematically lossless)
+JXLQuality=90
+
+; Encoder effort when saving JPEG XL (JXL) files (1..10, higher is slower with better compression, default 7)
+JXLEffort=7
 
 ; Set to true to create a parameter DB entry when saving an image with JPEGView to avoid processing it again
 CreateParamDBEntryOnSave=true

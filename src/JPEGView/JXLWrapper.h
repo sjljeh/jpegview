@@ -1,7 +1,25 @@
 
 #pragma once
 
+#include <cstddef>
+#include <cstdint>
 #include <vector>
+
+struct JxlEncodeOptions
+{
+    int quality = 90;           // 0..100 (100 implies mathematically lossless)
+    int effort = 7;             // 1..10 (libjxl effort level, default 7)
+    bool lossless = false;      // force mathematically lossless encoding
+    bool flipVertical = false;  // true for bottom-up DIB, false for top-down
+    size_t strideBytes =
+        0;  // 0 = default (4-byte padded for 3ch, width*4 for 4ch)
+    const uint8_t* exifData =
+        NULL;  // raw TIFF EXIF bytes (without APP1/offset)
+    size_t exifSize = 0;
+    const uint8_t* iccProfile =
+        NULL;  // optional ICC profile bytes (NULL = sRGB)
+    size_t iccProfileSize = 0;
+};
 
 class JxlReader
 {
@@ -20,6 +38,15 @@ public:
         int sizebytes);       // size of jxl compressed data
 
     static void DeleteCache();
+
+    // Encodes a 24bpp BGR (nChannels == 3) or 32bpp BGRA (nChannels == 4) DIB
+    // into a JPEG XL byte stream.
+    static bool EncodeImage(const void* pPixels,
+                            int width,
+                            int height,
+                            int nChannels,
+                            const JxlEncodeOptions& options,
+                            std::vector<uint8_t>& outEncoded);
 
 private:
     struct jxl_cache;
