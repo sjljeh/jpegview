@@ -244,6 +244,7 @@ CKeyMap::CKeyMap()
     {
         // default handling
         AddDefaultEscapeHandling();
+        AddDefaultAnimationBindings();
         return;
     }
 
@@ -253,6 +254,7 @@ CKeyMap::CKeyMap()
     {
         fclose(fkm_ptr);
         AddDefaultEscapeHandling();
+        AddDefaultAnimationBindings();
         return;
     }
 
@@ -344,6 +346,7 @@ CKeyMap::CKeyMap()
     }
 
     AddDefaultEscapeHandling();
+    AddDefaultAnimationBindings();
 
     fclose(fkm_ptr);
 }
@@ -395,6 +398,45 @@ void CKeyMap::AddDefaultEscapeHandling()
     {
         // ESC key not in keymap - map to default command for ESC
         m_keyMap[VK_ESCAPE] = IDM_DEFAULT_ESC;
+    }
+}
+
+void CKeyMap::AddDefaultAnimationBindings()
+{
+    struct SDefaultBinding
+    {
+        int KeyCode;
+        int CommandId;
+    };
+    static const SDefaultBinding kDefaults[] = {
+        {'P', IDM_ANIM_PLAY_PAUSE},
+        {VK_OEM_COMMA, IDM_ANIM_PREV_FRAME},
+        {VK_OEM_PERIOD, IDM_ANIM_NEXT_FRAME},
+        {M_SHIFT + VK_OEM_COMMA, IDM_ANIM_SPEED_DEC},
+        {M_SHIFT + VK_OEM_PERIOD, IDM_ANIM_SPEED_INC},
+        {VK_BACK, IDM_ANIM_SPEED_RESET}};
+
+    for (size_t i = 0; i < _countof(kDefaults); i++)
+    {
+        if (m_keyMap.find(kDefaults[i].KeyCode) != m_keyMap.end())
+        {
+            continue;
+        }
+        bool bCommandAlreadyBound = false;
+        for (std::unordered_map<int, int>::const_iterator iter =
+                 m_keyMap.begin();
+             iter != m_keyMap.end(); ++iter)
+        {
+            if (iter->second == kDefaults[i].CommandId)
+            {
+                bCommandAlreadyBound = true;
+                break;
+            }
+        }
+        if (!bCommandAlreadyBound)
+        {
+            m_keyMap[kDefaults[i].KeyCode] = kDefaults[i].CommandId;
+        }
     }
 }
 

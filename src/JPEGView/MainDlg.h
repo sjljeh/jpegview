@@ -18,6 +18,7 @@ class CPanelMgr;
 class CEXIFDisplayCtl;
 class CImageProcPanelCtl;
 class CNavigationPanelCtl;
+class CAnimationPanelCtl;
 class CRotationPanelCtl;
 class CTiltCorrectionPanelCtl;
 class CUnsharpMaskPanelCtl;
@@ -368,6 +369,10 @@ public:
     {
         return m_pNavPanelCtl;
     }
+    CAnimationPanelCtl* GetAnimPanelCtl()
+    {
+        return m_pAnimPanelCtl;
+    }
     CEXIFDisplayCtl* GetEXIFDisplayCtl()
     {
         return m_pEXIFDisplayCtl;
@@ -495,6 +500,15 @@ public:
         return m_bMovieMode && UseSlideShowTransitionEffect();
     }
 
+    // Animation playback control (GIF, APNG, animated WebP, JXL, AVIF)
+    void ToggleAnimationPlayPause();
+    void StepAnimationFrame(int nDelta);
+    void SeekAnimationFrame(int nTargetFrame);
+    void AdjustAnimationSpeed(int nDelta);
+    void ResetAnimationSpeed();
+    LPCWSTR GetAnimationSpeedLabel() const;
+    bool IsAnimationDefaultSpeed() const;
+
     // Called by button clicked handlers - must be static
     // pContext is a pointer to the main dialog
     static void OnExecuteCommand(void* pContext,
@@ -592,6 +606,7 @@ private:
     bool m_bIsAnimationPlaying;
     int m_nLastAnimationOffset;
     DWORD m_nExpectedNextAnimationTickCount;
+    int m_nAnimationSpeedIndex;
     int m_nMonitor;
     WINDOWPLACEMENT m_storedWindowPlacement;
     CRect m_monitorRect;
@@ -605,6 +620,7 @@ private:
     CZoomNavigatorCtl* m_pZoomNavigatorCtl;
     CImageProcPanelCtl* m_pImageProcPanelCtl;
     CNavigationPanelCtl* m_pNavPanelCtl;
+    CAnimationPanelCtl* m_pAnimPanelCtl;
     CEXIFDisplayCtl* m_pEXIFDisplayCtl;
     CWndButtonPanelCtl* m_pWndButtonPanelCtl;
     CInfoButtonPanelCtl* m_pInfoButtonPanelCtl;
@@ -680,10 +696,12 @@ private:
     void InvalidateHelpDlg();
     bool CloseHelpDlg();
     LONG SetCurrentWindowStyle(bool bVisible = true);
-    // this is for animated GIFs
+    // this is for animated images (GIF, APNG, WebP, JXL, AVIF)
     void StartAnimation();
     void AdjustAnimationFrameTime();
     void StopAnimation();
+    int GetScaledAnimationFrameTimeMs(int nBaseFrameTimeMs) const;
+    void SetAnimationSpeedIndex(int nSpeedIndex);
     void ToggleAlwaysOnTop();
 
     // OnPaint helpers
@@ -725,6 +743,7 @@ private:
     bool ExecuteSlideshowCommand(int nCommand);
     bool ExecuteSettingsAndDBCommand(int nCommand);
     bool ExecutePanelAndToolCommand(int nCommand);
+    bool ExecuteAnimationCommand(int nCommand);
     void SaveCurrentImage(int nCommand);
     void DeleteCurrentFile(int nCommand);
     void TouchCurrentImage(int nCommand);

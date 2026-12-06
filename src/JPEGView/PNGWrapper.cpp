@@ -97,6 +97,7 @@ struct PngReader::png_cache
     unsigned int channels;
     unsigned int frame_index;
     png_uint_32 frame_count;
+    bool need_restart;
     void* transform;
     PngBufferView buf;
 };
@@ -148,7 +149,9 @@ void BlendOver(unsigned char** rows_dst,
 }
 #endif
 
-void* PngReader::ReadNextFrame(void** exif_chunk, png_uint_32* exif_size)
+bool PngReader::ReadNextFrame(void** exif_chunk,
+                              png_uint_32* exif_size,
+                              unsigned char** out_pixels)
 {
     // All locals in ReadNextFrame are POD types; no C++ object destructors
     // cross setjmp/longjmp.
@@ -216,17 +219,22 @@ void* PngReader::ReadNextFrame(void** exif_chunk, png_uint_32* exif_size)
         }
     }
 
-    unsigned char* pixels =
-        new (std::nothrow) unsigned char[(size_t)cache.width * cache.height *
-                                         cache.channels];
-    if (pixels == NULL)
+    if (out_pixels != NULL)
     {
-        return NULL;
-    }
-    for (j = 0; j < cache.height; j++)
-    {
-        memcpy(pixels + (size_t)j * cache.width * cache.channels,
-               cache.rows_image[j], (size_t)cache.width * cache.channels);
+        unsigned char* pixels =
+            new (std::nothrow) unsigned char[(size_t)cache.width *
+                                             cache.height * cache.channels];
+        if (pixels == NULL)
+        {
+            *out_pixels = NULL;
+            return false;
+        }
+        for (j = 0; j < cache.height; j++)
+        {
+            memcpy(pixels + (size_t)j * cache.width * cache.channels,
+                   cache.rows_image[j], (size_t)cache.width * cache.channels);
+        }
+        *out_pixels = pixels;
     }
 
 #ifdef PNG_APNG_SUPPORTED
@@ -245,12 +253,12 @@ void* PngReader::ReadNextFrame(void** exif_chunk, png_uint_32* exif_size)
 #endif
     cache.frame_index++;
     uint64_t total_frames = (uint64_t)cache.frame_count + (uint64_t)cache.first;
-    if (total_frames > 0)
+    if (total_frames > 0 && (uint64_t)cache.frame_index >= total_frames)
     {
-        cache.frame_index =
-            (unsigned int)((uint64_t)cache.frame_index % total_frames);
+        cache.frame_index = 0;
+        cache.need_restart = true;
     }
-    return pixels;
+    return true;
 }
 
 bool PngReader::BeginReading(void*, size_t, bool& outOfMemory)
@@ -431,7 +439,8 @@ void* PngReader::ReadImage(int& width,
                            void*& exif_chunk,
                            bool& outOfMemory,
                            void* buffer,
-                           size_t sizebytes)
+                           size_t sizebytes,
+                           int frame_index)
 {
     std::lock_guard<std::recursive_mutex> lock(s_pngMutex);
     exif_chunk = NULL;
@@ -454,7 +463,21 @@ void* PngReader::ReadImage(int& width,
     }
     buffer = cache.buf.buffer;
     sizebytes = cache.buf.buffer_size;
-    if (!cache.png_ptr || cache.frame_index == 0)
+
+    bool bNeedBegin = (!cache.png_ptr || cache.need_restart);
+    if (!bNeedBegin && cache.frame_count > 1)
+    {
+        unsigned int nMaxFrames = (cache.frame_count > (png_uint_32)INT_MAX)
+                                      ? (unsigned int)INT_MAX
+                                      : (unsigned int)cache.frame_count;
+        int target_frame = max(0, min((int)(nMaxFrames - 1), frame_index));
+        unsigned int target_raw = (unsigned int)target_frame + cache.first;
+        if (cache.frame_index > target_raw)
+        {
+            bNeedBegin = true;
+        }
+    }
+    if (bNeedBegin)
     {
         DeleteCacheInternal(false);
         if (!buffer || !BeginReading(buffer, sizebytes, outOfMemory))
@@ -463,16 +486,28 @@ void* PngReader::ReadImage(int& width,
         }
     }
 
+    int target_frame = 0;
+    if (cache.frame_count > 1)
+    {
+        unsigned int nMaxFrames = (cache.frame_count > (png_uint_32)INT_MAX)
+                                      ? (unsigned int)INT_MAX
+                                      : (unsigned int)cache.frame_count;
+        target_frame = max(0, min((int)(nMaxFrames - 1), frame_index));
+    }
+    unsigned int target_raw = (unsigned int)target_frame + cache.first;
+
     void* exif = NULL;
     unsigned int exif_size = 0;
-    bool read_two = cache.frame_index < cache.first;
-    void* pixels = ReadNextFrame(&exif, &exif_size);
-    if (pixels && read_two)
+    while (cache.frame_index < target_raw)
     {
-        delete[] (unsigned char*)pixels;
-        pixels = ReadNextFrame(&exif, &exif_size);
+        if (!ReadNextFrame(&exif, &exif_size, NULL))
+        {
+            outOfMemory = true;
+            return NULL;
+        }
     }
-    if (pixels == NULL)
+    unsigned char* pixels = NULL;
+    if (!ReadNextFrame(&exif, &exif_size, &pixels) || pixels == NULL)
     {
         outOfMemory = true;
         return NULL;

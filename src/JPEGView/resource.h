@@ -296,6 +296,13 @@
 #define IDM_TOGGLE_DARK_MODE	16200		// :KeyMap: toggle dark mode
 #define IDM_OPEN_GPS_MAP	16210		// :KeyMap: open image GPS location on map
 
+#define IDM_ANIM_PLAY_PAUSE	16100		// :KeyMap: play or pause animation
+#define IDM_ANIM_PREV_FRAME	16101		// :KeyMap: step to previous animation frame
+#define IDM_ANIM_NEXT_FRAME	16102		// :KeyMap: step to next animation frame
+#define IDM_ANIM_SPEED_DEC	16103		// :KeyMap: decrease animation playback speed
+#define IDM_ANIM_SPEED_INC	16104		// :KeyMap: increase animation playback speed
+#define IDM_ANIM_SPEED_RESET	16105		// :KeyMap: reset animation playback speed to 1x
+
 #define IDM_CROP_SEL		20000
 #define IDM_LOSSLESS_CROP_SEL 20010
 #define IDM_COPY_SEL		20100

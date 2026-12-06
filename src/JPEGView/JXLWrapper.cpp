@@ -25,6 +25,8 @@ struct JxlReader::jxl_cache
     uint8_t* data;
     size_t data_size;
     int prev_frame_timestamp;
+    int next_frame_index;
+    int frame_count;
     int width;
     int height;
     void* transform;
@@ -83,9 +85,57 @@ bool JxlReader::InitDecoder(const uint8_t* jxl, size_t size, bool& outOfMemory)
     }
     memcpy(cache.data, jxl, size);
     cache.data_size = size;
+    cache.next_frame_index = 0;
+    cache.frame_count = 1;
     JxlDecoderSetInput(cache.decoder.get(), cache.data, cache.data_size);
     JxlDecoderCloseInput(cache.decoder.get());
     return true;
+}
+
+int JxlReader::CountAnimationFrames(const uint8_t* jxl, size_t size)
+{
+    if (jxl == NULL || size == 0)
+    {
+        return 2;
+    }
+    JxlDecoderPtr dec = JxlDecoderMake(nullptr);
+    if (dec.get() == NULL)
+    {
+        return 2;
+    }
+    if (JXL_DEC_SUCCESS != JxlDecoderSubscribeEvents(dec.get(), JXL_DEC_FRAME))
+    {
+        return 2;
+    }
+    if (JXL_DEC_SUCCESS != JxlDecoderSetInput(dec.get(), jxl, size))
+    {
+        return 2;
+    }
+    JxlDecoderCloseInput(dec.get());
+
+    int nFrames = 0;
+    const int kMaxScannedFrames = 100000;
+    for (;;)
+    {
+        JxlDecoderStatus status = JxlDecoderProcessInput(dec.get());
+        if (status == JXL_DEC_FRAME)
+        {
+            nFrames++;
+            if (nFrames >= kMaxScannedFrames)
+            {
+                break;
+            }
+        }
+        else if (status == JXL_DEC_SUCCESS)
+        {
+            break;
+        }
+        else
+        {
+            break;
+        }
+    }
+    return nFrames > 0 ? nFrames : 2;
 }
 
 bool JxlReader::HandleBasicInfo(bool& outOfMemory)
@@ -106,6 +156,14 @@ bool JxlReader::HandleBasicInfo(bool& outOfMemory)
     {
         outOfMemory = true;
         return false;
+    }
+    if (cache.info.have_animation != JXL_FALSE)
+    {
+        cache.frame_count = CountAnimationFrames(cache.data, cache.data_size);
+    }
+    else
+    {
+        cache.frame_count = 1;
     }
     JxlResizableParallelRunnerSetThreads(
         cache.runner.get(),
@@ -266,10 +324,10 @@ void JxlReader::HandleFullImage(bool& reading_exif,
     FinishExifBox(reading_exif);
     xsize = (int)cache.info.xsize;
     ysize = (int)cache.info.ysize;
-    have_animation = (cache.info.have_animation != JXL_FALSE);
-    // TODO: Find a better way to indicate unknown frame count. JPEG XL images
-    // do not store number of frames.
-    frame_count = have_animation ? 2 : 1;
+    frame_count = max(1, cache.frame_count);
+    have_animation =
+        (cache.info.have_animation != JXL_FALSE) && (frame_count > 1);
+    cache.next_frame_index++;
 }
 
 bool JxlReader::HandleDecodeSuccess(bool& reading_exif, bool& loop_check)
@@ -285,6 +343,7 @@ bool JxlReader::HandleDecodeSuccess(bool& reading_exif, bool& loop_check)
                               JXL_DEC_FRAME | JXL_DEC_FULL_IMAGE);
     JxlDecoderSetInput(cache.decoder.get(), cache.data, cache.data_size);
     JxlDecoderCloseInput(cache.decoder.get());
+    cache.next_frame_index = 0;
     return true;
 }
 
@@ -373,7 +432,8 @@ void* JxlReader::ReadImage(int& width,
                            void*& exif_chunk,
                            bool& outOfMemory,
                            const void* buffer,
-                           int sizebytes)
+                           int sizebytes,
+                           int frame_index)
 {
     std::lock_guard<std::recursive_mutex> lock(s_jxlMutex);
     outOfMemory = false;
@@ -388,16 +448,48 @@ void* JxlReader::ReadImage(int& width,
         return NULL;
     }
 
+    int target_frame = max(0, frame_index);
+    if (cache.decoder.get() != NULL && cache.frame_count > 1)
+    {
+        target_frame = max(0, min(cache.frame_count - 1, frame_index));
+        if (target_frame < cache.next_frame_index)
+        {
+            JxlDecoderRewind(cache.decoder.get());
+            JxlDecoderSubscribeEvents(cache.decoder.get(),
+                                      JXL_DEC_FRAME | JXL_DEC_FULL_IMAGE);
+            JxlDecoderSetInput(cache.decoder.get(), cache.data,
+                               cache.data_size);
+            JxlDecoderCloseInput(cache.decoder.get());
+            cache.next_frame_index = 0;
+        }
+    }
+
     std::vector<uint8_t> pixels;
     std::vector<uint8_t> icc_profile;
-    if (!DecodeJpegXlOneShot((const uint8_t*)buffer,
-                             sizebytes > 0 ? (size_t)sizebytes : 0, &pixels,
-                             width, height, has_animation, frame_count,
-                             frame_time, &icc_profile, outOfMemory))
+    int maxSteps = max(1, (cache.frame_count > 0 ? cache.frame_count : 1) + 1);
+    int steps = 0;
+    do
     {
-        DeleteCache();
-        return NULL;
-    }
+        if (!DecodeJpegXlOneShot((const uint8_t*)buffer,
+                                 sizebytes > 0 ? (size_t)sizebytes : 0, &pixels,
+                                 width, height, has_animation, frame_count,
+                                 frame_time, &icc_profile, outOfMemory))
+        {
+            DeleteCache();
+            return NULL;
+        }
+        if (cache.frame_count > 1)
+        {
+            target_frame = max(0, min(cache.frame_count - 1, frame_index));
+            maxSteps = cache.frame_count + 1;
+        }
+        else
+        {
+            target_frame = 0;
+        }
+        steps++;
+    } while (has_animation && cache.next_frame_index <= target_frame &&
+             steps < maxSteps);
     size_t size = (size_t)width * (size_t)height * (size_t)nchannels;
     pPixelData = new (std::nothrow) unsigned char[size];
     if (pPixelData == NULL)
@@ -406,7 +498,7 @@ void* JxlReader::ReadImage(int& width,
         outOfMemory = true;
         return NULL;
     }
-    if (cache.transform == NULL)
+    if (cache.transform == NULL && !icc_profile.empty())
     {
         cache.transform = ICCProfileTransform::CreateTransform(
             icc_profile.data(), (unsigned int)icc_profile.size(),

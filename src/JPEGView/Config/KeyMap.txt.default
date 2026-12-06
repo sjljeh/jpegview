@@ -81,3 +81,9 @@ R                       IDM_ROTATE_90_LOSSLESS_CONFIRM
 T                       IDM_ROTATE_270_LOSSLESS_CONFIRM
 W                       IDM_EXPLORE
 Shift+F12               IDM_ALWAYS_ON_TOP
+P                       IDM_ANIM_PLAY_PAUSE
+Comma                   IDM_ANIM_PREV_FRAME
+Period                  IDM_ANIM_NEXT_FRAME
+Shift+Comma             IDM_ANIM_SPEED_DEC
+Shift+Period            IDM_ANIM_SPEED_INC
+Back                    IDM_ANIM_SPEED_RESET

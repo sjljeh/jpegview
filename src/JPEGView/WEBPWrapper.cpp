@@ -14,6 +14,8 @@ struct WebpReaderWriter::webp_cache
     WebPAnimDecoder* decoder;
     WebPData data;
     int prev_frame_timestamp;
+    int next_frame_index;
+    int frame_count;
     int width;
     int height;
     void* transform;
@@ -31,7 +33,8 @@ void* WebpReaderWriter::ReadImage(int& width,
                                   void*& exif_chunk,
                                   bool& outOfMemory,
                                   const void* buffer,
-                                  int sizebytes)
+                                  int sizebytes,
+                                  int frame_index)
 {
     std::lock_guard<std::recursive_mutex> lock(s_webpMutex);
     uint8* pPixelData = NULL;
@@ -159,6 +162,19 @@ void* WebpReaderWriter::ReadImage(int& width,
         cache.width = width;
         cache.height = height;
         cache.transform = transform;
+        cache.prev_frame_timestamp = 0;
+        cache.next_frame_index = 0;
+        cache.frame_count = 1;
+        if (cache.decoder != NULL)
+        {
+            WebPAnimInfo init_info = {};
+            if (WebPAnimDecoderGetInfo(cache.decoder, &init_info))
+            {
+                uint32_t nFrames =
+                    min(init_info.frame_count, (uint32_t)INT_MAX);
+                cache.frame_count = max((int)nFrames, 1);
+            }
+        }
     }
     WebPAnimDecoder* decoder = cache.decoder;
     width = cache.width;
@@ -172,31 +188,53 @@ void* WebpReaderWriter::ReadImage(int& width,
         return NULL;
     }
 
-    // Decode frame
-    int timestamp;
-    uint8_t* buf;
-    if (!WebPAnimDecoderHasMoreFrames(decoder))
+    // Seek to requested frame index (resetting decoder if seeking backwards)
+    frame_count = max(cache.frame_count, 1);
+    int target_frame = max(0, min(frame_count - 1, frame_index));
+    if (target_frame < cache.next_frame_index)
     {
         WebPAnimDecoderReset(decoder);
+        cache.next_frame_index = 0;
+        cache.prev_frame_timestamp = 0;
     }
-    if (!WebPAnimDecoderGetNext(decoder, &buf, &timestamp))
+
+    int timestamp = 0;
+    uint8_t* buf = NULL;
+    bool bResetOnce = false;
+    while (cache.next_frame_index <= target_frame)
+    {
+        if (!WebPAnimDecoderHasMoreFrames(decoder))
+        {
+            if (bResetOnce)
+            {
+                break;
+            }
+            bResetOnce = true;
+            WebPAnimDecoderReset(decoder);
+            cache.next_frame_index = 0;
+            cache.prev_frame_timestamp = 0;
+        }
+        if (!WebPAnimDecoderGetNext(decoder, &buf, &timestamp))
+        {
+            free(exif_chunk);
+            exif_chunk = NULL;
+            return NULL;
+        }
+        timestamp = max(timestamp, 0);
+        if (timestamp < cache.prev_frame_timestamp)
+        {
+            cache.prev_frame_timestamp = 0;
+        }
+        frame_time = timestamp - cache.prev_frame_timestamp;
+        cache.prev_frame_timestamp = timestamp;
+        cache.next_frame_index++;
+    }
+    if (buf == NULL)
     {
         free(exif_chunk);
         exif_chunk = NULL;
         return NULL;
     }
-
-    // Set frametime and frame count
-    WebPAnimInfo anim_info;
-    WebPAnimDecoderGetInfo(decoder, &anim_info);
-    frame_count = max(anim_info.frame_count, 1);
-    timestamp = max(timestamp, 0);
-    if (timestamp < cache.prev_frame_timestamp)
-    {
-        cache.prev_frame_timestamp = 0;
-    }
-    frame_time = timestamp - cache.prev_frame_timestamp;
-    cache.prev_frame_timestamp = timestamp;
 
     size_t frameSize = (size_t)width * (size_t)height * (size_t)nchannels;
     pPixelData = new (std::nothrow) unsigned char[frameSize];

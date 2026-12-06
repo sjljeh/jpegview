@@ -1194,7 +1194,8 @@ void CImageLoadThread::ProcessReadWEBPRequest(CRequest* request)
             void* pEXIFData;
             uint8* pPixelData = (uint8*)WebpReaderWriter::ReadImage(
                 nWidth, nHeight, nBPP, bHasAnimation, nFrameCount, nFrameTimeMs,
-                pEXIFData, request->OutOfMemory, pBuffer, nFileSize);
+                pEXIFData, request->OutOfMemory, pBuffer, nFileSize,
+                request->FrameIndex);
             if (pPixelData && nBPP == 4)
             {
                 BlendAlphaWithBackground(pPixelData, nWidth, nHeight);
@@ -1203,10 +1204,11 @@ void CImageLoadThread::ProcessReadWEBPRequest(CRequest* request)
                 {
                     m_sLastWebpFileName = sFileName;
                 }
+                int nClampedFrame =
+                    max(0, min(max(1, nFrameCount) - 1, request->FrameIndex));
                 request->Image = new CJPEGImage(
                     nWidth, nHeight, pPixelData, pEXIFData, nBPP, 0, IF_WEBP,
-                    bHasAnimation, request->FrameIndex, nFrameCount,
-                    nFrameTimeMs);
+                    bHasAnimation, nClampedFrame, nFrameCount, nFrameTimeMs);
                 free(pEXIFData);
             }
             else
@@ -1246,7 +1248,8 @@ void CImageLoadThread::DecodePNGImage(CRequest* request,
     {
         pPixelData = (uint8*)PngReader::ReadImage(
             nWidth, nHeight, nBPP, bHasAnimation, nFrameCount, nFrameTimeMs,
-            pEXIFData, request->OutOfMemory, pBuffer, nFileSize);
+            pEXIFData, request->OutOfMemory, pBuffer, nFileSize,
+            request->FrameIndex);
     }
 
     if (pPixelData != NULL)
@@ -1256,9 +1259,11 @@ void CImageLoadThread::DecodePNGImage(CRequest* request,
             m_sLastPngFileName = request->FileName;
         }
         BlendAlphaWithBackground(pPixelData, nWidth, nHeight);
+        int nClampedFrame =
+            max(0, min(max(1, nFrameCount) - 1, request->FrameIndex));
         request->Image = new CJPEGImage(
             nWidth, nHeight, pPixelData, pEXIFData, 4, 0, IF_PNG, bHasAnimation,
-            request->FrameIndex, nFrameCount, nFrameTimeMs);
+            nClampedFrame, nFrameCount, nFrameTimeMs);
     }
     else
     {
@@ -1367,7 +1372,8 @@ void CImageLoadThread::ProcessReadJXLRequest(CRequest* request)
             void* pEXIFData;
             uint8* pPixelData = (uint8*)JxlReader::ReadImage(
                 nWidth, nHeight, nBPP, bHasAnimation, nFrameCount, nFrameTimeMs,
-                pEXIFData, request->OutOfMemory, pBuffer, nFileSize);
+                pEXIFData, request->OutOfMemory, pBuffer, nFileSize,
+                request->FrameIndex);
             if (pPixelData != NULL)
             {
                 if (bHasAnimation)
@@ -1376,10 +1382,11 @@ void CImageLoadThread::ProcessReadJXLRequest(CRequest* request)
                 }
                 BlendAlphaWithBackground(pPixelData, nWidth, nHeight);
 
-                request->Image =
-                    new CJPEGImage(nWidth, nHeight, pPixelData, pEXIFData, 4, 0,
-                                   IF_JXL, bHasAnimation, request->FrameIndex,
-                                   nFrameCount, nFrameTimeMs);
+                int nClampedFrame =
+                    max(0, min(max(1, nFrameCount) - 1, request->FrameIndex));
+                request->Image = new CJPEGImage(
+                    nWidth, nHeight, pPixelData, pEXIFData, 4, 0, IF_JXL,
+                    bHasAnimation, nClampedFrame, nFrameCount, nFrameTimeMs);
                 free(pEXIFData);
             }
             else

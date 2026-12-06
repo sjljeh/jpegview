@@ -48,6 +48,7 @@
 #include "EXIFDisplayCtl.h"
 #include "NavigationPanelCtl.h"
 #include "NavigationPanel.h"
+#include "AnimationPanelCtl.h"
 #include "KeyMap.h"
 #include "JPEGLosslessTransform.h"
 #include "JXLHEIFLosslessTransform.h"
@@ -75,6 +76,12 @@ static const int ZOOM_TIMEOUT =
     200;  // refinement done after this many milliseconds
 static const int ZOOM_TEXT_TIMEOUT =
     1000;  // zoom label disappears after this many milliseconds
+
+static const double ANIM_SPEED_PRESETS[] = {0.25, 0.5, 1.0, 2.0, 4.0};
+static const LPCWSTR ANIM_SPEED_LABELS[] = {L"0.25x", L"0.5x", L"1x", L"2x",
+                                            L"4x"};
+static const int ANIM_DEFAULT_SPEED_INDEX = 2;
+static const int ANIM_SPEED_PRESET_COUNT = (int)_countof(ANIM_SPEED_PRESETS);
 
 static const int DARKEN_HIGHLIGHTS = 0;  // used in AdjustLDC() call
 static const int BRIGHTEN_SHADOWS = 1;   // used in AdjustLDC() call
@@ -319,6 +326,7 @@ CMainDlg::CMainDlg(bool bForceFullScreen)
     m_bIsAnimationPlaying = false;
     m_nLastAnimationOffset = 0;
     m_nExpectedNextAnimationTickCount = 0;
+    m_nAnimationSpeedIndex = ANIM_DEFAULT_SPEED_INDEX;
     m_bUseLosslessWEBP = false;
     m_bUseLosslessJXL = false;
     m_isBeforeFileSelected = true;
@@ -346,6 +354,7 @@ CMainDlg::CMainDlg(bool bForceFullScreen)
     m_pUnsharpMaskPanelCtl = NULL;
     m_pImageProcPanelCtl = NULL;
     m_pNavPanelCtl = NULL;
+    m_pAnimPanelCtl = NULL;
     m_pCropCtl = new CCropCtl(this);
     m_pKeyMap = new CKeyMap();  // routine to load the keymap, it's not as
                                 // simple as just loading one file anymore, but
@@ -463,6 +472,11 @@ LRESULT CMainDlg::OnInitDialog(UINT /*uMsg*/,
     m_pNavPanelCtl = new CNavigationPanelCtl(
         this, m_pImageProcPanelCtl->GetPanel(), &m_bFullScreenMode);
     m_pPanelMgr->AddPanelController(m_pNavPanelCtl);
+
+    // Create animation control panel
+    m_pAnimPanelCtl = new CAnimationPanelCtl(
+        this, m_pImageProcPanelCtl->GetPanel(), m_pNavPanelCtl->GetPanel());
+    m_pPanelMgr->AddPanelController(m_pAnimPanelCtl);
 
     // Create window button panel (on top, right)
     m_pWndButtonPanelCtl =
@@ -999,6 +1013,10 @@ LRESULT CMainDlg::OnSize(UINT /*uMsg*/,
     {
         m_pNavPanelCtl->AdjustMaximalWidth(m_clientRect.Width() -
                                            HelpersGUI::ScaleToScreen(16));
+    }
+    if (m_pAnimPanelCtl != NULL)
+    {
+        m_pAnimPanelCtl->GetPanel()->RequestRepositioning();
     }
     m_nMouseX = m_nMouseY = -1;
 
@@ -1631,7 +1649,7 @@ LRESULT CMainDlg::OnTimer(UINT /*uMsg*/,
                           LPARAM /*lParam*/,
                           BOOL& /*bHandled*/)
 {
-    if (wParam == ANIMATION_TIMER_EVENT_ID ||
+    if ((wParam == ANIMATION_TIMER_EVENT_ID && m_bIsAnimationPlaying) ||
         (wParam == SLIDESHOW_TIMER_EVENT_ID && m_nCurrentTimeout > 0))
     {
         // Remove all timer messages for slideshow and animation events that
@@ -3512,6 +3530,10 @@ bool CMainDlg::ExecutePanelAndToolCommand(int nCommand)
             return true;
         case IDM_SHOW_NAVPANEL:
             m_pNavPanelCtl->SetActive(!m_pNavPanelCtl->IsActive());
+            if (m_pAnimPanelCtl != NULL)
+            {
+                m_pAnimPanelCtl->GetPanel()->RequestRepositioning();
+            }
             return true;
         case IDM_ABOUT:
         {
@@ -3536,6 +3558,33 @@ bool CMainDlg::ExecutePanelAndToolCommand(int nCommand)
                           (m_nMouseX & 0xFFFF) | ((m_nMouseY & 0xFFFF) << 16),
                           bNotUsed);
         }
+            return true;
+        default:
+            return false;
+    }
+}
+
+bool CMainDlg::ExecuteAnimationCommand(int nCommand)
+{
+    switch (nCommand)
+    {
+        case IDM_ANIM_PLAY_PAUSE:
+            ToggleAnimationPlayPause();
+            return true;
+        case IDM_ANIM_PREV_FRAME:
+            StepAnimationFrame(-1);
+            return true;
+        case IDM_ANIM_NEXT_FRAME:
+            StepAnimationFrame(1);
+            return true;
+        case IDM_ANIM_SPEED_DEC:
+            AdjustAnimationSpeed(-1);
+            return true;
+        case IDM_ANIM_SPEED_INC:
+            AdjustAnimationSpeed(1);
+            return true;
+        case IDM_ANIM_SPEED_RESET:
+            ResetAnimationSpeed();
             return true;
         default:
             return false;
@@ -3594,6 +3643,10 @@ void CMainDlg::ExecuteCommand(int nCommand)
         return;
     }
     if (ExecuteSettingsAndDBCommand(nCommand))
+    {
+        return;
+    }
+    if (ExecuteAnimationCommand(nCommand))
     {
         return;
     }
@@ -3667,6 +3720,7 @@ void CMainDlg::OpenFile(LPCWSTR sFileName, bool bAfterStartup)
 {
     StopMovieMode();
     StopAnimation();
+    m_nAnimationSpeedIndex = ANIM_DEFAULT_SPEED_INDEX;
     // recreate file list based on image opened
     Helpers::ESorting eOldSorting = m_pFileList->GetSorting();
     bool oOldAscending = m_pFileList->IsSortedAscending();
@@ -4056,11 +4110,16 @@ void CMainDlg::UpdatePlaybackForNavigation(EImagePosition ePos)
             StartSlideShowTimer(m_nCurrentTimeout);
         }
         StopAnimation();
+        m_nAnimationSpeedIndex = ANIM_DEFAULT_SPEED_INDEX;
     }
     else if (ePos != POS_NextAnimation)
     {
         StopMovieMode();
         StopAnimation();
+        if (ePos != POS_Current)
+        {
+            m_nAnimationSpeedIndex = ANIM_DEFAULT_SPEED_INDEX;
+        }
     }
 
     m_pCropCtl->CancelCropping();  // cancel any running crop
@@ -4841,7 +4900,11 @@ void CMainDlg::MouseOff()
         if (m_nMouseY < m_clientRect.bottom -
                             m_pImageProcPanelCtl->PanelRect().Height() &&
             !m_bInTrackPopupMenu &&
-            !m_pNavPanelCtl->PanelRect().PtInRect(CPoint(m_nMouseX, m_nMouseY)))
+            !m_pNavPanelCtl->PanelRect().PtInRect(
+                CPoint(m_nMouseX, m_nMouseY)) &&
+            (m_pAnimPanelCtl == NULL || !m_pAnimPanelCtl->IsVisible() ||
+             !m_pAnimPanelCtl->PanelRect().PtInRect(
+                 CPoint(m_nMouseX, m_nMouseY))))
         {
             if (m_bFullScreenMode)
             {
@@ -5663,9 +5726,20 @@ void CMainDlg::CleanupAndTerminate()
     EndDialog(0);
 }
 
+int CMainDlg::GetScaledAnimationFrameTimeMs(int nBaseFrameTimeMs) const
+{
+    int nIdx = max(0, min(ANIM_SPEED_PRESET_COUNT - 1, m_nAnimationSpeedIndex));
+    double dSpeed = ANIM_SPEED_PRESETS[nIdx];
+    double dScaled = (double)max(10, nBaseFrameTimeMs) / dSpeed;
+    int nResult = (int)(dScaled + 0.5);
+    return max(10, min(60000, nResult));
+}
+
 void CMainDlg::StartAnimation()
 {
-    if (m_bIsAnimationPlaying)
+    if (m_bIsAnimationPlaying || m_pCurrentImage == NULL ||
+        !m_pCurrentImage->IsAnimation() ||
+        m_pCurrentImage->NumberOfFrames() <= 1)
     {
         return;
     }
@@ -5680,28 +5754,35 @@ void CMainDlg::StartAnimation()
     m_bLDC = false;
     m_bLandscapeMode = false;
     m_bIsAnimationPlaying = true;
-    int nNewFrameTime = max(10, m_pCurrentImage->FrameTimeMs());
+    int nNewFrameTime =
+        GetScaledAnimationFrameTimeMs(m_pCurrentImage->FrameTimeMs());
     ::SetTimer(this->m_hWnd, ANIMATION_TIMER_EVENT_ID, nNewFrameTime, NULL);
     m_pNavPanelCtl->EndNavPanelAnimation();
     m_nLastSlideShowImageTickCount = ::GetTickCount();
     m_nLastAnimationOffset = 0;
     m_nExpectedNextAnimationTickCount = ::GetTickCount() + (DWORD)nNewFrameTime;
+    if (m_pAnimPanelCtl != NULL)
+    {
+        m_pAnimPanelCtl->OnAnimationStateChanged();
+    }
 }
 
 void CMainDlg::AdjustAnimationFrameTime()
 {
     // restart timer with new frame time
     ::KillTimer(this->m_hWnd, ANIMATION_TIMER_EVENT_ID);
+    int nScaledFrameTime =
+        GetScaledAnimationFrameTimeMs(m_pCurrentImage->FrameTimeMs());
     int nDelta = (int)(::GetTickCount() - m_nExpectedNextAnimationTickCount);
-    int nMaxOffset = max(100, m_pCurrentImage->FrameTimeMs());
+    int nMaxOffset = max(100, nScaledFrameTime);
     m_nLastAnimationOffset = max(
         -nMaxOffset,
         min(nMaxOffset, m_nLastAnimationOffset +
                             nDelta));  // prevent offset from getting too big
-    int nNewFrameTime = max(
-        10, m_pCurrentImage->FrameTimeMs() - max(0, m_nLastAnimationOffset));
+    int nNewFrameTime =
+        max(10, nScaledFrameTime - max(0, m_nLastAnimationOffset));
     m_nExpectedNextAnimationTickCount =
-        ::GetTickCount() + (DWORD)max(10, m_pCurrentImage->FrameTimeMs());
+        ::GetTickCount() + (DWORD)nScaledFrameTime;
     ::SetTimer(this->m_hWnd, ANIMATION_TIMER_EVENT_ID, nNewFrameTime, NULL);
 }
 
@@ -5729,6 +5810,147 @@ void CMainDlg::StopAnimation()
     }
     ::KillTimer(this->m_hWnd, ANIMATION_TIMER_EVENT_ID);
     m_bIsAnimationPlaying = false;
+    if (m_pAnimPanelCtl != NULL)
+    {
+        m_pAnimPanelCtl->OnAnimationStateChanged();
+    }
+}
+
+void CMainDlg::ToggleAnimationPlayPause()
+{
+    if (m_pCurrentImage == NULL || !m_pCurrentImage->IsAnimation() ||
+        m_pCurrentImage->NumberOfFrames() <= 1)
+    {
+        return;
+    }
+    if (m_bIsAnimationPlaying)
+    {
+        StopAnimation();
+    }
+    else
+    {
+        StartAnimation();
+    }
+}
+
+void CMainDlg::StepAnimationFrame(int nDelta)
+{
+    if (m_pCurrentImage == NULL || !m_pCurrentImage->IsAnimation() ||
+        m_pCurrentImage->NumberOfFrames() <= 1)
+    {
+        return;
+    }
+    SeekAnimationFrame(m_pCurrentImage->FrameIndex() + nDelta);
+}
+
+void CMainDlg::SeekAnimationFrame(int nTargetFrame)
+{
+    if (m_pCurrentImage == NULL || !m_pCurrentImage->IsAnimation() ||
+        m_pCurrentImage->NumberOfFrames() <= 1 || m_pFileList == NULL ||
+        m_pFileList->Current() == NULL || m_pJPEGProvider == NULL)
+    {
+        return;
+    }
+
+    int nTotalFrames = m_pCurrentImage->NumberOfFrames();
+    nTargetFrame =
+        ((nTargetFrame % nTotalFrames) + nTotalFrames) % nTotalFrames;
+
+    if (m_bIsAnimationPlaying)
+    {
+        StopAnimation();
+    }
+
+    if (nTargetFrame == m_pCurrentImage->FrameIndex())
+    {
+        if (m_pAnimPanelCtl != NULL)
+        {
+            m_pAnimPanelCtl->OnAnimationStateChanged();
+        }
+        return;
+    }
+
+    m_pCropCtl->CancelCropping();
+
+    // Preserve current zoom, pan, rotation, and image processing parameters
+    CProcessParams procParams;
+    CreateProcessParams(false, procParams);
+    procParams.ProcFlags =
+        SetProcessingFlag(procParams.ProcFlags, PFLAG_KeepParams, true);
+
+    m_pJPEGProvider->NotifyNotUsed(m_pCurrentImage);
+    m_pCurrentImage = NULL;
+
+    m_pCurrentImage = m_pJPEGProvider->RequestImage(
+        m_pFileList, CJPEGProvider::NONE, m_pFileList->Current(), nTargetFrame,
+        procParams, m_bOutOfMemoryLastImage, m_bExceptionErrorLastImage);
+    m_nLastLoadError = (m_pCurrentImage == NULL)
+                           ? HelpersGUI::FileLoad_LoadError
+                           : HelpersGUI::FileLoad_Ok;
+
+    if (m_pCurrentImage != NULL)
+    {
+        m_pCropCtl->SetImageSize(m_pCurrentImage->OrigSize());
+    }
+
+    UpdateWindowTitle();
+    InvalidateHelpDlg();
+    if (m_pAnimPanelCtl != NULL)
+    {
+        m_pAnimPanelCtl->AfterNewImageLoaded();
+    }
+    this->Invalidate(FALSE);
+    this->UpdateWindow();
+}
+
+void CMainDlg::SetAnimationSpeedIndex(int nSpeedIndex)
+{
+    if (m_pCurrentImage == NULL || !m_pCurrentImage->IsAnimation() ||
+        m_pCurrentImage->NumberOfFrames() <= 1)
+    {
+        return;
+    }
+    int nClamped = max(0, min(ANIM_SPEED_PRESET_COUNT - 1, nSpeedIndex));
+    if (nClamped == m_nAnimationSpeedIndex)
+    {
+        return;
+    }
+    m_nAnimationSpeedIndex = nClamped;
+    if (m_bIsAnimationPlaying)
+    {
+        ::KillTimer(this->m_hWnd, ANIMATION_TIMER_EVENT_ID);
+        int nNewFrameTime =
+            GetScaledAnimationFrameTimeMs(m_pCurrentImage->FrameTimeMs());
+        m_nLastAnimationOffset = 0;
+        m_nExpectedNextAnimationTickCount =
+            ::GetTickCount() + (DWORD)nNewFrameTime;
+        ::SetTimer(this->m_hWnd, ANIMATION_TIMER_EVENT_ID, nNewFrameTime, NULL);
+    }
+    if (m_pAnimPanelCtl != NULL)
+    {
+        m_pAnimPanelCtl->OnAnimationStateChanged();
+    }
+}
+
+void CMainDlg::AdjustAnimationSpeed(int nDelta)
+{
+    SetAnimationSpeedIndex(m_nAnimationSpeedIndex + nDelta);
+}
+
+void CMainDlg::ResetAnimationSpeed()
+{
+    SetAnimationSpeedIndex(ANIM_DEFAULT_SPEED_INDEX);
+}
+
+LPCWSTR CMainDlg::GetAnimationSpeedLabel() const
+{
+    int nIdx = max(0, min(ANIM_SPEED_PRESET_COUNT - 1, m_nAnimationSpeedIndex));
+    return ANIM_SPEED_LABELS[nIdx];
+}
+
+bool CMainDlg::IsAnimationDefaultSpeed() const
+{
+    return m_nAnimationSpeedIndex == ANIM_DEFAULT_SPEED_INDEX;
 }
 
 void CMainDlg::ToggleAlwaysOnTop()

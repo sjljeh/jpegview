@@ -118,6 +118,8 @@ target_precompile_headers(WICLoader PRIVATE "${WICLOADER_SRC_DIR}/stdafx.h")
 # ==============================================================================
 set(JPEGVIEW_SOURCES
     "${JPEGVIEW_SRC_DIR}/AboutDlg.cpp"
+    "${JPEGVIEW_SRC_DIR}/AnimationPanel.cpp"
+    "${JPEGVIEW_SRC_DIR}/AnimationPanelCtl.cpp"
     "${JPEGVIEW_SRC_DIR}/ApplyFilterAVX.cpp"
     "${JPEGVIEW_SRC_DIR}/AVIFWrapper.cpp"
     "${JPEGVIEW_SRC_DIR}/BasicProcessing.cpp"

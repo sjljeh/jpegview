@@ -41,4 +41,5 @@ private:
     std::unordered_map<int, int> m_keyMap;
 
     void AddDefaultEscapeHandling();
+    void AddDefaultAnimationBindings();
 };
