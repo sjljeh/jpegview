@@ -51,6 +51,7 @@ enum EImageFormat
     IF_JPEG_Embedded,  // JPEG embedded in another file, e.g. camera raw
     IF_TGA,
     IF_DDS,
+    IF_ICO,
     IF_Unknown
 };
 

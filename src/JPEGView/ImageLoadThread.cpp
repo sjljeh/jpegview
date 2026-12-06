@@ -9,6 +9,7 @@
 #include "ReaderBMP.h"
 #include "ReaderDDS.h"
 #include "ReaderTGA.h"
+#include "ReaderICO.h"
 #include "BasicProcessing.h"
 #include "dcraw_mod.h"
 #include "TJPEGWrapper.h"
@@ -103,6 +104,10 @@ static EImageFormat GetImageFormat(LPCWSTR sFileName)
         // (CR2, DNG) as TIFF
         {0, "II*\0", 4, 0, NULL, 0, IF_TIFF},
         {0, "MM\0*", 4, 0, NULL, 0, IF_TIFF},
+        // Checked after file extension to avoid classifying uncompressed RGB
+        // TGA (00 00 02 00) as CUR
+        {0, "\x00\x00\x01\x00", 4, 0, NULL, 0, IF_ICO},
+        {0, "\x00\x00\x02\x00", 4, 0, NULL, 0, IF_ICO},
     };
 
     FILE* fptr = _wfopen(sFileName, L"rb");
@@ -464,6 +469,10 @@ void CImageLoadThread::ProcessRequest(CRequestBase& request)
         case IF_DDS:
             DeleteUnusedCachedDecoders(CACHE_NONE);
             ProcessReadDDSRequest(&rq);
+            break;
+        case IF_ICO:
+            DeleteUnusedCachedDecoders(CACHE_NONE);
+            ProcessReadICORequest(&rq);
             break;
         case IF_WEBP:
             DeleteUnusedCachedDecoders(CACHE_WEBP);
@@ -1127,6 +1136,27 @@ void CImageLoadThread::ProcessReadDDSRequest(CRequest* request)
     request->Image = CReaderDDS::ReadDdsImage(
         request->FileName, request->FrameIndex,
         CSettingsProvider::This().ColorTransparency(), bOutOfMemory);
+    if (bOutOfMemory)
+    {
+        request->OutOfMemory = true;
+    }
+}
+
+void CImageLoadThread::ProcessReadICORequest(CRequest* request)
+{
+    bool bOutOfMemory = false;
+    try
+    {
+        request->Image = CReaderICO::ReadIcoImage(
+            request->FileName, request->FrameIndex,
+            CSettingsProvider::This().ColorTransparency(), bOutOfMemory);
+    }
+    catch (...)
+    {
+        delete request->Image;
+        request->Image = NULL;
+        request->ExceptionError = true;
+    }
     if (bOutOfMemory)
     {
         request->OutOfMemory = true;

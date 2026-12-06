@@ -1273,6 +1273,11 @@ EImageFormat GetImageFormat(LPCWSTR sFileName)
         {
             return IF_DDS;
         }
+        else if (_wcsicmp(sEnding, L"ICO") == 0 ||
+                 _wcsicmp(sEnding, L"CUR") == 0)
+        {
+            return IF_ICO;
+        }
         else if (IsInFileEndingList(
                      CSettingsProvider::This().FilesProcessedByWIC(), sEnding))
         {

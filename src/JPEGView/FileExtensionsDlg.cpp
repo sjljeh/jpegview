@@ -481,6 +481,10 @@ void CFileExtensionsDlg::FillFileExtensionsList()
                                          L"Photoshop Big Document"));
     InsertExtension(L"*.dds", FormatHint(CNLS::GetString(L"%s images"),
                                          L"DirectDraw Surface"));
+    InsertExtension(L"*.ico",
+                    FormatHint(CNLS::GetString(L"%s images"), L"Windows Icon"));
+    InsertExtension(
+        L"*.cur", FormatHint(CNLS::GetString(L"%s images"), L"Windows Cursor"));
     InsertExtensions(
         CSettingsProvider::This().FilesProcessedByWIC(),
         CNLS::GetString(

@@ -158,6 +158,7 @@ private:
     void ProcessReadBMPRequest(CRequest* request);
     void ProcessReadTGARequest(CRequest* request);
     void ProcessReadDDSRequest(CRequest* request);
+    void ProcessReadICORequest(CRequest* request);
     void ProcessReadWEBPRequest(CRequest* request);
     void ProcessReadJXLRequest(CRequest* request);
     void ProcessReadAVIFRequest(CRequest* request);
