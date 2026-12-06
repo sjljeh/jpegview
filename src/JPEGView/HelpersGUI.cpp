@@ -669,7 +669,7 @@ CUserCommand* FindOpenWithCommand(int index)
     return FindCommand(index, CSettingsProvider::This().OpenWithCommandList());
 }
 
-bool SetMenuTextById(HMENU hMenu, int nMenuId, CString sText)
+bool SetMenuTextById(HMENU hMenu, int nMenuId, const CString& sText)
 {
     // While ModifyMenu works... it destroys and recreates menu, so it wouldn't
     // preserve any existing properties like disabled or checked...

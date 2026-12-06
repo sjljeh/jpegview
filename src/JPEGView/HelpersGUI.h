@@ -113,6 +113,6 @@ CUserCommand* FindUserCommand(int index);
 CUserCommand* FindOpenWithCommand(int index);
 
 // Changes a menu's text, if success returns true, else false
-bool SetMenuTextById(HMENU hMenu, int nMenuId, CString sText);
+bool SetMenuTextById(HMENU hMenu, int nMenuId, const CString& sText);
 
 }  // namespace HelpersGUI

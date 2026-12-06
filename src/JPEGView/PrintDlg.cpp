@@ -820,9 +820,12 @@ void CPrintDlg::SetupDataForCurrentPrinter()
         }
         delete[] (char*)paperNames;
 
-        int index;
-        if ((m_pDeviceMode->dmFields & DM_PAPERSIZE) != 0 &&
-            (index = GetIndexOfPaper(m_pDeviceMode->dmPaperSize)) >= 0)
+        int index = -1;
+        if ((m_pDeviceMode->dmFields & DM_PAPERSIZE) != 0)
+        {
+            index = GetIndexOfPaper(m_pDeviceMode->dmPaperSize);
+        }
+        if (index >= 0)
         {
             m_cbPaper.SetCurSel(index);
         }
@@ -1055,10 +1058,13 @@ POINT CPrintDlg::GetUsedPaperSize()
         paperSize.x = m_pDeviceMode->dmPaperWidth;
         paperSize.y = m_pDeviceMode->dmPaperLength;
     }
-    else if ((m_pDeviceMode->dmFields & DM_PAPERSIZE) != 0 &&
-             (index = GetIndexOfPaper(m_pDeviceMode->dmPaperSize)) >= 0)
+    else if ((m_pDeviceMode->dmFields & DM_PAPERSIZE) != 0)
     {
-        paperSize = m_paperSizes[index];
+        index = GetIndexOfPaper(m_pDeviceMode->dmPaperSize);
+        if (index >= 0)
+        {
+            paperSize = m_paperSizes[index];
+        }
     }
     bool isLandscape = (m_pDeviceMode->dmFields & DM_ORIENTATION)
                            ? m_pDeviceMode->dmOrientation == DMORIENT_LANDSCAPE

@@ -76,8 +76,8 @@ static inline void ThrowIf(bool bShouldThrow)
 static inline void ReadFromFile(void* dst, HANDLE file, DWORD sz)
 {
     unsigned int nNumBytesRead;
-    ThrowIf(!(::ReadFile(file, dst, sz, (LPDWORD)&nNumBytesRead, NULL) &&
-              nNumBytesRead == sz));
+    ThrowIf(!::ReadFile(file, dst, sz, (LPDWORD)&nNumBytesRead, NULL) ||
+            nNumBytesRead != sz);
 }
 
 // Read and return an unsigned 64-bit int from file

@@ -821,7 +821,7 @@ bool CSliderDouble::OnMouseMove(int nX, int nY)
 {
     CPoint mousePos(nX, nY);
 
-    if (m_pEnable && !m_bDragging)
+    if (m_pEnable != NULL && !m_bDragging)
     {
         if (m_checkRectFull.PtInRect(mousePos))
         {

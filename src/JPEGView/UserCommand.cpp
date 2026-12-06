@@ -83,7 +83,7 @@ static void SmartNameReplace(CString& strSource,
 }
 
 // replaces the defined placeholder strings in the input string
-static CString ReplacePlaceholders(CString sMsg,
+static CString ReplacePlaceholders(const CString& sMsg,
                                    LPCWSTR sFileName,
                                    const CRect& selectionRect,
                                    bool bUseShortFileName,
